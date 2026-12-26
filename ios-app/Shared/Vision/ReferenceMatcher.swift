@@ -459,6 +459,7 @@ final class ReferenceMatcher {
                 scratch[i] = val
                 normSq += val * val
             }
+            if dim == 300 && isFlash(scratch) { continue }
             let norm = sqrt(normSq)
             if norm > 0.01 {
                 let inv = 1.0 / norm
@@ -480,6 +481,17 @@ final class ReferenceMatcher {
         var result: Float = 0
         vDSP_dotpr(a, 1, b, 1, &result, vDSP_Length(a.count))
         return result
+    }
+
+    /// The white flash with which the game locks a pick: almost half of the picture is plain white. It looks the same
+    /// for every brawler, so it neither names one nor may it be a reference (three of FRANK's were such flashes: every
+    /// pick read as Frank at 0.93 for a moment). The palest real portrait, Lou, reaches 0.37.
+    static func isFlash(_ vec: [Float]) -> Bool {
+        guard vec.count == 300, let top = vec.max(), let low = vec.min() else { return false }
+        let white = top - (top - low) * 0.03
+        var n = 0
+        for k in 0..<100 where vec[k * 3] >= white && vec[k * 3 + 1] >= white && vec[k * 3 + 2] >= white { n += 1 }
+        return n > 45
     }
 
     /// Mathematically verifies that a 300-dim 10×10 RGB feature vector contains genuine non-monochrome
@@ -629,7 +641,7 @@ final class ReferenceMatcher {
         isBlue: Bool,
         excludedKeys: Set<String> = []
     ) -> ReferenceMatch? {
-        if let first = featureVectors.first, !Self.hasRealPortraitChannels(first, isBlue: isBlue) {
+        if let first = featureVectors.first, !Self.hasRealPortraitChannels(first, isBlue: isBlue) || Self.isFlash(first) {
             return nil
         }
         lock.lock()
