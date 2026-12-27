@@ -72,7 +72,7 @@ final class FloatingPiPController: NSObject, ObservableObject {
         didSet {
             guard look != oldValue else { return }
             motion.off = look.reduceMotion
-            if look.style != oldValue.style || look.card != oldValue.card { motion.forget("") }
+            if look.style != oldValue.style || look.card != oldValue.card { motion.forget() }
             prefetchFigures(currentPayload)
             prefetchParts()
             renderAndEnqueueFrame()
@@ -82,7 +82,8 @@ final class FloatingPiPController: NSObject, ObservableObject {
     var gear: OwnedGear? {
         didSet { if gear != oldValue { prefetchParts(); renderAndEnqueueFrame() } }
     }
-    private let motion = HudMotion()
+    private let motion = HudMotion(clock: CACurrentMediaTime)
+    private let fade = HudFade()
     private var motionTimer: Timer?
     private var lastPicture: CGImage?
     private var lastDrawn: (model: HudModel, fresh: HudFresh?, look: OverlayLook)?
@@ -129,7 +130,7 @@ final class FloatingPiPController: NSObject, ObservableObject {
     /// Draws at full speed while something moves, then stops.
     private func keepMoving() {
         guard motionTimer == nil, motion.until > CACurrentMediaTime() else { return }
-        motionTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] timer in
+        motionTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
             Task { @MainActor in
                 guard let self else { timer.invalidate(); return }
                 let done = self.motion.until <= CACurrentMediaTime()
@@ -145,18 +146,23 @@ final class FloatingPiPController: NSObject, ObservableObject {
     private func drawLook(_ ctx: CGContext, _ size: CGSize) {
         let model = hudModel, fresh = hudFresh
         if let last = lastDrawn, last.model != model || last.fresh != fresh || last.look != look {
-            if model.mode != last.model.mode { motion.forget("outcome") }
-            motion.change(from: lastPicture)
+            // Cards that glide need no fading over, it would show them twice.
+            if look.reduceMotion || last.model != model && last.look == look && HudStyles.deals(look, model) && HudStyles.deals(look, last.model) { fade.stop() } else {
+                fade.change(from: lastPicture)
+                motion.wake(HudFade.time)
+            }
         }
         lastDrawn = (model, fresh, look)
+        motion.ownPick = currentPayload.myBlueSlot.flatMap { currentPayload.bluePicks.indices.contains($0) ? currentPayload.bluePicks[$0] : nil }.flatMap { $0.isEmpty ? nil : BrawlerCatalog.canonicalKey($0) }
+        if fresh != nil, !look.reduceMotion { motion.wake(max(0, gradeToastStart + 0.3 - CACurrentMediaTime())) }
         let s = HudStyles.size(look, model, fresh: fresh)
         let age = (CACurrentMediaTime() - gradeToastStart) / 0.3
         let enter = look.reduceMotion || fresh == nil ? 1 : CGFloat(1 - pow(1 - min(1, max(0, age)), 3))
         ctx.saveGState()
         ctx.scaleBy(x: size.width / s.width, y: size.height / s.height)
-        HudStyles(HudContext(ctx), look, model, fresh: fresh, enter: enter, roll: motion.roll).draw()
+        HudStyles(HudContext(ctx), look, model, fresh: fresh, enter: enter, motion: motion).draw()
         ctx.restoreGState()
-        motion.overlay(ctx, size)
+        fade.overlay(ctx, size)
         lastPicture = ctx.makeImage()
         keepMoving()
     }

@@ -34,12 +34,38 @@ extension HudStyles {
         // The more a suggestion loses, the smaller its card.
         func value(_ v: HudMove) -> Double { Double(v.gain.dropFirst().replacingOccurrences(of: ",", with: ".")) ?? 0 }
         let xs: [CGFloat] = [8, 88, 196], most: [CGFloat] = [1, 0.9, 0.56], least: [CGFloat] = [1, 0.72, 0.5]
-        for i in m.moves.indices.prefix(3).reversed() {
+        var now: [(key: String, card: HudMotion.Card)] = []
+        for i in m.moves.indices.prefix(3) {
             let v = m.moves[i]
             let q = i == 0 ? 1 : ban ? [1, 0.84, 0.54][i] : min(most[i], max(least[i], most[i] - CGFloat(value(v)) * 0.035))
             let w = 108 * q, h = 180 * q
             let x = i == 1 ? max(xs[1], 190 - w) : xs[i]
-            card(CGRect(x: x, y: 192 - h, width: w, height: h), v, i, m)
+            let size: CGFloat = ban ? (i == 0 ? 18 : 13) : [25, 20, 14][i]
+            let mid = i == 0 ? (v.reply == nil || ban ? w / 2 : 31) : i == 1 ? (ban ? w / 2 + 9 : w - 8 - min(p.c.width(v.gain, size, heavy: true), w - 10) / 2) : w / 2
+            let room = i == 0 ? (v.reply == nil || ban ? w - (ban ? 8 : 10) : 56) : ban ? w - (i == 1 ? 26 : 8) : w - 10
+            // Alone or with a partner: the same brawler keeps its card.
+            let single = BrawlerCatalog.canonicalKey(v.key)
+            let key = now.contains { $0.key == single } ? v.keys.joined(separator: "+") + "\(i)" : single
+            now.append((key, .init(move: v, rank: i, at: [x, 192 - h, w, h, i == 1 ? 4 : 0, i == 0 ? 1 : 0, i == 0 ? 36 : h * 0.2, size, mid, room].map(Double.init))))
+        }
+        if let motion = p.motion {
+            let gone = motion.cards.filter { old in !now.contains { $0.key == old.key } }
+            motion.cards = [:]
+            for (key, old) in gone.sorted(by: { $0.key < $1.key }) {
+                var out = old.at
+                out[1] = max(out[1], 210)
+                let at = motion.glide("card " + key, out)
+                guard motion.onTheWay("card " + key) else { continue }
+                motion.cards[key] = .init(move: old.move, rank: old.rank, at: out)
+                card(at, old.move, old.rank, m)
+            }
+        }
+        for (key, new) in now.reversed() {
+            var enter = new.at
+            enter[1] += 8
+            let at = p.motion?.glide("card " + key, new.at, from: enter) ?? new.at
+            if let motion = p.motion, !motion.off { motion.cards[key] = new }
+            card(at, new.move, new.rank, m)
         }
         if ban { p.banned(m, 193, 9, 18, 2.5, rows: true); return }
         p.tag(m, 12, 16)
@@ -53,14 +79,17 @@ extension HudStyles {
         }
     }
 
-    private func card(_ r: CGRect, _ v: HudMove, _ rank: Int, _ m: HudModel) {
+    /// `g`: x, y, width, height, tilt, 1 = first card (light foot, with name), height of the foot, size, middle and room of the number.
+    private func card(_ g: [Double], _ v: HudMove, _ rank: Int, _ m: HudModel) {
+        let g = g.map { CGFloat($0) }
+        let r = CGRect(x: g[0], y: g[1], width: g[2], height: g[3])
         let ban = m.mode == .ban
-        let first = rank == 0
-        let foot: CGFloat = first ? 36 : r.height * 0.2
-        let ground = first ? (ban ? m.tagColor : HudColor.white) : HudColor.el
+        let first = rank == 0, lead = g[5], foot = g[6]
+        let light = ban ? m.tagColor : HudColor.white
+        let ground = lead <= 0 ? HudColor.el : lead >= 1 ? light : HudColor.mix(HudColor.el, light, Double(lead))
         let c = p.c
         c.save()
-        if rank == 1 { c.rotate(4, around: CGPoint(x: r.midX, y: r.maxY)) }
+        if g[4] != 0 { c.rotate(g[4], around: CGPoint(x: r.midX, y: r.maxY)) }
         p.box(r.insetBy(dx: -2, dy: -2), 13, HudColor.bg)
         c.save()
         c.clip(.round(r, 12))
@@ -89,25 +118,21 @@ extension HudStyles {
                 let nw = min((name.isEmpty ? 0 : c.width(name, 12, heavy: true)) + kw, r.width - 14) + 12
                 c.save()
                 c.clip(.round(f, 0))
-                p.box(CGRect(f.minX - 8, f.maxY - 18, f.minX + nw, f.maxY + 8), 7, HudColor.bg)
+                // Comes up from below while the card becomes the first one.
+                let below = 20 * (1 - lead)
+                p.box(CGRect(f.minX - 8, f.maxY - 18 + below, f.minX + nw, f.maxY + 8 + below), 7, HudColor.bg)
+                p.called(name, kit, f.minX + 5, f.maxY - 8.5 + below, 12, s, HudColor.white, room: r.width - 14)
                 c.restore()
-                p.called(name, kit, f.minX + 5, f.maxY - 8.5, 12, s, HudColor.white, room: r.width - 14)
             }
         }
         c.restore()
         let fy = r.maxY - foot / 2
-        let ink = first ? HudColor.ink : HudColor.white
-        if ban {
-            let t = first ? m.tag : look.names ? v.name : "\(rank + 1)"
-            p.text(t, rank == 1 ? r.midX + 9 : r.midX, fy, first ? 18 : 13, ink, .center, room: r.width - (rank == 1 ? 26 : 8), low: first ? 0.72 : 0.6)
-        } else if first, let reply = v.reply {
-            p.text(v.gain, r.minX + 31, fy, 25, ink, .center, room: 56)
+        let ink = lead <= 0 ? HudColor.white : lead >= 1 ? HudColor.ink : HudColor.mix(HudColor.white, HudColor.ink, Double(lead))
+        let word = !ban ? v.gain : first ? m.tag : look.names ? v.name : "\(rank + 1)"
+        p.text(word, r.minX + g[8], fy, g[7], ink, .center, room: g[9], low: ban && !first ? 0.6 : 0.72)
+        if !ban, first, let reply = v.reply {
             p.glyph("M4 12H19M13 6L19 12L13 18", r.minX + 67, fy, 13, ink)
             p.round(reply, r.maxX - 19, fy, 28, m.enemy ? HudColor.blue : HudColor.red)
-        } else {
-            let size: CGFloat = first ? 25 : rank == 1 ? 20 : 14
-            let w = min(c.width(v.gain, size, heavy: true), r.width - 10)
-            p.text(v.gain, rank == 1 ? r.maxX - 8 - w / 2 : r.midX, fy, size, ink, .center, room: r.width - 10)
         }
         c.restore()
     }
@@ -212,7 +237,7 @@ extension HudStyles {
         let most = max(1, m.outcomes.max() ?? 1)
         for (i, o) in m.outcomes.enumerated() {
             let y = 100 + CGFloat(i) * 24
-            let w = max(4, 156 * CGFloat(p.roll("outcome\(i)", Double(o))) / CGFloat(most))
+            let w = max(4, 156 * CGFloat(o) / CGFloat(most) * p.rise("outcomes", i))
             p.text(Bo3SetDistribution.labels[i], 14, y, 13, HudColor.white)
             p.box(CGRect(x: 42, y: y - 8, width: w, height: 16), 3, HudPen.outcomeColors[i])
             p.text("\(o)%", 50 + w, y, 13, HudColor.white)
@@ -243,6 +268,11 @@ extension HudStyles {
         let dx = r.width / CGFloat(max(1, values.count))
         func y(_ v: Int) -> CGFloat { r.maxY - r.height * CGFloat(v - low) / CGFloat(span) }
         p.c.stroke(.poly([CGPoint(x: r.minX, y: y(50)), CGPoint(x: r.maxX, y: y(50))], closed: false), HudColor.line, 1, dash: [3, 3], round: false)
+        // In the finished draft the course draws itself from the first pick to the last.
+        let up = m.mode == .done ? p.rise("course") : 1
+        p.c.save()
+        if up < 1 { p.c.clip(.round(CGRect(r.minX - 4, r.minY - 30, r.minX - 4 + (r.width + 8) * up, r.maxY + 30), 0)) }
+        defer { p.c.restore() }
         var last = 50
         for (i, v) in values.enumerated() {
             let x = r.minX + CGFloat(i) * dx

@@ -21,6 +21,7 @@ func test(_ name: String, _ body: () -> Void) {
 runTrackerTests()
 runBuildTests()
 runHudTests()
+runMotionTests()
 runPoolTests()
 runTurnTests()
 

@@ -13,8 +13,8 @@ final class HudStyles {
     /// Progress of the entrance of the message, 0...1.
     let enter: CGFloat
 
-    init(_ canvas: HudCanvas, _ look: OverlayLook, _ m: HudModel, fresh: HudFresh? = nil, enter: CGFloat = 1, roll: @escaping (String, Double) -> Double = { _, v in v }) {
-        p = HudPen(canvas, look, roll: roll)
+    init(_ canvas: HudCanvas, _ look: OverlayLook, _ m: HudModel, fresh: HudFresh? = nil, enter: CGFloat = 1, motion: HudMotion? = nil) {
+        p = HudPen(canvas, look, motion: motion)
         self.look = look
         raw = m.dressed(build: look.build)
         self.fresh = look.pickMessage && m.mode != .done ? fresh : nil
@@ -44,7 +44,19 @@ final class HudStyles {
         }
     }
 
+    /// The cards lie on the table: new ones glide there instead of the whole window fading over.
+    static func deals(_ look: OverlayLook, _ m: HudModel) -> Bool {
+        look.style == .cards && (look.card == 0 && (m.mode == .ban || m.mode == .pick) || look.card == 1 && m.mode == .ban)
+    }
+
     func draw() {
+        p.motion?.begin()
+        picture()
+        p.motion?.drawLanding(p.c)
+        p.motion?.end()
+    }
+
+    private func picture() {
         let s = Self.size(look, raw, fresh: fresh)
         p.rect(CGRect(origin: .zero, size: s), HudColor.bg)
         switch look.style {

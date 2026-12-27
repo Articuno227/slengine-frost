@@ -177,6 +177,9 @@ extension HudStyles {
         // How the set can end, the width is the chance.
         var x: CGFloat = 0
         let y: CGFloat = 74, h: CGFloat = 32
+        let up = p.rise("outcomes")
+        p.c.save()
+        if up < 1 { p.c.clip(.round(CGRect(0, y, s.width * up, y + h), 0)) }
         for (i, o) in m.outcomes.enumerated() {
             let w = s.width * CGFloat(o) / CGFloat(max(1, m.outcomes.reduce(0, +)))
             b.plate(i == 0 ? -60 : x - 20, i == 3 ? 400 : w - 2 + (i == 0 ? 40 : 0), y, h, HudPen.outcomeColors[i])
@@ -185,6 +188,7 @@ extension HudStyles {
             p.text(w > 74 ? "\(label)  \(o)%" : label, cx + (i == 0 ? 4 : 0), y + h / 2, 14, HudColor.ink, .center, room: w - 8, low: 0.6)
             x += w
         }
+        p.c.restore()
         // All six, in the order they were picked.
         let list: [(String, Bool, Int?)] = m.course.count == 6
             ? m.course.map { ($0.key, $0.team == TeamColor.blue.rawValue, Int(($0.chance * 100).rounded())) }
@@ -226,6 +230,7 @@ extension HudStyles {
             p.c.clip(shape(x, w, y, h))
             p.picture(key, CGRect(at(x, y + h), y, at(x + (seen ?? w), y), y + h), focus: focus, bare: true)
             p.c.restore()
+            p.motion?.seen(key, CGRect(x: at(x, y + h), y: y, width: w, height: h), radius: 0, skew: h * Self.slant)
         }
     }
 }

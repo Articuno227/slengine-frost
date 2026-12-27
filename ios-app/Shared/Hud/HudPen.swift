@@ -35,13 +35,16 @@ final class HudPen {
     let c: HudCanvas
     let look: OverlayLook
     /// Numbers and bars on the way to their new value, by name.
-    let roll: (String, Double) -> Double
+    let motion: HudMotion?
 
-    init(_ c: HudCanvas, _ look: OverlayLook, roll: @escaping (String, Double) -> Double = { _, v in v }) {
+    init(_ c: HudCanvas, _ look: OverlayLook, motion: HudMotion? = nil) {
         self.c = c
         self.look = look
-        self.roll = roll
+        self.motion = motion
     }
+
+    func roll(_ name: String, _ v: Double) -> Double { motion?.roll(name, v) ?? v }
+    func rise(_ id: String, _ n: Int = 0) -> CGFloat { CGFloat(motion?.rise(id, n) ?? 1) }
 
     func box(_ r: CGRect, _ radius: CGFloat, _ color: UInt32, border: UInt32 = 0) {
         c.fill(.round(r, radius), color)
@@ -127,6 +130,7 @@ final class HudPen {
         c.clip(.round(r, q))
         picture(key, r, alpha: alpha)
         c.restore()
+        if alpha == 1 { motion?.seen(key, r, radius: q) }
         if ring != 0 { c.stroke(.round(r, q), ring, 1.6, dash: [], round: false) }
     }
 
@@ -136,6 +140,7 @@ final class HudPen {
         c.clip(.round(r, d / 2))
         picture(key, r, bare: true)
         c.restore()
+        motion?.seen(key, r, radius: d / 2)
         c.stroke(.round(r, d / 2), ring, 1.6, dash: [], round: false)
     }
 

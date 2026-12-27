@@ -70,7 +70,7 @@ func runHudTests() {
 }
 
 /// More ends of a draft: own place unknown, nothing clear, only a target; and a pick for which something is missing.
-private func endings(_ en: Bool) -> [(String, HudModel, HudFresh?)] {
+func endings(_ en: Bool) -> [(String, HudModel, HudFresh?)] {
     let done = HudModel.from(HudScenes.payload("done", english: en), english: en, expectedElo: 12)
     var unknown = done, calm = done, one = done
     unknown.own = nil
@@ -81,4 +81,89 @@ private func endings(_ en: Bool) -> [(String, HudModel, HudFresh?)] {
     one.plan = done.plan.map { DraftPlan(rows: [$0.rows[0]]) }
     let gear = OwnedGear(powers: ["GUS": 11], buffies: ["GUS": 1], missing: ["GUS": "s"])
     return [("done-unknown", unknown, nil), ("done-calm", calm, nil), ("done-one", one, nil), ("pick-missing", HudModel.from(HudScenes.payload("pick", english: en), english: en, expectedElo: nil, gear: gear), nil)]
+}
+
+/// The parts of the window that move.
+func runMotionTests() {
+    test("moving parts end exactly where the still picture has them") {
+        for style in OverlayStyle.allCases where style != .classic {
+            for card in style == .cards ? [0, 1, 2] : [0] {
+                var look = OverlayLook()
+                look.style = style
+                look.card = card
+                var time = 100.0
+                let motion = HudMotion(clock: { time })
+                func shot(_ m: HudModel, _ f: HudFresh?, _ motion: HudMotion?) -> String {
+                    let canvas = SVGCanvas()
+                    HudStyles(canvas, look, m, fresh: f, motion: motion).draw()
+                    return canvas.document(HudStyles.size(look, m, fresh: f))
+                }
+                var isFirst = true
+                for (scene, m, fresh) in HudScenes.all(english: false) + endings(false) {
+                    let still = shot(m, fresh, nil), name = "\(style.rawValue)\(card) \(scene)"
+                    if isFirst { expect(shot(m, fresh, motion) == still, true, "first picture stands: " + name); isFirst = false }
+                    for _ in 0..<70 { _ = shot(m, fresh, motion); time += 1.0 / 60 }
+                    expect(shot(m, fresh, motion) == still, true, name)
+                    expect(motion.until <= time, true, "comes to rest: " + name)
+                }
+            }
+        }
+    }
+    test("cards glide, charts rise, the own pick is framed once") {
+        var time = 50.0
+        let motion = HudMotion(clock: { time })
+        func frame<T>(_ f: () -> T) -> T { motion.begin(); defer { motion.end() }; return f() }
+        let start = frame { (motion.glide("a", [0]), motion.rise("old")) }
+        expect(start.0, [0])
+        expect(start.1, 1, "the first picture stands")
+        time += 1
+        expect(frame { motion.glide("a", [100]) }, [0])
+        time += 0.11
+        let half = frame { motion.glide("a", [100])[0] }
+        expect(half > 50 && half < 100, true)
+        expect(motion.until > time, true)
+        time += 0.2
+        expect(frame { motion.glide("a", [100]) }, [100])
+        expect(frame { motion.rise("new", 1) }, 0)
+        time += 0.3
+        let up = frame { (motion.rise("new", 0), motion.rise("new", 1)) }
+        expect(up.0 > up.1 && up.1 > 0, true, "one after the other")
+        func rings() -> Int {
+            let canvas = SVGCanvas()
+            frame { motion.seen("SHELLY", CGRect(x: 0, y: 0, width: 40, height: 40), radius: 9); motion.drawLanding(canvas) }
+            return canvas.document(CGSize(width: 50, height: 50)).components(separatedBy: "stroke=").count - 1
+        }
+        let none = rings()
+        motion.ownPick = "SHELLY"
+        expect(rings() > none, true)
+        time += 0.5
+        expect(rings(), none)
+        time += 5
+        expect(rings(), none)
+        motion.off = true
+        expect(frame { motion.glide("a", [7]) }, [7])
+    }
+    // Pictures on the way, to look at: SLES_HUD=<folder>
+    guard let folder = ProcessInfo.processInfo.environment["SLES_HUD"] else { return }
+    var files: [String: String] = [:], tints: [String: UInt32] = [:]
+    for kind in ["p", "f"] { for f in (try? FileManager.default.contentsOfDirectory(atPath: folder + "/" + kind)) ?? [] { files[kind + ":" + f.replacingOccurrences(of: ".png", with: "")] = kind + "/" + f } }
+    for l in ((try? String(contentsOfFile: folder + "/tints.txt", encoding: .utf8)) ?? "").split(separator: "\n") { let a = l.split(separator: " "); tints[String(a[0])] = UInt32(a[1], radix: 16) }
+    let scenes = HudScenes.all(english: true) + endings(true)
+    func scene(_ mode: HudModel.Mode) -> HudModel { scenes.first { $0.1.mode == mode && $0.2 == nil }!.1 }
+    var next = scene(.pick)
+    next.moves = [next.moves[1], next.moves[2], next.moves[0]]
+    for (name, style, from, to) in [("cards", OverlayStyle.cards, scene(.pick), next), ("result", .cards, scene(.pick), scene(.done)), ("band", .broadcast, scene(.pick), scene(.done))] {
+        var look = OverlayLook()
+        look.style = style
+        var time = 10.0
+        let motion = HudMotion(clock: { time })
+        for n in -1..<7 {
+            let m = n < 0 ? from : to
+            if n == 0 { motion.ownPick = m.bluePicks.first }
+            let canvas = SVGCanvas(pictures: files, tints: tints)
+            HudStyles(canvas, look, m, motion: motion).draw()
+            try? canvas.document(HudStyles.size(look, m)).write(toFile: "\(folder)/motion-\(name)-\(n + 1).svg", atomically: true, encoding: .utf8)
+            time += name == "cards" ? 0.045 : 0.1
+        }
+    }
 }

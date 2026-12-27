@@ -139,52 +139,23 @@ final class HudContext: HudCanvas {
     }
 }
 
-/// Numbers on the way to their new value and the soft change from one picture to the next.
-final class HudMotion {
-    static let time: CFTimeInterval = 0.42
-    private var values: [String: (from: Double, to: Double, start: CFTimeInterval)] = [:]
+/// The soft change from one picture to the next.
+final class HudFade {
+    static let time: CFTimeInterval = 0.26
     private var before: CGImage?
     private var changed: CFTimeInterval = 0
-    private(set) var until: CFTimeInterval = 0
-    var off = false
-
-    private func eased(_ start: CFTimeInterval, _ length: CFTimeInterval) -> Double {
-        let t = min(1, max(0, (CACurrentMediaTime() - start) / length))
-        return 1 - pow(1 - t, 3)
-    }
-
-    func roll(_ name: String, _ v: Double) -> Double {
-        guard !off else { return v }
-        let now = CACurrentMediaTime()
-        guard let old = values[name] else {
-            // Bars of the result grow from nothing, the other numbers simply stand there the first time.
-            let grows = name.hasPrefix("outcome")
-            values[name] = (grows ? 0 : v, v, now)
-            if grows { until = max(until, now + Self.time) }
-            return grows ? 0 : v
-        }
-        let at = old.from + (old.to - old.from) * eased(old.start, Self.time)
-        if old.to != v {
-            values[name] = (at, v, now)
-            until = max(until, now + Self.time)
-            return at
-        }
-        return at
-    }
-
-    func forget(_ prefix: String) { values = values.filter { !$0.key.hasPrefix(prefix) } }
 
     /// The picture that is on the screen now fades into the next one.
     func change(from image: CGImage?) {
-        guard !off else { return }
         before = image
         changed = CACurrentMediaTime()
-        until = max(until, changed + 0.26)
     }
+
+    func stop() { before = nil }
 
     func overlay(_ ctx: CGContext, _ size: CGSize) {
         guard let img = before else { return }
-        let t = eased(changed, 0.26)
+        let t = 1 - pow(1 - min(1, max(0, (CACurrentMediaTime() - changed) / Self.time)), 3)
         guard t < 1, img.width == Int(size.width), img.height == Int(size.height) else { before = nil; return }
         UIGraphicsPushContext(ctx)
         UIImage(cgImage: img).draw(in: CGRect(origin: .zero, size: size), blendMode: .normal, alpha: 1 - t)
