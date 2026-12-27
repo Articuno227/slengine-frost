@@ -45,6 +45,8 @@ final class SlengineAPIClient {
     private var banPlansLoadedAt: Date?
     private var evalCache: [String: (evaluation: SlengineEvaluation, storedAt: TimeInterval)] = [:]
     private var evalCacheOrder: [String] = []
+    /// Answers that were asked for early and are still on their way, by the same key as the cache.
+    private var onTheWay: [String: Task<SlengineEvaluation, Error>] = [:]
     private static let maxEvalCacheEntries = 32
     private static let evalCacheTTL: TimeInterval = 300
 
@@ -169,7 +171,41 @@ final class SlengineAPIClient {
         if let cached = lookupEvalCache(key: cacheKey) {
             return cached
         }
+        if let task = early(cacheKey) { return try await task.value }
+        return try await ask(draft: draft, settings: settings, p11Keys: p11Keys, favoriteKeys: favoriteKeys, pool: pool, cacheKey: cacheKey)
+    }
 
+    /// Asks for what `evaluate` will want for this draft in a moment. Only for the pick phase.
+    func prepare(draft: DraftSnapshot, settings: SlengineSettings, p11Keys: Set<String>, favoriteKeys: Set<String>) {
+        guard draft.phase != .ban, !SlesdraftsApp.isPaused else { return }
+        let pool = PickPool.applies(to: draft) ? PickPool.of(settings, p11Keys: p11Keys, favoriteKeys: favoriteKeys) : nil
+        let cacheKey = evalCacheKey(draft: draft, settings: settings, pool: pool)
+        guard lookupEvalCache(key: cacheKey) == nil else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        guard onTheWay[cacheKey] == nil else { return }
+        onTheWay[cacheKey] = Task { [self] in
+            defer { arrived(cacheKey) }
+            return try await ask(draft: draft, settings: settings, p11Keys: p11Keys, favoriteKeys: favoriteKeys, pool: pool, cacheKey: cacheKey)
+        }
+    }
+
+    private func early(_ key: String) -> Task<SlengineEvaluation, Error>? {
+        lock.lock()
+        defer { lock.unlock() }
+        return onTheWay[key]
+    }
+
+    private func arrived(_ key: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        onTheWay[key] = nil
+    }
+
+    private func ask(
+        draft: DraftSnapshot, settings: SlengineSettings, p11Keys: Set<String>, favoriteKeys: Set<String>,
+        pool: PickPool?, cacheKey: String
+    ) async throws -> SlengineEvaluation {
         let start = Date()
 
         if draft.phase == .ban {

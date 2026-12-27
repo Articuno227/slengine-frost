@@ -30,6 +30,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private let relayPingInterval: CFTimeInterval = 1.2
 
     private var lastVisionTimestamp: CFTimeInterval = 0
+    /// Only used where pictures are read, one at a time.
+    private var earlyAsk = EarlyAsk()
     private var lastMapOCRTimestamp: CFTimeInterval = 0
     private var isMapCurrentlyKnown: Bool = false
     private var lastPlayerOCRTimestamp: CFTimeInterval = 0
@@ -497,6 +499,14 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 }
 
                 let sig = snapshot.changeSignature
+                if var next = tracker.coming, earlyAsk.worth(now: sig, coming: next.draft.changeSignature, sure: next.sure) {
+                    next.draft.myBlueSlot = snapshot.myBlueSlot
+                    let bridge = LiveBridgeClient.shared
+                    SlengineAPIClient.shared.prepare(
+                        draft: next.draft, settings: bridge.syncedSettings,
+                        p11Keys: bridge.syncedP11Keys, favoriteKeys: bridge.syncedFavoriteKeys
+                    )
+                }
                 let hoverSig = "\(snapshot.hoveringBlue ?? "")|\(snapshot.hoveringRed ?? "")"
                 stateLock.lock()
                 holdingMatchEndscreen = false

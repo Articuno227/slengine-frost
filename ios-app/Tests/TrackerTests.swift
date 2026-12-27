@@ -70,6 +70,39 @@ func runTrackerTests() {
         expect(close?.second, 0.89)
     }
 
+    test("the next draft is known before the second look, and nothing on the screen changes by it") {
+        let g = Game()
+        g.sees([:])
+        g.sees([:])
+        expect(g.tracker.coming == nil, true)
+        g.sees([0: selected("COLT")])
+        expect(g.tracker.coming?.draft.bluePicks, ["COLT"])
+        expect(g.tracker.coming?.sure, false)
+        expect(g.sees([0: locked("MAX")])?.bluePicks, [])
+        let next = g.tracker.coming
+        expect(next?.sure, true)
+        let then = g.sees([0: locked("MAX")])
+        expect(then?.bluePicks, ["MAX"])
+        expect(next?.draft.changeSignature, then?.changeSignature)
+        expect(next?.draft.currentTurnTeam, then?.currentTurnTeam)
+        expect(g.tracker.coming == nil, true)
+    }
+
+    test("asks ahead only when it is worth it") {
+        var ask = EarlyAsk()
+        expect(ask.worth(now: "0", coming: "colt", sure: false), false, "tapped through")
+        expect(ask.worth(now: "0", coming: "colt", sure: false), true, "stays")
+        expect(ask.worth(now: "0", coming: "colt", sure: false), false, "asked already")
+        expect(ask.worth(now: "0", coming: "max", sure: true), true, "made")
+        for k in ["a", "b", "c"] {
+            _ = ask.worth(now: "0", coming: k, sure: false)
+            expect(ask.worth(now: "0", coming: k, sure: false), true, k)
+        }
+        _ = ask.worth(now: "0", coming: "d", sure: false)
+        expect(ask.worth(now: "0", coming: "d", sure: false), false, "enough tried out")
+        expect(ask.worth(now: "0", coming: "d", sure: true), true, "a pick that is made always counts")
+    }
+
     test("an unsure reading does not keep the map of the last draft") {
         let g = Game()
         let weak = MapRecognitionResult(map: DraftMapInfo(key: "UNDERMINE", name: "Undermine", modeKey: "GEMGRAB", gamesCount: 1), confidence: 0.6, recognizedText: "")

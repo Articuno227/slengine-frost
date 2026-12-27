@@ -349,6 +349,35 @@ final class DraftStateTracker {
         )
     }
 
+    /// The draft as it will most likely be in a moment, to ask for the answer before it is needed. Never shown, never a reason
+    /// to change the draft itself. `sure`: the pick is made, only the second look at it is missing.
+    var coming: (draft: DraftSnapshot, sure: Bool)? {
+        guard phase == .pick, !isMapOutdated, var next = buildSnapshotIfMapReady() else { return nil }
+        let made = (0..<6).first { slots[$0].status != .locked && pickVotes["p\($0)"]?.isEmpty == false }
+        let place: Int
+        let key: String
+        if let made, let vote = pickVotes["p\(made)"]?.last {
+            (place, key) = (made, vote.key)
+        } else if let team = next.currentTurnTeam {
+            let places = team == .blue ? 0..<3 : 3..<6
+            guard let k = selected(places),
+                  let i = places.first(where: { slots[$0].status == .hovering && slots[$0].brawlerKey == k }) else { return nil }
+            (place, key) = (i, k)
+        } else {
+            return nil
+        }
+        guard !(next.bluePicks + next.redPicks + next.bans).contains(key) else { return nil }
+        func picks(_ places: Range<Int>) -> [String] {
+            places.compactMap { $0 == place ? key : (slots[$0].status == .locked ? slots[$0].brawlerKey : nil) }
+        }
+        next.bluePicks = picks(0..<3)
+        next.redPicks = picks(3..<6)
+        next.hoveringBlue = nil
+        next.hoveringRed = nil
+        if next.totalPicks == 6 { next.phase = .finished }
+        return (next, made != nil)
+    }
+
     var currentMapInfo: DraftMapInfo? { currentMap }
 
     /// True when a different map was just detected and needs fast verification frames (~0.55s) to switch cleanly.
