@@ -241,10 +241,8 @@ final class SlengineViewModel: ObservableObject {
 
     func refreshPiPOverlayMetadata() {
         let est = accountService.lobbyEloEstimate
-        let bo3 = Bo3SetDistribution.compute(blueGameWinChance: evaluation?.blueWinChance ?? 0.5)
-        let expected: Int? = est?.expectedElo(for: bo3)
         pipController.activeLobbyPlayers = accountService.lobbyPlayers
-        pipController.refreshEloOverlay(est?.compactSummary, stakes: est?.values, expectedElo: expected)
+        pipController.refreshEloOverlay(est?.compactSummary, elo: est?.setElo)
         pipController.activeEnglish = settings.english
         pipController.gear = accountService.activeAccount?.gear
         pipController.look = settings.overlay
@@ -322,12 +320,10 @@ final class SlengineViewModel: ObservableObject {
         } else {
             BackgroundKeepAlive.shared.stop(reason: "broadcast")
         }
-        // Keep live ELO stakes & expected ELO in sync BEFORE rendering the PiP frame!
+        // Keep live ELO stakes in sync BEFORE rendering the PiP frame!
         if let est = accountService.lobbyEloEstimate {
-            let bo3 = Bo3SetDistribution.compute(blueGameWinChance: payload.blueWinChance)
             pipController.activeEloSummaryText = est.compactSummary
-            pipController.activeEloStakes = est.values
-            pipController.activeExpectedElo = est.expectedElo(for: bo3)
+            pipController.activeElo = est.setElo
         }
         pipController.activeEnglish = settings.english
         let accepted = pipController.update(payload: payload)
@@ -887,7 +883,6 @@ final class SlengineViewModel: ObservableObject {
             }
             if !isSlengineBroadcastActive {
                 let est = accountService.lobbyEloEstimate
-                let expectedElo: Int? = est?.expectedElo(for: result.bo3)
                 let livePayload = LiveBridgePayload.from(
                     draft: snapshot,
                     evaluation: result,
@@ -897,7 +892,6 @@ final class SlengineViewModel: ObservableObject {
                     english: activeSettings.english,
                     eloSummaryText: est?.compactSummary,
                     eloStakes: est?.values,
-                    expectedElo: expectedElo,
                     onlyP11Active: activeSettings.onlyPower11 && !p11Set.isEmpty,
                     onlyFavoritesActive: activeSettings.onlyFavorites && !favSet.isEmpty,
                     mustHaveActive: activeSettings.needs.any,

@@ -176,6 +176,26 @@ class HudStylesTest {
         File(dir, "stil-$name.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** What the set still brings: every look, before and during the set, exact and below Masters, with and without hints. */
+    @Test fun eloOfTheSet() {
+        SlesLang.load(File("src/main/assets/sprachen.json").readText())
+        try {
+            val end = states.first { it.first == "fertig" }.second
+            fun scene(lang: String, score: String?, rough: Boolean, plain: Boolean) = end.copy(
+                eloEstimate = EloEstimate(listOf(107, 98, -97, -106), true, "", score, rough),
+                snapshot = if (plain) end.snapshot!!.copy(myBlueSlot = null) else end.snapshot,
+                evaluation = if (plain) end.evaluation!!.copy(matchups = null) else end.evaluation,
+                settings = SlengineSettings().withLanguage(lang),
+            )
+            listOf(scene("de", null, true, false), scene("en", "1:0", false, false), scene("en", "0:1", true, true), scene("pl", "1:1", true, false), scene("de", null, true, true)).forEachIndexed { i, s ->
+                SlesLang.set(s.settings.lang)
+                for (style in OverlayStyle.entries) shot("elo-${style.id}-$i", view(style, s.copy(settings = s.settings.copy(overlayStyle = style))))
+            }
+        } finally {
+            SlesLang.set("de")
+        }
+    }
+
     @Test fun departure() {
         SlesLang.load(File("src/main/assets/sprachen.json").readText())
         SlesLang.set("it")
@@ -353,7 +373,7 @@ class HudStylesTest {
                     bans = keys.take(rnd.nextInt(5)).map { BanRecommendation(it, BrawlerCatalog.displayName(it), "", 0.0) })
             }?.takeIf { rnd.nextInt(7) > 0 }
             return OverlayHudState(isLiveActive = true, statusText = "", snapshot = snap.takeIf { rnd.nextInt(12) > 0 }, evaluation = e, pickHistory = history.shuffled(rnd).take(rnd.nextInt(7)),
-                eloEstimate = EloEstimate(listOf(48, 31, -22, -41).take(rnd.nextInt(5)), rnd.nextBoolean(), "").takeIf { rnd.nextBoolean() }, account = account.takeIf { rnd.nextBoolean() },
+                eloEstimate = EloEstimate(listOf(48, 31, -22, -41).take(rnd.nextInt(5)), rnd.nextBoolean(), "", listOf(null, "1:0", "0:1", "1:1", "2:1", "x").random(rnd), rnd.nextBoolean()).takeIf { rnd.nextBoolean() }, account = account.takeIf { rnd.nextBoolean() },
                 evaluationError = "x".takeIf { rnd.nextInt(5) == 0 }, notice = HudNotice(HudNotice.Kind.entries.random(rnd), rnd.nextInt(4), rnd.nextBoolean()).takeIf { rnd.nextInt(4) == 0 },
                 settings = SlengineSettings(english = rnd.nextInt(4) > 0, lang = listOf("en", "es", "pl", "uk", "ja", "ar").random(rnd), onlyPower11 = rnd.nextBoolean(), minBuffies = rnd.nextInt(4), showBuild = rnd.nextInt(4) > 0, onlyFavorites = rnd.nextBoolean(), favoriteBrawlerKeys = keys.take(rnd.nextInt(3)), overlayStyle = style, overlayFigures = rnd.nextBoolean(), overlayNames = rnd.nextBoolean(), pickMessage = rnd.nextInt(4) > 0,
                     tapThrough = rnd.nextBoolean(), reduceMotion = rnd.nextInt(3) == 0, compactOverlay = rnd.nextInt(4) == 0))

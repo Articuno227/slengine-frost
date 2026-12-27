@@ -90,12 +90,12 @@ final class FloatingPiPController: NSObject, ObservableObject {
     private var completeSince: CFTimeInterval?
 
     private var hudModel: HudModel {
-        HudModel.from(currentPayload, english: currentPayload.english ?? activeEnglish, expectedElo: activeExpectedElo, gear: gear)
+        HudModel.from(currentPayload, english: currentPayload.english ?? activeEnglish, elo: activeElo, gear: gear)
     }
 
     /// "Classic" draws from the payload and takes only the build and the plan from here.
     private func classicModel(_ payload: LiveBridgePayload) -> HudModel {
-        HudModel.from(payload, english: payload.english ?? activeEnglish, expectedElo: nil, gear: gear).dressed(build: look.build)
+        HudModel.from(payload, english: payload.english ?? activeEnglish, elo: activeElo, gear: gear).dressed(build: look.build)
     }
 
     private func prefetchParts() {
@@ -225,10 +225,9 @@ final class FloatingPiPController: NSObject, ObservableObject {
         startHeartbeat()
     }
 
-    /// Latest `eloSummaryText`, 4-outcome stakes `[e20, e21, e12, e02]`, expected ELO, and language supplied by the main app.
+    /// Latest `eloSummaryText`, Elo of the running set and language supplied by the main app.
     var activeEloSummaryText: String?
-    var activeEloStakes: [Int]?
-    var activeExpectedElo: Int?
+    var activeElo: SetElo?
     var activeEnglish: Bool = false
     /// Lobby players (name + Elo) from the Battlelog, shown under the matching picks.
     var activeLobbyPlayers: [LobbyPlayerElo] = []
@@ -266,7 +265,7 @@ final class FloatingPiPController: NSObject, ObservableObject {
             // A complete draft (Elo prediction on screen during the match) is only replaced once the new ban phase
             // has been reported for >= 3 s without a long gap (website: 4 frames in a row): single match frames
             // never wipe it. The extension re-sends the draft board at least every 2.2 s.
-            if LiveDraftHold.isComplete(currentPayload) && !LiveDraftHold.isSameDraft(currentPayload, payload) {
+            if LiveDraftHold.isComplete(currentPayload) && !LiveDraftHold.isSameDraft(currentPayload, payload) && !LiveDraftHold.isReopened(currentPayload, payload) {
                 let now = CACurrentMediaTime()
                 if let since = newDraftSeenSince, now - lastNewDraftSeenAt <= 3.0 {
                     lastNewDraftSeenAt = now
@@ -359,14 +358,9 @@ final class FloatingPiPController: NSObject, ObservableObject {
         CGFloat(0.5 + 0.5 * sin(CACurrentMediaTime() * speed))
     }
 
-    func refreshEloOverlay(_ summary: String?, stakes: [Int]? = nil, expectedElo: Int? = nil) {
+    func refreshEloOverlay(_ summary: String?, elo: SetElo? = nil) {
         activeEloSummaryText = summary
-        if let stakes, stakes.count == 4 {
-            activeEloStakes = stakes
-        } else if summary == nil {
-            activeEloStakes = nil
-        }
-        activeExpectedElo = expectedElo
+        activeElo = elo
         renderAndEnqueueFrame()
     }
 
@@ -1473,7 +1467,7 @@ final class FloatingPiPController: NSObject, ObservableObject {
 
     /// 1:1 Official Slesdrafts Endscreen inside the right half of the Floating PiP HUD (`phase == "finished"`):
     /// Matches the official bottom Set Chance card (Blue% / SET CHANCE / Red%, centered verdict, 4 tall rounded bars
-    /// `2:0`, `2:1`, `1:2`, `0:2`, ELO stakes below each bar, Expected Elo, and Team Accuracy comparison).
+    /// `2:0`, `2:1`, `1:2`, `0:2`, the Elo of every end still possible, and Team Accuracy comparison).
     private func drawFinishedDraftEndscreen(
         in card: CGRect,
         payload: LiveBridgePayload,
@@ -1497,19 +1491,18 @@ final class FloatingPiPController: NSObject, ObservableObject {
         rightStyle.alignment = .right
 
         let clampedBlue = min(0.99, max(0.01, payload.blueWinChance))
-        let bo3 = Bo3SetDistribution.compute(blueGameWinChance: clampedBlue)
-        let setBlue = bo3.blueSetPercent
+        let elo = activeElo ?? payload.eloStakes.map { SetElo(stakes: $0) }
+        let ends = SetEnd.of(clampedBlue, elo)
+        let setBlue = SetEnd.bluePercent(clampedBlue, elo)
         let setRed = 100 - setBlue
         let padX: CGFloat = 14
         let innerW = card.width - padX * 2
         _ = (bluePct, redPct, cElevated)
 
         // Card only as tall as its content (no empty block between set chance and Elo).
-        let stakes = (payload.eloStakes ?? activeEloStakes).flatMap { $0.count == 4 ? $0 : nil }
-        let expElo = payload.expectedElo ?? activeExpectedElo
         var contentH: CGFloat = 14 + 89 + 14
-        if stakes != nil { contentH += 28 }
-        if expElo != nil { contentH += 30 }
+        let eloH: CGFloat = model.eloKnown ? 42 : 0
+        contentH += eloH
         let box = CGRect(x: card.minX, y: card.minY, width: card.width, height: min(card.height, contentH))
         drawRoundedCard(box, radius: 18, fill: cSurface, stroke: cHairline)
 
@@ -1537,7 +1530,7 @@ final class FloatingPiPController: NSObject, ObservableObject {
         )
 
         let barY = statsTop + 58
-        let splitW = max(10, innerW * CGFloat(bo3.blueSetWinChance))
+        let splitW = max(10, innerW * CGFloat(setBlue) / 100)
         cBlue.setFill()
         UIBezierPath(roundedRect: CGRect(x: box.minX + padX, y: barY, width: splitW - 1.5, height: 6), cornerRadius: 3).fill()
         cRed.setFill()
@@ -1549,43 +1542,18 @@ final class FloatingPiPController: NSObject, ObservableObject {
         else if setBlue > 46 { verdictPrefix = eng ? L("Even · most likely ") : "Ausgeglichen · am ehesten " }
         else if setBlue > 40 { verdictPrefix = eng ? L("Slightly behind · most likely ") : "Leicht hinten · am ehesten " }
         else { verdictPrefix = eng ? L("Clearly behind · most likely ") : "Klar hinten · am ehesten " }
-        let spacedLikely = bo3.mostLikelyLabel.replacingOccurrences(of: ":", with: " : ")
+        let spacedLikely = (ends.max { $0.percent < $1.percent }?.label ?? "").replacingOccurrences(of: ":", with: " : ")
         ("\(verdictPrefix)\(spacedLikely)" as NSString).draw(
             in: CGRect(x: box.minX + padX, y: barY + 13, width: innerW, height: 18),
             withAttributes: [.font: OverlayFont.ui(13, .bold), .foregroundColor: cWhite.withAlphaComponent(0.92), .paragraphStyle: centerStyle]
         )
 
-        var y = barY + 13 + 18 + 14
-        // Elo per set result as one plain line, directly under the verdict
-        if let stakes {
+        let y = barY + 13 + 18 + 14
+        // Below the verdict what every end still possible brings
+        if eloH > 0, let ctx = UIGraphicsGetCurrentContext() {
             UIColor(white: 1.0, alpha: 0.10).setFill()
             UIRectFill(CGRect(x: box.minX + padX, y: y - 7, width: innerW, height: 1))
-            let parts = (0..<4).map { i -> String in
-                let st = stakes[i]
-                let stTxt = st > 0 ? "+\(st)" : (st < 0 ? "−\(abs(st))" : "±0")
-                return "\(Bo3SetDistribution.labels[i]) \(stTxt)"
-            }
-            ("Elo  " + parts.joined(separator: "  ·  ") as NSString).draw(
-                in: CGRect(x: box.minX + padX, y: y, width: innerW, height: 20),
-                withAttributes: [
-                    .font: OverlayFont.digits(13.5, .heavy),
-                    .foregroundColor: cWhite.withAlphaComponent(0.88),
-                    .paragraphStyle: centerStyle
-                ]
-            )
-            y += 28
-        }
-        // Only "Erwartet −67": no second percentage, no accuracy numbers
-        if let exp = expElo {
-            let signStr = exp > 0 ? "+\(exp)" : (exp < 0 ? "−\(abs(exp))" : "±0")
-            ((eng ? L("Expected \(signStr)") : "Erwartet \(signStr)") as NSString).draw(
-                in: CGRect(x: box.minX + padX, y: y, width: innerW, height: 22),
-                withAttributes: [
-                    .font: OverlayFont.digits(17, .black),
-                    .foregroundColor: exp >= 0 ? cGreen : cRed,
-                    .paragraphStyle: centerStyle
-                ]
-            )
+            HudPen(HudContext(ctx), OverlayLook()).ends(model, CGRect(x: box.minX + padX, y: y - 4, width: innerW, height: eloH), 18)
         }
         drawPreparation(in: CGRect(x: card.minX, y: box.maxY + 8, width: card.width, height: card.maxY - box.maxY - 8), model: model, fill: cSurface, stroke: cHairline)
     }

@@ -382,16 +382,16 @@ struct MePage: View {
         VStack(alignment: .leading, spacing: 14) {
             if let elo = accountService.lobbyEloEstimate {
                 Caps(text: elo.isFromLobby ? (english ? L("Elo in this lobby") : "Elo in dieser Lobby") : (english ? L("Elo, exact after game 1") : "Elo, genau nach Spiel 1"))
-                HStack(spacing: 8) {
-                    ForEach(0..<4, id: \.self) { i in
-                        let d = elo.values[i]
+                if elo.inexact { Text("Elo " + (english ? L("inaccurate") : "ungenau")).font(.sles(18, .heavy)).foregroundStyle(SlesdraftsTheme.textSecondary) } else { HStack(spacing: 8) {
+                    ForEach(elo.ends, id: \.index) { e in
+                        let d = e.elo ?? 0
                         VStack(spacing: 3) {
-                            Text(Bo3SetDistribution.labels[i]).font(.sles(12)).foregroundStyle(SlesdraftsTheme.textMuted)
+                            Text(e.label).font(.sles(12)).foregroundStyle(SlesdraftsTheme.textMuted)
                             Text(RankedEloEstimate.formatDelta(d)).font(.sles(18, .heavy)).monospacedDigit().foregroundStyle(d >= 0 ? SlesdraftsTheme.green : SlesdraftsTheme.red)
                         }
                         .frame(maxWidth: .infinity)
                     }
-                }
+                } }
             }
             if let status = accountService.matchStatusText {
                 Text(status).font(.sles(13)).foregroundStyle(SlesdraftsTheme.textSecondary)

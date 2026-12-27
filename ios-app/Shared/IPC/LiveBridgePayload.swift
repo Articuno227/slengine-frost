@@ -100,7 +100,6 @@ struct LiveBridgePayload: Codable, Equatable {
     var p11LostWinPoints: Double? = nil
     var p11SkippedBestName: String? = nil
     var eloStakes: [Int]? = nil
-    var expectedElo: Int? = nil
     var myBlueSlot: Int? = nil
     var onlyFavoritesActive: Bool? = nil
     var mustHaveActive: Bool? = nil
@@ -343,7 +342,6 @@ struct LiveBridgePayload: Codable, Equatable {
         english: Bool = false,
         eloSummaryText: String? = nil,
         eloStakes: [Int]? = nil,
-        expectedElo: Int? = nil,
         onlyP11Active: Bool = false,
         onlyFavoritesActive: Bool = false,
         mustHaveActive: Bool = false,
@@ -463,7 +461,6 @@ struct LiveBridgePayload: Codable, Equatable {
                 p11LostWinPoints: evaluation.p11LostWinPoints,
                 p11SkippedBestName: evaluation.p11SkippedBestName,
                 eloStakes: eloStakes,
-                expectedElo: expectedElo,
                 myBlueSlot: draft.myBlueSlot,
                 onlyFavoritesActive: onlyFavoritesActive,
                 mustHaveActive: mustHaveActive,
@@ -592,7 +589,6 @@ struct LiveBridgePayload: Codable, Equatable {
             p11LostWinPoints: evaluation.p11LostWinPoints,
             p11SkippedBestName: evaluation.p11SkippedBestName,
             eloStakes: eloStakes,
-            expectedElo: expectedElo,
             myBlueSlot: draft.myBlueSlot,
             onlyFavoritesActive: onlyFavoritesActive,
             mustHaveActive: mustHaveActive,
@@ -762,6 +758,15 @@ enum LiveDraftHold {
             && (incoming.mapKey == nil || incoming.mapKey == held.mapKey)
     }
 
+    /// The last pick was taken back: same map and bans, five of the six picks. Only the tracker itself reopens a
+    /// finished draft, and only while the game still lets choose.
+    static func isReopened(_ held: LiveBridgePayload, _ incoming: LiveBridgePayload) -> Bool {
+        func keys(_ l: [String]) -> Set<String> { Set(l.map { BrawlerCatalog.canonicalKey($0) }) }
+        return isComplete(held) && incoming.isDraftScreen && incoming.phase == "pick" && incoming.mapKey == held.mapKey
+            && incoming.bluePicks.count + incoming.redPicks.count == 5 && !incoming.bans.isEmpty && keys(incoming.bans) == keys(held.bans)
+            && keys(incoming.bluePicks).isSubset(of: keys(held.bluePicks)) && keys(incoming.redPicks).isSubset(of: keys(held.redPicks))
+    }
+
     /// `true` = ignore `incoming` and keep showing `held`.
     static func shouldKeepHeld(_ held: LiveBridgePayload, over incoming: LiveBridgePayload) -> Bool {
         let heldPicks = held.bluePicks.count + held.redPicks.count
@@ -774,7 +779,7 @@ enum LiveDraftHold {
         let incomingKeys = contentKeys(incoming)
         if isComplete(held) {
             // Late evaluation / grades of the finished draft itself.
-            if isSameDraft(held, incoming) { return false }
+            if isSameDraft(held, incoming) || isReopened(held, incoming) { return false }
             // Like the website (live-ui.js Build 336, `lvSperren` / `lvAuswerten`): a finished draft is only
             // replaced by a new ban phase, never by match frames that look like a pick board. Fallback for a
             // missed ban phase: another map with brawlers the finished draft doesn't contain.

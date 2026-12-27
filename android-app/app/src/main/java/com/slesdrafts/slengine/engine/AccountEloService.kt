@@ -159,13 +159,14 @@ class AccountEloService(private val context: Context) {
     private fun apply(answer: LobbyElo.Answer) {
         val score = answer.setScore
         if (answer.stakes != null) {
-            eloEstimate = EloEstimate(answer.stakes, isExactLobby = true, sourceLabel = tx("Exakte Lobby-Elo", "Exact lobby Elo"))
+            eloEstimate = EloEstimate(answer.stakes, isExactLobby = true, sourceLabel = tx("Exakte Lobby-Elo", "Exact lobby Elo"), setScore = score, inexact = answer.inexact)
             matchStatusText = when {
                 score == null -> "Lobby-Elo (Ø ${answer.ourAverage} vs ${answer.enemyAverage})"
                 answer.setFinished -> tx("Satz beendet", "Set finished") + " ($score)"
                 else -> "Live · $score"
             }
         } else if (score != null) {
+            eloEstimate = lobbyEloEstimate?.copy(setScore = score) ?: eloEstimate
             matchStatusText = "$score · " + tx("lädt Lobby-Elo …", "loading lobby Elo …")
         }
     }

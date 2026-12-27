@@ -214,7 +214,7 @@ object SlengineSessionStore {
         // even if the same map came up twice and the new bans were missed.
         if (resumedAtPicks) newDraftSeenSince = 0L
         // iOS `LiveDraftHold`: after the draft the finished board stays until a really new draft shows up.
-        if (!resumedAtPicks && prev != null && (prev.phase == DraftPhase.FINISHED || prev.totalPicks >= 6) && !isSameDraft(prev, effectiveSnap)) {
+        if (!resumedAtPicks && prev != null && (prev.phase == DraftPhase.FINISHED || prev.totalPicks >= 6) && !isSameDraft(prev, effectiveSnap) && !isReopened(prev, effectiveSnap)) {
             // iOS 33e9be4/003f2f4: a complete held draft is replaced only when shouldKeepHeld says so for
             // ≥ 3 s without a gap > 3 s; every "keep" frame starts over. The same draft passes at once.
             val now = System.currentTimeMillis()
@@ -321,6 +321,15 @@ object SlengineSessionStore {
         return inKeys.isNotEmpty() && heldKeys(held).containsAll(inKeys) &&
             incoming.totalPicks == held.totalPicks && incoming.mapKey == held.mapKey
     }
+
+    /**
+     * The last pick was taken back: same map and bans, five of the six picks. Only the tracker itself reopens a finished
+     * draft, and only while the game still lets choose.
+     */
+    internal fun isReopened(held: DraftSnapshot, incoming: DraftSnapshot): Boolean =
+        held.totalPicks == 6 && incoming.totalPicks == 5 && incoming.phase == DraftPhase.PICK && incoming.mapKey == held.mapKey &&
+            incoming.bans.isNotEmpty() && incoming.bans.toSet() == held.bans.toSet() &&
+            held.bluePicks.containsAll(incoming.bluePicks) && held.redPicks.containsAll(incoming.redPicks)
 
     /**
      * iOS 003f2f4 `LiveDraftHold.shouldKeepHeld` (website `lvSperren`, live-ui.js Build 336): a complete draft

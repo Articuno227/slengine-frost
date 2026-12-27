@@ -129,6 +129,54 @@ struct Bo3SetDistribution: Equatable {
         let probs = exps.map { $0 / max(1e-9, sum) }
         return Bo3SetDistribution(p20: probs[0], p21: probs[1], p12: probs[2], p02: probs[3])
     }
+
+    /// The same once games of the set are played (`score` from our side, "1:0"): what cannot happen any more has 0.
+    static func compute(blueGameWinChance pb: Double, score: String?) -> Bo3SetDistribution {
+        let all = compute(blueGameWinChance: pb)
+        // In half of the sets that go to a third game Blue won the first one.
+        let w: [Double]
+        switch score {
+        case "1:0": w = [1, 0.5, 0.5, 0]
+        case "0:1": w = [0, 0.5, 0.5, 1]
+        case "1:1": w = [0, 1, 1, 0]
+        case let s? where labels.contains(s): w = labels.map { $0 == s ? 1 : 0 }
+        default: return all
+        }
+        let p = zip(all.values, w).map { $0 * $1 }
+        let sum = p.reduce(0, +)
+        return Bo3SetDistribution(p20: p[0] / sum, p21: p[1] / sum, p12: p[2] / sum, p02: p[3] / sum)
+    }
+}
+
+/// What the running set brings: Elo for 2:0, 2:1, 1:2 and 0:2 and the games played so far.
+struct SetElo: Equatable {
+    var stakes: [Int]
+    var score: String?
+    /// Below Masters the game counts alone and in a team differently, so the numbers are only close.
+    var inexact = false
+}
+
+/// A way the set can still end; `elo` = what it brings, nil while the lobby is unknown and below Masters.
+struct SetEnd: Equatable {
+    let index: Int
+    let percent: Int
+    let elo: Int?
+
+    var label: String { Bo3SetDistribution.labels[index] }
+    var eloText: String? { elo.map { $0 > 0 ? "+\($0)" : $0 < 0 ? "−\(-$0)" : "±0" } }
+
+    static func of(_ blueWinChance: Double, _ elo: SetElo?) -> [SetEnd] {
+        let known = elo.flatMap { $0.stakes.count == 4 && !$0.inexact ? $0.stakes : nil }
+        return Bo3SetDistribution.compute(blueGameWinChance: blueWinChance, score: elo?.score).values.enumerated()
+            .filter { $0.element > 0 }
+            .map { SetEnd(index: $0.offset, percent: Int(($0.element * 100).rounded()), elo: known?[$0.offset]) }
+    }
+
+    /// Chance to win the set now. A set that is over keeps the chance of its draft.
+    static func bluePercent(_ blueWinChance: Double, _ elo: SetElo?) -> Int {
+        let running = elo?.score.flatMap { Bo3SetDistribution.labels.contains($0) ? nil : $0 }
+        return min(99, max(1, Bo3SetDistribution.compute(blueGameWinChance: blueWinChance, score: running).blueSetPercent))
+    }
 }
 
 // MARK: - Formatting, Confidence & Accuracy Helpers

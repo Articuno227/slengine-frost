@@ -66,13 +66,13 @@ func runBuildTests() {
     }
     test("model with build") {
         let missing = OwnedGear(powers: ["GUS": 11], missing: ["GUS": "s"])
-        let m = HudModel.from(HudScenes.payload("pick", english: false), english: false, expectedElo: nil, gear: missing)
+        let m = HudModel.from(HudScenes.payload("pick", english: false), english: false, elo: nil, gear: missing)
         expect(m.kit("GUS").count, 2)
         expect(m.dressed(build: true).top.reason, "Star Power fehlt dir")
         expect(m.dressed(build: false).top.reason, "Gut gegen Berry")
         expect(m.dressed(build: false).kits.isEmpty, true)
-        expect(HudModel.from(HudScenes.payload("enemy", english: false), english: false, expectedElo: nil).kits.isEmpty, true, "not on the other team's turn")
-        let done = HudModel.from(HudScenes.payload("done", english: false), english: false, expectedElo: 12)
+        expect(HudModel.from(HudScenes.payload("enemy", english: false), english: false, elo: nil).kits.isEmpty, true, "not on the other team's turn")
+        let done = HudModel.from(HudScenes.payload("done", english: false), english: false, elo: SetElo(stakes: [48, 31, -22, -41]))
         expect(done.own, "GUS")
         expect(done.ownKit.count, 3)
         expect(done.plan?.rows.map(\.kind), [.target, .avoid, .protect])

@@ -205,6 +205,32 @@ final class HudPen {
     // The build and the plan
 
     static let partGap: CGFloat = 2
+    /// What stands at "2:0": the Elo as soon as the lobby is known, else the chance.
+    static func worth(_ e: SetEnd) -> String { e.eloText ?? "\(e.percent)%" }
+    static func worthColor(_ e: SetEnd) -> UInt32 { (e.elo ?? 0) > 0 ? HudColor.green : (e.elo ?? 0) < 0 ? HudColor.red : HudColor.white }
+
+    /// One end of the set: the result, below it what it brings.
+    func end(_ e: SetEnd, _ x: CGFloat, _ cy: CGFloat, _ size: CGFloat, room: CGFloat) {
+        text(e.label, x, cy - size * 0.6, size * 0.85, HudColor.muted, .center, room: room, heavy: false)
+        text(Self.worth(e), x, cy + size * 0.6, size, Self.worthColor(e), .center, room: room)
+    }
+
+    /// All of them side by side, below Masters only the hint.
+    func ends(_ m: HudModel, _ r: CGRect, _ size: CGFloat) {
+        if m.eloNote != nil { noteColumn(m, r.midX, r.midY, size, room: r.width - 6); return }
+        let step = r.width / CGFloat(max(1, m.ends.count))
+        // The widest number sets the size for all of them.
+        let widest = m.ends.map { c.width(Self.worth($0), size, heavy: true) }.max() ?? 1
+        let size = size * min(1, (step - 4) / max(1, widest))
+        for (i, e) in m.ends.enumerated() { end(e, r.minX + (CGFloat(i) + 0.5) * step, r.midY, size, room: step - 3) }
+    }
+
+    /// "Elo" over "inaccurate", where the ends would stand.
+    func noteColumn(_ m: HudModel, _ x: CGFloat, _ cy: CGFloat, _ size: CGFloat, room: CGFloat) {
+        text("Elo", x, cy - size * 0.6, size * 0.85, HudColor.muted, .center, heavy: false)
+        text(m.tx("ungenau", "inaccurate"), x, cy + size * 0.6, size * 0.95, HudColor.white, .center, room: room, low: 0.7, heavy: false)
+    }
+
     func width(of kit: [BuildPart], _ s: CGFloat) -> CGFloat { kit.isEmpty ? 0 : CGFloat(kit.count) * (s + Self.partGap) - Self.partGap }
 
     /// Icons side by side from `x`, centred on `cy`; grey = not owned.

@@ -378,7 +378,16 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 return
             }
             guard analysis.isDraftScreen else {
-                _ = tracker.update(analysis: analysis, mapResult: nil, immediate: false)
+                if var last = tracker.update(analysis: analysis, mapResult: nil, immediate: false) {
+                    // The draft closed right after the last pick.
+                    stateLock.lock()
+                    last.myBlueSlot = LiveBridgeClient.shared.syncedManualMyBlueSlot ?? detectedMyBlueSlot
+                    lastEvaluatedSignature = last.changeSignature
+                    lastLiveResyncTimestamp = now
+                    stateLock.unlock()
+                    snapshotToEvaluate = last
+                    return
+                }
                 // Debounce non-draft status by >= 28 frames (~4.8s) while a draft is active so 1–3s flashes NEVER chop off the HUD!
                 let statusDebounce = wasInActiveDraft ? 28 : 6
                 if !keepFinishedEndscreen && currentNonDraftStreak >= statusDebounce && now - lastStatusPushTimestamp >= statusPushInterval {
@@ -581,7 +590,6 @@ final class SampleHandler: RPBroadcastSampleHandler {
                         p11LostWinPoints: prev.p11LostWinPoints,
                         p11SkippedBestName: prev.p11SkippedBestName,
                         eloStakes: prev.eloStakes,
-                        expectedElo: prev.expectedElo,
                         myBlueSlot: snapshot.myBlueSlot ?? prev.myBlueSlot,
                         onlyFavoritesActive: prev.onlyFavoritesActive,
                         mustHaveActive: prev.mustHaveActive,

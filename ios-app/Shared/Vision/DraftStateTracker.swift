@@ -40,6 +40,10 @@ final class DraftStateTracker {
     private var selectedAt: [Int] = Array(repeating: 0, count: 6)
     private var selections = 0
     private var emptyBanStreak: [Int] = Array(repeating: 0, count: 6)
+    /// The last pick, seen once with its checkmark. The draft often closes before a second look is possible.
+    private var lastPick: (place: Int, key: String, score: Float)?
+    /// Pictures in a row in which the game still lets choose the pick that finished the draft.
+    private var reopened: (place: Int, count: Int)?
 
     /// A new draft began and its map was not read yet; until then `currentMapInfo` is the map of the last one.
     private(set) var isMapOutdated = false
@@ -80,6 +84,8 @@ final class DraftStateTracker {
         unlockMissCounts = Array(repeating: 0, count: 6)
         otherReads = Array(repeating: nil, count: 6)
         staleSelection = Array(repeating: 0, count: 6)
+        lastPick = nil
+        reopened = nil
         banSlots = Array(repeating: .empty, count: 6)
         banVotes.removeAll()
         emptyBanStreak = Array(repeating: 0, count: 6)
@@ -118,6 +124,12 @@ final class DraftStateTracker {
     ) -> DraftSnapshot? {
         // Transient ~1s bright screen flash: freeze ALL tracker state & counters completely (never wipe or vote on glare!)
         if analysis.isTransientFlash {
+            return buildSnapshotIfMapReady()
+        }
+
+        if !immediate, !analysis.isDraftScreen || analysis.isBanPhase, takeLastPick() {
+            phase = .finished
+            enforceUniqueness()
             return buildSnapshotIfMapReady()
         }
 
@@ -239,7 +251,7 @@ final class DraftStateTracker {
             // CRITICAL: Once all 6 picks are locked (`phase == .finished`), FREEZE the completed draft!
             // Post-draft Prep/Loadout frames remove checkmarks & shift UI — never wipe picks or drop out of `.finished`
             // until a genuine new map or a new Ban Phase (`isNewDraft`) starts a new draft!
-            if phase == .finished && !immediate {
+            if phase == .finished && !immediate && !isTakenBack(analysis.picks) {
                 applyManualOverrides(blueOverrides: blueOverrides, redOverrides: redOverrides, banOverrides: banOverrides)
                 enforceUniqueness()
                 return buildSnapshotIfMapReady()
@@ -478,6 +490,10 @@ final class DraftStateTracker {
         guard readings.count == 6 else { return }
         let alreadyLockedCount = slots.filter { $0.status == .locked && $0.brawlerKey != nil }.count
         let visibleCheckmarksCount = readings.filter { $0.isLocked }.count
+        // All checkmarks go at once when the draft closes.
+        if !immediate, visibleCheckmarksCount == 0, takeLastPick() { return }
+        // The game takes the checkmark away again: the brawler was only shown.
+        if let l = lastPick, !readings[l.place].isLocked { lastPick = nil }
 
         for i in 0..<6 {
             let r = readings[i]
@@ -589,15 +605,10 @@ final class DraftStateTracker {
                 continue
             }
 
-            // Final 6th pick fast-lock: Brawl Stars transitions from Pick 6 to the Prep/Loadout screen in <1s!
-            // If 5 picks are already locked and Pick 6 has a clear checkmark + confident portrait (>= 0.72), lock immediately!
-            if alreadyLockedCount == 5 && r.matchScore >= 0.72 {
-                slots[i] = DraftSlotState(status: .locked, brawlerKey: resolvedKey, confidence: r.matchScore)
-                pickVotes.removeValue(forKey: id)
-                continue
-            }
+            // The game leaves the draft < 1 s after the last pick: one look is kept and counts once the draft closes.
+            if alreadyLockedCount == 5 && r.matchScore >= 0.72 { lastPick = (i, resolvedKey, r.matchScore) }
 
-            // Always require >= 2 confirmed locked frames for Picks 1–5 in live mode (no 1-frame hover-bleed lock!)
+            // Every pick needs two looks, the last one too: a brawler that was only shown counted as picked.
             var history = pickVotes[id] ?? []
             history.append((resolvedKey, r.matchScore))
             if history.count > 4 { history.removeFirst(history.count - 4) }
@@ -610,6 +621,34 @@ final class DraftStateTracker {
                 pickVotes.removeValue(forKey: id)
             }
         }
+    }
+
+    /// Locks the last pick that was seen once. False when there is none.
+    private func takeLastPick() -> Bool {
+        guard let l = lastPick else { return false }
+        lastPick = nil
+        guard phase == .pick, slots[l.place].status != .locked, slots.filter({ $0.status == .locked && $0.brawlerKey != nil }).count == 5 else { return false }
+        slots[l.place] = DraftSlotState(status: .locked, brawlerKey: l.key, confidence: l.score)
+        pickVotes.removeValue(forKey: "p\(l.place)")
+        return true
+    }
+
+    /// The draft counted as finished, but five checkmarks still stand and the sixth place shows a brawler without one.
+    private func isTakenBack(_ readings: [SlotReading]) -> Bool {
+        let open = readings.indices.filter { !readings[$0].isLocked }
+        guard readings.count == 6, open.count == 1, let i = open.first, !readings[i].isEmpty, let key = readings[i].matchedKey,
+              readings[i].matchScore >= 0.72, slots[i].confidence < 0.999 else { reopened = nil; return false }
+        let count = reopened?.place == i ? reopened!.count + 1 : 1
+        reopened = (i, count)
+        guard count >= 3 else { return false }
+        reopened = nil
+        lastPick = nil
+        pickVotes.removeValue(forKey: "p\(i)")
+        otherReads[i] = nil
+        slots[i] = .empty
+        phase = .pick
+        select(i, key, readings[i].matchScore)
+        return true
     }
 
     private func updateBans(from readings: [BanReading], immediate: Bool) {

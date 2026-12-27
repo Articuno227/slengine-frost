@@ -112,20 +112,16 @@ struct RankedEloEstimate: Codable, Equatable {
     let ourAvgElo: Int
     let enemyAvgElo: Int
     let isFromLobby: Bool
-    let setScore: String? // e.g. "1:0", "1:1", "2:1"
+    var setScore: String? // e.g. "1:0", "1:1", "2:1"
     let actualDelta: Int?
+    /// Own account below Masters.
+    var inexact = false
+
+    var setElo: SetElo { SetElo(stakes: values, score: setScore, inexact: inexact) }
+    /// What can still happen, without the chances.
+    var ends: [SetEnd] { SetEnd.of(0.5, setElo) }
 
     var values: [Int] { [e20, e21, e12, e02] }
-
-    func expectedElo(for bo3: Bo3SetDistribution) -> Int {
-        let vals = bo3.values
-        var ev: Double = 0
-        ev += vals[0] * Double(e20)
-        ev += vals[1] * Double(e21)
-        ev += vals[2] * Double(e12)
-        ev += vals[3] * Double(e02)
-        return Int(ev.rounded())
-    }
 
     static func formatDelta(_ value: Int) -> String {
         if value > 0 { return "+\(value)" }
@@ -133,8 +129,8 @@ struct RankedEloEstimate: Codable, Equatable {
         return "±0"
     }
 
-    var compactSummary: String {
-        "2:0 \(Self.formatDelta(e20)) · 2:1 \(Self.formatDelta(e21)) · 1:2 \(Self.formatDelta(e12)) · 0:2 \(Self.formatDelta(e02))"
+    var compactSummary: String? {
+        inexact ? nil : ends.map { "\($0.label) \($0.eloText ?? "")" }.joined(separator: " · ")
     }
 
     /// Exact port of `lvEloX(dVerlMinusGew, f, minB)` (Build 753).
@@ -203,7 +199,8 @@ struct RankedEloEstimate: Codable, Equatable {
                 enemyAvgElo: Int(sie.rounded()),
                 isFromLobby: isFromLobby,
                 setScore: setScore,
-                actualDelta: actualDelta
+                actualDelta: actualDelta,
+                inexact: true
             )
         }
 
@@ -688,6 +685,7 @@ final class AccountEloService: ObservableObject {
             } else if let stand, stand != "0:0" {
                 matchStatusText = "Stand \(stand) erkannt · lade Lobby-Elos …"
                 recomputeEstimateFromStoredOrAccount()
+                if lobbyEloEstimate != nil { eloEstimate?.setScore = stand }
                 return (false, finished)
             }
 

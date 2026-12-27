@@ -229,7 +229,7 @@ struct DraftCard: View {
                 snap: snap,
                 blue: StageSide(picks: viewModel.blueSlots, bans: Array(viewModel.banSlots.prefix(3)), hover: viewModel.hoveringBlueKey, hoverGrade: viewModel.hoverBlueGrade, hoverText: viewModel.hoverBlueDeltaText),
                 red: StageSide(picks: viewModel.redSlots, bans: Array(viewModel.banSlots.dropFirst(3)), hover: viewModel.hoveringRedKey, hoverGrade: viewModel.hoverRedGrade, hoverText: viewModel.hoverRedDeltaText),
-                chance: finished ? eval?.bo3.blueSetPercent : eval?.blueWinPercent,
+                chance: finished ? eval.map { SetEnd.bluePercent($0.blueWinChance, accountService.lobbyEloEstimate?.setElo) } : eval?.blueWinPercent,
                 history: viewModel.orderedHistory,
                 players: accountService.lobbyPlayers,
                 actions: StageActions(
@@ -240,7 +240,7 @@ struct DraftCard: View {
                 menu: { team, i in AnyView(SlotMenu(blue: team == .blue, index: i, archiveStore: viewModel.archiveStore)) }
             )
             if finished {
-                if let eval { SetResult(bo3: eval.bo3, accountService: accountService).slesCard(cornerRadius: 20, padding: 16) }
+                if let eval { SetResult(chance: eval.blueWinChance, accountService: accountService).slesCard(cornerRadius: 20, padding: 16) }
                 finishButtons(snap)
             } else {
                 TurnLine(snap: snap, eval: eval, history: viewModel.orderedHistory)
@@ -361,12 +361,14 @@ struct WinCurve: View {
 
 struct SetResult: View {
     @EnvironmentObject private var viewModel: SlengineViewModel
-    let bo3: Bo3SetDistribution
+    let chance: Double
     @ObservedObject var accountService: AccountEloService
     @Environment(\.slesEnglish) private var en
 
+    private var elo: SetElo? { accountService.lobbyEloEstimate?.setElo }
+
     private var verdict: String {
-        let blue = bo3.blueSetPercent
+        let blue = SetEnd.bluePercent(chance, elo)
         if blue >= 60 { return en ? L("Clearly ahead") : "Klar vorn" }
         if blue >= 54 { return en ? L("Slightly ahead") : "Leicht vorn" }
         if blue > 46 { return en ? L("Even") : "Ausgeglichen" }
@@ -375,41 +377,34 @@ struct SetResult: View {
     }
 
     var body: some View {
-        let top = bo3.mostLikelyIndex
+        let ends = SetEnd.of(chance, elo), top = ends.max { $0.percent < $1.percent } ?? SetEnd(index: 0, percent: 1, elo: nil)
         VStack(spacing: 12) {
             (Text("\(verdict) · \(en ? L("most likely") : "am ehesten") ").foregroundStyle(SlesdraftsTheme.textSecondary)
-                + Text(bo3.mostLikelyLabel).font(.sles(14, .bold)).foregroundStyle(top < 2 ? SlesdraftsTheme.blue : SlesdraftsTheme.red))
+                + Text(top.label).font(.sles(14, .bold)).foregroundStyle(top.index < 2 ? SlesdraftsTheme.blue : SlesdraftsTheme.red))
                 .font(.sles(14))
-            bars(top: top)
-            if let elo = accountService.lobbyEloEstimate {
-                let x = elo.expectedElo(for: bo3)
-                HStack {
-                    Text(en ? L("Expected Elo") : "Erwartetes Elo").font(.sles(14)).foregroundStyle(SlesdraftsTheme.textSecondary)
-                    Spacer()
-                    Text(RankedEloEstimate.formatDelta(x)).font(.sles(14, .bold)).foregroundStyle(SlesdraftsTheme.sign(Double(x)))
-                }
+            bars(ends, top: top)
+            // Below Masters the numbers would not be exact, so none stand there.
+            if accountService.lobbyEloEstimate?.inexact == true {
+                Text("Elo " + (en ? L("inaccurate") : "ungenau")).font(.sles(14)).foregroundStyle(SlesdraftsTheme.textSecondary)
             }
             if accountService.activeAccount != nil { matchLine }
         }
     }
 
-    private func bars(top: Int) -> some View {
-        let values = bo3.values
-        let peak = max(0.01, values.max() ?? 1)
+    private func bars(_ ends: [SetEnd], top: SetEnd) -> some View {
         let colors = [SlesdraftsTheme.blue, Color(hex: 0x3A5F96), Color(hex: 0x96404E), SlesdraftsTheme.red]
-        let stakes = accountService.lobbyEloEstimate?.values
         return HStack(alignment: .bottom, spacing: 10) {
-            ForEach(0..<4, id: \.self) { i in
+            ForEach(ends, id: \.index) { e in
                 VStack(spacing: 6) {
-                    Text("\(Int((values[i] * 100).rounded())) %").font(.sles(13, .bold)).foregroundStyle(SlesdraftsTheme.textPrimary)
+                    Text("\(e.percent) %").font(.sles(13, .bold)).foregroundStyle(SlesdraftsTheme.textPrimary)
                     UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8)
-                        .fill(colors[i])
-                        .frame(height: max(4, 90 * CGFloat(values[i] / peak)))
-                    Text(Bo3SetDistribution.labels[i])
+                        .fill(colors[e.index])
+                        .frame(height: max(4, 90 * CGFloat(e.percent) / CGFloat(max(1, top.percent))))
+                    Text(e.label)
                         .font(.sles(13, .bold))
-                        .foregroundStyle(i == top ? SlesdraftsTheme.textPrimary : SlesdraftsTheme.textMuted)
-                    if let stakes {
-                        Text(RankedEloEstimate.formatDelta(stakes[i])).font(.sles(12, .bold)).foregroundStyle(SlesdraftsTheme.sign(Double(stakes[i])))
+                        .foregroundStyle(e == top ? SlesdraftsTheme.textPrimary : SlesdraftsTheme.textMuted)
+                    if let v = e.elo {
+                        Text(RankedEloEstimate.formatDelta(v)).font(.sles(12, .bold)).foregroundStyle(SlesdraftsTheme.sign(Double(v)))
                     }
                 }
                 .frame(maxWidth: .infinity)

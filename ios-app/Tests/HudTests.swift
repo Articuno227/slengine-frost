@@ -18,7 +18,7 @@ func runHudTests() {
         expect(FigureCatalog.of("NOBODY") == nil, true)
     }
     for en in [false, true] {
-        for (scene, m, fresh) in HudScenes.all(english: en) + endings(en) {
+        for (scene, m, fresh) in HudScenes.all(english: en) + endings(en) + setScenes(en) {
             for style in OverlayStyle.allCases where style != .classic {
                 for variant in 0..<4 {
                     var look = OverlayLook()
@@ -43,24 +43,30 @@ func runHudTests() {
         }
     }
     for en in [false, true] {
-        let canvas = SVGCanvas()
-        HudStyles.drawSlim(canvas, HudModel.from(HudScenes.payload("done", english: en), english: en, expectedElo: 12))
-        test("strip") { for (a, b) in zip(canvas.texts, canvas.texts.dropFirst()) { expect(a.intersects(b), false, "\(a) \(b)") } }
-        if let folder { try? canvas.document(HudStyles.slimSize).write(toFile: "\(folder)/slim-\(en ? "en" : "de").svg", atomically: true, encoding: .utf8) }
+        for (scene, m, _) in setScenes(en) + endings(en).filter({ $0.0 == "done-calm" }) {
+            let canvas = SVGCanvas()
+            HudStyles.drawSlim(canvas, m)
+            test("strip \(scene)") {
+                for (a, b) in zip(canvas.texts, canvas.texts.dropFirst()) { expect(a.intersects(b), false, "\(a) \(b)") }
+                for t in canvas.texts { expect(t.minX > 0 && t.maxX < HudStyles.slimSize.width, true, "\(t)") }
+            }
+            if let folder { try? canvas.document(HudStyles.slimSize).write(toFile: "\(folder)/slim-\(scene)-\(en ? "en" : "de").svg", atomically: true, encoding: .utf8) }
+        }
     }
     test("model") {
         let bans = HudScenes.payload("ban", english: false), pick = HudScenes.payload("pick", english: false)
-        expect(HudModel.from(bans, english: false, expectedElo: nil).mode, .ban)
-        let m = HudModel.from(pick, english: false, expectedElo: nil)
+        expect(HudModel.from(bans, english: false, elo: nil).mode, .ban)
+        let m = HudModel.from(pick, english: false, elo: nil)
         expect(m.mode, .pick)
         expect(m.top.gain, "+4,2")
         expect(m.moves.count, 3)
         expect(m.moves[2].color, HudColor.red, "from 3 points behind it is red")
-        expect(HudModel.from(HudScenes.payload("wait", english: false), english: false, expectedElo: nil).mode, .wait)
-        let done = HudModel.from(HudScenes.payload("done", english: false), english: false, expectedElo: 12)
+        expect(HudModel.from(HudScenes.payload("wait", english: false), english: false, elo: nil).mode, .wait)
+        let done = HudModel.from(HudScenes.payload("done", english: false), english: false, elo: SetElo(stakes: [48, 31, -22, -41]))
         expect(done.mode, .done)
-        expect(done.expected, "Erwartet +12")
-        expect(done.outcomes.reduce(0, +) >= 98, true)
+        expect(done.ends.map { "\($0.label) \($0.eloText ?? "")" }, ["2:0 +48", "2:1 +31", "1:2 −22", "0:2 −41"])
+        expect(done.ends.reduce(0) { $0 + $1.percent } >= 98, true)
+        expect(done.eloNote == nil, true)
         var old = SlengineSettings()
         old.overlay.style = .cards
         let data = try! JSONEncoder().encode(old)
@@ -69,18 +75,51 @@ func runHudTests() {
     }
 }
 
+/// Only what can still happen: after a win no 0:2, at 1:1 only the third game, at the end the result itself.
+func runSetEloTests() {
+    test("the ends follow the score of the set") {
+        let lines: [(String?, [String])] = [(nil, ["2:0", "2:1", "1:2", "0:2"]), ("0:0", ["2:0", "2:1", "1:2", "0:2"]), ("1:0", ["2:0", "2:1", "1:2"]), ("0:1", ["2:1", "1:2", "0:2"]), ("1:1", ["2:1", "1:2"]), ("1:2", ["1:2"])]
+        func elo(_ s: String?) -> SetElo { SetElo(stakes: [48, 31, -22, -41], score: s, inexact: s == "0:1") }
+        for (score, want) in lines {
+            let ends = SetEnd.of(0.55, elo(score))
+            expect(ends.map(\.label), want)
+            expect(ends.allSatisfy { $0.elo == (score == "0:1" ? nil : [48, 31, -22, -41][$0.index]) }, true, "no numbers below Masters")
+            expect(abs(ends.reduce(0) { $0 + $1.percent } - 100) <= 1, true)
+        }
+        let before = SetEnd.bluePercent(0.55, nil)
+        expect(SetEnd.bluePercent(0.55, elo("1:0")) > before, true)
+        expect(SetEnd.bluePercent(0.55, elo("0:1")) < before, true)
+        expect(SetEnd.bluePercent(0.55, elo("2:0")), before)
+        expect(SetEnd.of(0.55, nil).contains { $0.elo != nil }, false)
+        let p = HudScenes.payload("done", english: true)
+        expect(HudModel.from(p, english: false, elo: elo("0:1")).eloNote, "Elo ungenau")
+        expect(HudModel.from(p, english: false, elo: elo("1:0")).eloNote == nil, true)
+    }
+}
+
+/// The finished draft with every score, exact and below Masters.
+func setScenes(_ en: Bool) -> [(String, HudModel, HudFresh?)] {
+    [(nil, false), ("1:0", false), ("0:1", true), ("1:1", false)].enumerated().flatMap { i, s -> [(String, HudModel, HudFresh?)] in
+        let m = HudModel.from(HudScenes.payload("done", english: en), english: en, elo: SetElo(stakes: [107, 98, -97, -106], score: s.0, inexact: s.1))
+        var plain = m
+        plain.plan = nil
+        plain.ownKit = []
+        return [("elo-\(i)", m, nil), ("elo-\(i)-plain", plain, nil)]
+    }
+}
+
 /// More ends of a draft: own place unknown, nothing clear, only a target; and a pick for which something is missing.
 func endings(_ en: Bool) -> [(String, HudModel, HudFresh?)] {
-    let done = HudModel.from(HudScenes.payload("done", english: en), english: en, expectedElo: 12)
+    let done = HudModel.from(HudScenes.payload("done", english: en), english: en, elo: SetElo(stakes: [48, 31, -22, -41]))
     var unknown = done, calm = done, one = done
     unknown.own = nil
     unknown.ownKit = []
     unknown.plan = DraftPlan.of(done.duels, own: nil)
     calm.plan = nil
-    calm.expected = nil
+    calm.ends = SetEnd.of(0.55, nil)
     one.plan = done.plan.map { DraftPlan(rows: [$0.rows[0]]) }
     let gear = OwnedGear(powers: ["GUS": 11], buffies: ["GUS": 1], missing: ["GUS": "s"])
-    return [("done-unknown", unknown, nil), ("done-calm", calm, nil), ("done-one", one, nil), ("pick-missing", HudModel.from(HudScenes.payload("pick", english: en), english: en, expectedElo: nil, gear: gear), nil)]
+    return [("done-unknown", unknown, nil), ("done-calm", calm, nil), ("done-one", one, nil), ("pick-missing", HudModel.from(HudScenes.payload("pick", english: en), english: en, elo: nil, gear: gear), nil)]
 }
 
 /// The parts of the window that move.

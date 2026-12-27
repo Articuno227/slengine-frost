@@ -45,8 +45,10 @@ struct HudModel: Equatable {
     var calculating = false
     var hover: HudMove?
     var hoverGrade: PickGrade?
-    var expected: String?
-    var outcomes: [Int] = []
+    /// How the set can still end, with the Elo as soon as the lobby is known.
+    var ends: [SetEnd] = []
+    /// "Elo inaccurate" for an account below Masters, instead of the numbers.
+    var eloNote: String?
     var blueBans: [String] = []
     var redBans: [String] = []
     var bluePicks: [String] = []
@@ -63,6 +65,7 @@ struct HudModel: Equatable {
     var plan: DraftPlan?
 
     var top: HudMove { moves[0] }
+    var eloKnown: Bool { eloNote != nil || ends.contains { $0.elo != nil } }
 
     func tx(_ de: String, _ en: String) -> String { english ? L(en) : de }
 
@@ -94,7 +97,7 @@ struct HudModel: Equatable {
         }
     }
 
-    static func from(_ p: LiveBridgePayload, english: Bool, expectedElo: Int?, gear: OwnedGear? = nil) -> HudModel {
+    static func from(_ p: LiveBridgePayload, english: Bool, elo: SetElo?, gear: OwnedGear? = nil) -> HudModel {
         func tx(_ de: String, _ en: String) -> String { english ? L(en) : de }
         let blue = min(99, max(1, Int((p.blueWinChance * 100).rounded())))
         var m = HudModel(mode: .wait, title: "", blue: blue, english: english)
@@ -106,14 +109,12 @@ struct HudModel: Equatable {
         m.course = p.course ?? []
 
         if LiveDraftHold.isComplete(p), !p.isEvaluating {
-            let set = Bo3SetDistribution.compute(blueGameWinChance: p.blueWinChance)
+            let elo = elo ?? p.eloStakes.map { SetElo(stakes: $0) }
             m.mode = .done
-            m.blue = min(99, max(1, set.blueSetPercent))
-            m.title = verdict(set.blueSetPercent, english: english)
-            m.outcomes = set.values.map { Int(($0 * 100).rounded()) }
-            if let v = p.expectedElo ?? expectedElo {
-                m.expected = tx("Erwartet", "Expected") + " " + (v > 0 ? "+\(v)" : v < 0 ? "−\(-v)" : "±0")
-            }
+            m.blue = SetEnd.bluePercent(p.blueWinChance, elo)
+            m.title = verdict(m.blue, english: english)
+            m.ends = SetEnd.of(p.blueWinChance, elo)
+            if elo?.inexact == true { m.eloNote = "Elo " + tx("ungenau", "inaccurate") }
             if let i = p.myBlueSlot, p.bluePicks.indices.contains(i), !p.bluePicks[i].isEmpty { m.own = p.bluePicks[i] }
             m.ownKit = m.own.map { BuildAdvice.of($0, map: p.mapKey, gear: gear) } ?? []
             m.plan = DraftPlan.of(m.duels, own: m.own)

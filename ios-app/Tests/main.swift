@@ -22,6 +22,7 @@ runTrackerTests()
 runBuildTests()
 runHudTests()
 runMotionTests()
+runSetEloTests()
 runPoolTests()
 runTurnTests()
 

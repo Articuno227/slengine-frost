@@ -145,4 +145,51 @@ class SelectionTest {
         assertNull(tracker.coming)
         assertEquals(emptySet<String>(), tracker.waitsForSecondLook)
     }
+
+    // The last pick: five are locked, SPIKE (place 4) is open.
+    private fun five(last: SlotReading) = sees(0 to locked("EMZ"), 1 to locked("MOE"), 2 to locked("ALLI"), 3 to locked("STU"), 5 to locked("JANET"), 4 to last)
+    private fun five() { repeat(4) { five(empty) } }
+
+    @Test fun aLastPickOnlyShownIsNotPicked() {
+        five()
+        repeat(3) { five(selected("SPIKE", .9f)) }
+        assertEquals("one wrong checkmark", 5, five(locked("SPIKE")).totalPicks)
+        val s = five(selected("SPIKE", .9f))
+        assertEquals(5, s.totalPicks)
+        assertEquals("SPIKE", s.hoveringRed)
+        assertNull(tracker.update(FrameAnalysisResult.EMPTY.copy(isDraftScreen = false), null))
+        assertEquals(false, tracker.isFinished)
+    }
+
+    @Test fun theLastPickCountsWhenTheDraftClosesAfterOneLook() {
+        five()
+        five(locked("SPIKE"))
+        assertEquals(listOf("STU", "SPIKE", "JANET"), tracker.update(FrameAnalysisResult.EMPTY.copy(isDraftScreen = false), null)!!.redPicks)
+        assertEquals(true, tracker.isFinished)
+    }
+
+    @Test fun aSecondLookMakesTheLastPickSure() {
+        five()
+        five(locked("SPIKE"))
+        assertEquals(6, five(locked("SPIKE")).totalPicks)
+    }
+
+    @Test fun aWrongLastPickIsTakenBack() {
+        five()
+        repeat(3) { five(locked("SPIKE")) }
+        assertEquals(true, tracker.isFinished)
+        repeat(2) { assertEquals(6, five(selected("GUS", .9f)).totalPicks) }
+        val s = five(selected("GUS", .9f))
+        assertEquals(5, s.totalPicks)
+        assertEquals("GUS", s.hoveringRed)
+        five(locked("GUS"))
+        assertEquals(listOf("STU", "GUS", "JANET"), five(locked("GUS")).redPicks)
+    }
+
+    /** Our own window over the last pick is no reason to take it back. */
+    @Test fun aCoveredLastPickStays() {
+        five()
+        repeat(3) { five(locked("SPIKE")) }
+        repeat(8) { assertEquals(6, five(selected("GUS", .9f).copy(isHidden = true)).totalPicks) }
+    }
 }

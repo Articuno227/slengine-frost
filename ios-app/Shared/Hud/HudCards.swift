@@ -205,9 +205,9 @@ extension HudStyles {
         if m.plan != nil || !m.ownKit.isEmpty {
             p.text("\(Int(v.rounded()))%", 14, 24, 30, HudColor.blue)
             p.text("\(100 - Int(v.rounded()))%", 247, 24, 30, HudColor.red, .right)
-            p.text(m.title, 130, m.expected == nil ? 24 : 17, 14, HudColor.white, .center, room: 108, low: 0.6)
-            if let e = m.expected { p.text(e, 130, 34, 11, HudColor.muted, .center, room: 108, heavy: false) }
-            if let own = m.own, !m.ownKit.isEmpty {
+            p.text(m.title, 130, m.eloNote == nil ? 24 : 17, 14, HudColor.white, .center, room: 90, low: 0.6)
+            if let e = m.eloNote { p.text(e, 130, 34, 11, HudColor.muted, .center, room: 90, heavy: false) }
+            if let own = m.own, !m.ownKit.isEmpty, !m.eloKnown {
                 let kit = p.width(of: m.ownKit, 27)
                 p.icon(own, CGRect(x: 14, y: 50, width: 30, height: 30))
                 if look.names { p.text(BrawlerCatalog.displayName(for: own), 51, 65, 14, HudColor.white, room: 246 - kit - 8 - 51) }
@@ -217,15 +217,15 @@ extension HudStyles {
             }
             p.ruler(87, 14, 246)
             if let plan = m.plan {
-                let built = !m.ownKit.isEmpty, n = CGFloat(plan.rows.count)
+                let built = !m.ownKit.isEmpty && !m.eloKnown, n = CGFloat(plan.rows.count)
                 let h = min(built ? 36 : 48, 106 / n)
                 if built, n < 3 { strip(m, 143 + 18 * n) }
                 for (i, row) in plan.rows.enumerated() { p.planLine(m, row, CGRect(x: 14, y: 89 + CGFloat(i) * h, width: 232, height: h), wordW: 58, h - 6, 14) }
             } else {
-                for (i, o) in m.outcomes.enumerated() {
+                for (i, e) in m.ends.enumerated() {
                     let y = 103 + CGFloat(i) * 24
-                    p.text(Bo3SetDistribution.labels[i], 14, y, 13, HudPen.outcomeColors[i])
-                    p.text("\(o)%", 246, y, 13, HudColor.white, .right)
+                    p.text(e.label, 14, y, 13, HudPen.outcomeColors[e.index])
+                    p.text("\(e.percent)%", 246, y, 13, HudColor.white, .right)
                 }
             }
             return
@@ -233,23 +233,24 @@ extension HudStyles {
         p.text("\(Int(v.rounded()))%", 14, 36, 42, HudColor.blue)
         p.text("\(100 - Int(v.rounded()))%", 247, 36, 42, HudColor.red, .right)
         p.text(m.title, 14, 73, 17, HudColor.white, room: 140)
-        if let e = m.expected { p.text(e, 247, 73, 12, HudColor.muted, .right, room: 88, heavy: false) }
-        let most = max(1, m.outcomes.max() ?? 1)
-        for (i, o) in m.outcomes.enumerated() {
+        if let e = m.eloNote { p.text(e, 247, 73, 12, HudColor.muted, .right, room: 88, heavy: false) }
+        let most = max(1, m.ends.map(\.percent).max() ?? 1), long: CGFloat = m.ends.contains { $0.elo != nil } ? 118 : 156
+        for (i, e) in m.ends.enumerated() {
             let y = 100 + CGFloat(i) * 24
-            let w = max(4, 156 * CGFloat(o) / CGFloat(most) * p.rise("outcomes", i))
-            p.text(Bo3SetDistribution.labels[i], 14, y, 13, HudColor.white)
-            p.box(CGRect(x: 42, y: y - 8, width: w, height: 16), 3, HudPen.outcomeColors[i])
-            p.text("\(o)%", 50 + w, y, 13, HudColor.white)
+            let w = max(4, long * CGFloat(e.percent) / CGFloat(most) * p.rise("outcomes", i))
+            p.text(e.label, 14, y, 13, HudColor.white)
+            p.box(CGRect(x: 42, y: y - 8, width: w, height: 16), 3, HudPen.outcomeColors[e.index])
+            p.text("\(e.percent)%", 50 + w, y, 13, HudColor.white)
+            if let v = e.eloText { p.text(v, 246, y, 14, HudPen.worthColor(e), .right, room: 44) }
         }
     }
 
     /// How the set can end, side by side.
     private func strip(_ m: HudModel, _ y: CGFloat) {
-        for (i, o) in m.outcomes.enumerated() {
-            let x = 14 + 58 * (CGFloat(i) + 0.5)
-            p.text(Bo3SetDistribution.labels[i], x, y - 8, 12, HudPen.outcomeColors[i], .center)
-            p.text("\(o)%", x, y + 8, 12, HudColor.white, .center)
+        for (i, e) in m.ends.enumerated() {
+            let x = 14 + 232 / CGFloat(m.ends.count) * (CGFloat(i) + 0.5)
+            p.text(e.label, x, y - 8, 12, HudPen.outcomeColors[e.index], .center)
+            p.text(HudPen.worth(e), x, y + 8, e.elo == nil ? 12 : 14, HudPen.worthColor(e), .center)
         }
     }
 

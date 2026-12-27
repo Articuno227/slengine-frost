@@ -28,8 +28,14 @@ final class HudStyles {
         let p = HudPen(canvas, OverlayLook())
         p.rect(CGRect(origin: .zero, size: slimSize), HudColor.bg)
         let w = p.text("\(m.blue)%", 12, 19, 23, HudColor.blue)
-        let e = m.expected.map { p.text($0, slimSize.width - 12, 19, 12, HudColor.muted, .right, room: 90, heavy: false) + 10 } ?? 0
-        p.text(m.title, 12 + w + 10, 19, 15, HudColor.white, room: slimSize.width - w - e - 34)
+        let left = 12 + w + 10
+        if !m.eloKnown || m.eloNote != nil {
+            p.text(m.eloNote ?? m.title, left, 19, 15, HudColor.white, room: slimSize.width - 12 - left)
+            return
+        }
+        // The same size for all of them, evenly over the free place.
+        let step = (slimSize.width - 6 - left) / CGFloat(m.ends.count)
+        for (i, e) in m.ends.enumerated() { p.end(e, left + (CGFloat(i) + 0.5) * step, 19, 13, room: step) }
     }
 
     /// Size of the window in points of the layout.
@@ -94,6 +100,7 @@ final class HudStyles {
         case .done:
             p.percent("blue", m.blue, b / 2 + 2, cy - 7, 40, HudColor.blue, .center)
             p.text(m.tx("Satz", "Set"), b / 2 + 2, cy + 22, 12, HudColor.muted, .center, heavy: false)
+            if m.eloKnown { setElo(m, bar, dock); return }
             if m.plan != nil || !m.ownKit.isEmpty { ending(m, bar, dock); return }
             let w: CGFloat = dock ? 56 : 0
             if dock {
@@ -101,11 +108,11 @@ final class HudStyles {
                 verdict(m, CGRect(bar.minX + 4, 0, start - 8, s.height))
             } else {
                 verdict(m, CGRect(bar.minX + 4, 4, bar.maxX - 6, 48))
-                let q = (bar.width - 8) / 4
-                for i in 0..<4 {
+                let q = (bar.width - 8) / CGFloat(m.ends.count)
+                for (i, e) in m.ends.enumerated() {
                     let cx = bar.minX + 4 + q * (CGFloat(i) + 0.5)
-                    p.text(Bo3SetDistribution.labels[i], cx, 63, 12, HudPen.outcomeColors[i], .center)
-                    p.text("\(m.outcomes[i])%", cx, 80, 13, HudColor.white, .center, room: q - 4)
+                    p.text(e.label, cx, 63, 12, HudPen.outcomeColors[e.index], .center)
+                    p.text("\(e.percent)%", cx, 80, 13, HudColor.white, .center, room: q - 4)
                 }
             }
         case .ban, .pick:
@@ -122,6 +129,23 @@ final class HudStyles {
             p.tag(m, 5, 4, room: b - 8)
             m.mode == .ban ? bans(m, bar, dock) : pick(m, bar, dock)
         }
+    }
+
+    /// The first game is over: now it counts what the set brings.
+    private func setElo(_ m: HudModel, _ bar: CGRect, _ dock: Bool) {
+        if dock {
+            var cols = m.eloNote != nil ? [Col(w: 84) { [p] r in p.noteColumn(m, r.midX, r.midY, 15, room: r.width - 8) }]
+                : m.ends.map { e in Col(w: 47) { [p] r in p.end(e, r.midX, r.midY, 15, room: r.width - 4) } }
+            cols += (m.plan?.rows ?? []).map { row in Col(w: 57) { [p] r in p.planCol(m, row, r.midX, r.midY, r.width, 28) } }
+            let start = columns(cols, bar, room: bar.width)
+            if start - bar.minX > 76 { verdict(m, CGRect(bar.minX + 4, 0, start - 6, bar.maxY)) }
+            return
+        }
+        let s: CGFloat = 25, kit = p.width(of: m.ownKit, s)
+        if kit > 0 { p.parts(m.ownKit, bar.maxX - kit - 2, 17, s) }
+        p.text(m.title, bar.minX + 4, 17, 16, HudColor.white, room: bar.width - 8 - (kit > 0 ? kit + 10 : 0), low: 0.6)
+        p.ruler(34, bar.minX + 4, bar.maxX - 2)
+        p.ends(m, CGRect(bar.minX, 36, bar.maxX, 98), 18)
     }
 
     /// The finished draft: the own build and whom to target, avoid and protect. How the set can end stands back for it.
@@ -142,10 +166,10 @@ final class HudStyles {
         if kit > 0 { p.parts(m.ownKit, bar.maxX - kit - 2, 17, s) }
         p.text(m.title, bar.minX + 4, 17, 16, HudColor.white, room: bar.width - 8 - (kit > 0 ? kit + 10 : 0), low: 0.6)
         guard !rows.isEmpty else {
-            for (i, v) in m.outcomes.enumerated() {
-                let cx = bar.minX + 4 + (bar.width - 8) / 4 * (CGFloat(i) + 0.5)
-                p.text(Bo3SetDistribution.labels[i], cx, 57, 12, HudPen.outcomeColors[i], .center)
-                p.text("\(v)%", cx, 76, 13, HudColor.white, .center, room: 48)
+            for (i, e) in m.ends.enumerated() {
+                let cx = bar.minX + 4 + (bar.width - 8) / CGFloat(m.ends.count) * (CGFloat(i) + 0.5)
+                p.text(e.label, cx, 57, 12, HudPen.outcomeColors[e.index], .center)
+                p.text("\(e.percent)%", cx, 76, 13, HudColor.white, .center, room: 48)
             }
             return
         }
@@ -155,8 +179,7 @@ final class HudStyles {
     }
 
     private func verdict(_ m: HudModel, _ r: CGRect) {
-        p.text(m.title, r.minX, m.expected == nil ? r.midY : r.midY - 9, 17, HudColor.white, room: r.width, low: 0.6)
-        if let e = m.expected { p.text(e, r.minX, r.midY + 11, 12, HudColor.muted, room: r.width, heavy: false) }
+        p.text(m.title, r.minX, r.midY, 17, HudColor.white, room: r.width, low: 0.6)
     }
 
     private func bans(_ m: HudModel, _ bar: CGRect, _ dock: Bool) {
@@ -225,10 +248,10 @@ final class HudStyles {
     }
 
     private func outcomes(_ m: HudModel, _ w: CGFloat) -> [Col] {
-        m.outcomes.enumerated().map { i, v in
+        m.ends.map { e in
             Col(w: w) { [p] r in
-                p.text(Bo3SetDistribution.labels[i], r.midX, r.midY - 10, 13, HudPen.outcomeColors[i], .center)
-                p.text("\(v)%", r.midX, r.midY + 10, 14, HudColor.white, .center, room: r.width - 4)
+                p.text(e.label, r.midX, r.midY - 10, 13, HudPen.outcomeColors[e.index], .center)
+                p.text("\(e.percent)%", r.midX, r.midY + 10, 14, HudColor.white, .center, room: r.width - 4)
             }
         }
     }
@@ -279,11 +302,12 @@ final class HudStyles {
         case .done:
             p.percent("blue", m.blue, cx, 42, 48, HudColor.blue, .center)
             p.text(m.title, cx, 78, 17, HudColor.white, .center, room: room)
-            if let e = m.expected { p.text(e, cx, 98, 12.5, HudColor.muted, .center, room: room, heavy: false) }
+            let grid = m.eloKnown && m.plan != nil
+            if grid { p.ends(m, CGRect(4, 90, s.width - 4, 142), 15) } else if let n = m.eloNote { p.text(n, cx, 98, 12.5, HudColor.muted, .center, room: room, heavy: false) }
             if m.plan != nil || !m.ownKit.isEmpty {
-                let kit = p.width(of: m.ownKit, 28)
-                p.parts(m.ownKit, cx - kit / 2, 126, 28)
-                let top: CGFloat = kit > 0 ? 148 : 114
+                let kit = grid ? 0 : p.width(of: m.ownKit, 28)
+                if kit > 0 { p.parts(m.ownKit, cx - kit / 2, 126, 28) }
+                let top: CGFloat = grid || kit > 0 ? 148 : 114
                 if let plan = m.plan {
                     let h = min(60, (s.height - 4 - top) / CGFloat(plan.rows.count)), d = min(30, h - 7)
                     for (i, row) in plan.rows.enumerated() {
@@ -296,19 +320,19 @@ final class HudStyles {
                         }
                     }
                 } else {
-                    for (i, v) in m.outcomes.enumerated() {
+                    for (i, e) in m.ends.enumerated() {
                         let y = 164 + CGFloat(i) * 25
-                        p.text(Bo3SetDistribution.labels[i], 14, y, 14, HudPen.outcomeColors[i])
-                        p.text("\(v)%", s.width - 14, y, 14, HudColor.white, .right)
+                        p.text(e.label, 14, y, 14, HudPen.outcomeColors[e.index])
+                        p.text(HudPen.worth(e), s.width - 14, y, 14, HudPen.worthColor(e), .right)
                     }
                 }
                 return
             }
-            for (i, v) in m.outcomes.enumerated() {
+            for (i, e) in m.ends.enumerated() {
                 let y = 132 + CGFloat(i) * 34
                 p.ruler(y - 17, 10, s.width - 10)
-                p.text(Bo3SetDistribution.labels[i], 14, y, 16, HudPen.outcomeColors[i])
-                p.text("\(v)%", s.width - 14, y, 16, HudColor.white, .right)
+                p.text(e.label, 14, y, 16, HudPen.outcomeColors[e.index])
+                p.text(HudPen.worth(e), s.width - 14, y, 16, HudPen.worthColor(e), .right)
             }
         case .ban, .pick:
             let top = m.top

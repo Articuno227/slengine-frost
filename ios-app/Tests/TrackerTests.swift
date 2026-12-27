@@ -186,6 +186,69 @@ func runTrackerTests() {
         for _ in 0..<18 { g.bans(safeZone, header: false) }
         expect(g.bans(safeZone, header: false)?.totalPicks, 0)
     }
+    // The last pick: five are locked, SPIKE (place 4) is open.
+    func five(_ last: SlotReading?) -> [Int: SlotReading] {
+        var d: [Int: SlotReading] = [:]
+        for (i, k) in ["EMZ", "MOE", "ALLI", "STU", "JANET"].enumerated() { d[i < 4 ? i : 5] = locked(k, 0.95) }
+        d[4] = last
+        return d
+    }
+    func fivePicked() -> Game {
+        let g = Game()
+        for _ in 0..<4 { g.sees(five(nil)) }
+        return g
+    }
+    test("last pick: only shown, with one wrong checkmark, is not picked") {
+        let g = fivePicked()
+        for _ in 0..<3 { g.sees(five(selected("SPIKE", 0.9))) }
+        expect(g.sees(five(locked("SPIKE")))?.totalPicks, 5)
+        let s = g.sees(five(selected("SPIKE", 0.9)))
+        expect(s?.totalPicks, 5)
+        expect(s?.hoveringRed, "SPIKE")
+        for _ in 0..<2 { g.sees(five(selected("GUS", 0.9))) }
+        g.away(1)
+        expect(g.tracker.isFinished, false, "nothing was picked when the screen went away")
+    }
+    test("last pick: a second look makes it sure") {
+        let g = fivePicked()
+        g.sees(five(locked("SPIKE")))
+        expect(g.sees(five(locked("SPIKE")))?.phase, .finished)
+    }
+    test("last pick: the draft closes right after one look") {
+        let g = fivePicked()
+        g.sees(five(locked("SPIKE")))
+        let s = g.tracker.update(analysis: frame(draft: false), mapResult: nil)
+        expect(s?.phase, .finished)
+        expect(s?.redPicks.contains("SPIKE"), true)
+        let h = fivePicked()
+        h.sees(five(locked("SPIKE")))
+        expect(h.bans(nil, header: false)?.phase, .finished, "final preparation")
+        let i = fivePicked()
+        i.sees(five(locked("SPIKE")))
+        expect(i.tracker.update(analysis: frame(picks: ["EMZ", "MOE", "ALLI", "STU", "SPIKE", "JANET"].map { selected($0) }), mapResult: hideout)?.phase, .finished, "all checkmarks gone")
+    }
+    test("last pick: taken back when the game still lets choose") {
+        let g = fivePicked()
+        for _ in 0..<3 { g.sees(five(locked("SPIKE"))) }
+        expect(g.tracker.isFinished, true)
+        for _ in 0..<2 { expect(g.sees(five(selected("GUS", 0.9)))?.totalPicks, 6, "one or two pictures say nothing") }
+        let s = g.sees(five(selected("GUS", 0.9)))
+        expect(s?.totalPicks, 5)
+        expect(s?.hoveringRed, "GUS")
+        g.sees(five(locked("GUS")))
+        expect(g.sees(five(locked("GUS")))?.redPicks, ["STU", "GUS", "JANET"])
+    }
+    test("last pick: the window shows that it was taken back, and nothing else reopens a finished draft") {
+        func shown(_ blue: [String], _ red: [String], _ bans: [String]) -> LiveBridgePayload {
+            LiveBridgePayload.pendingEvaluation(from: DraftSnapshot(
+                mapKey: "HIDEOUT", mapName: "Hideout", modeKey: "BOUNTY", phase: blue.count + red.count == 6 ? .finished : .pick, firstPick: .blue,
+                bluePicks: blue, redPicks: red, bans: bans, blueBans: [], redBans: [], hoveringBlue: nil, hoveringRed: nil), previous: nil)
+        }
+        let held = shown(["EMZ", "MOE", "ALLI"], ["STU", "SPIKE", "JANET"], ["FANG", "MEG"])
+        expect(LiveDraftHold.shouldKeepHeld(held, over: shown(["EMZ", "MOE", "ALLI"], ["STU", "JANET"], ["FANG", "MEG"])), false)
+        expect(LiveDraftHold.shouldKeepHeld(held, over: shown(["EMZ", "MOE", "ALLI"], ["STU", "JANET"], ["FANG"])), true, "other bans")
+        expect(LiveDraftHold.shouldKeepHeld(held, over: shown(["EMZ", "MOE"], ["STU", "JANET"], ["FANG", "MEG"])), true, "two are missing")
+    }
     test("a flicker in a running draft changes nothing") {
         let g = Game()
         for _ in 0..<5 { g.picks(3, hideout) }

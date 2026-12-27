@@ -87,9 +87,9 @@ enum HudScenes {
 
     static func all(english: Bool) -> [(String, HudModel, HudFresh?)] {
         var out: [(String, HudModel, HudFresh?)] = ["wait", "calc", "ban", "pick", "duo", "enemy", "hover", "done"].map {
-            ($0, HudModel.from(payload($0, english: english), english: english, expectedElo: $0 == "done" ? 12 : nil), nil)
+            ($0, HudModel.from(payload($0, english: english), english: english, elo: $0 == "done" ? SetElo(stakes: [107, 98, -97, -106], score: "1:0") : nil), nil)
         }
-        let m = HudModel.from(payload("pick", english: english), english: english, expectedElo: nil)
+        let m = HudModel.from(payload("pick", english: english), english: english, elo: nil)
         out.append(("rated", m, HudFresh(key: "BERRY", team: .red, grade: .ung, delta: -0.048, betterKey: "LARRYLAWRIE")))
         out.append(("great", m, HudFresh(key: "MAX", team: .blue, grade: .brill, delta: 0.051, betterKey: nil)))
         return out

@@ -173,19 +173,20 @@ extension HudStyles {
         if kit > 0 { p.parts(m.ownKit, s.width - 14 - fw - 14 - kit, 36, 32) }
         let room = s.width - 14 - fw - 18 - x0 - (kit > 0 ? kit + 6 : 0)
         p.text(m.title, x0, 26, 24, HudColor.white, room: room)
-        p.text([m.tx("Chance auf den Satz", "Chance to win the set"), m.expected].compactMap { $0 }.joined(separator: " · "), x0, 52, 12.5, HudColor.muted, room: room, heavy: false)
+        p.text([m.tx("Chance auf den Satz", "Chance to win the set"), m.eloNote].compactMap { $0 }.joined(separator: " · "), x0, 52, 12.5, HudColor.muted, room: room, heavy: false)
         // How the set can end, the width is the chance.
         var x: CGFloat = 0
         let y: CGFloat = 74, h: CGFloat = 32
         let up = p.rise("outcomes")
         p.c.save()
         if up < 1 { p.c.clip(.round(CGRect(0, y, s.width * up, y + h), 0)) }
-        for (i, o) in m.outcomes.enumerated() {
-            let w = s.width * CGFloat(o) / CGFloat(max(1, m.outcomes.reduce(0, +)))
-            b.plate(i == 0 ? -60 : x - 20, i == 3 ? 400 : w - 2 + (i == 0 ? 40 : 0), y, h, HudPen.outcomeColors[i])
+        // Every end keeps room for its Elo, the rest is shared by chance.
+        let least: CGFloat = m.eloKnown ? 80 : 0, sum = CGFloat(max(1, m.ends.reduce(0) { $0 + $1.percent }))
+        for (i, e) in m.ends.enumerated() {
+            let w = least + (s.width - least * CGFloat(m.ends.count)) * CGFloat(e.percent) / sum
+            b.plate(i == 0 ? -60 : x - 20, i == m.ends.count - 1 ? 700 : w - 2 + (i == 0 ? 40 : 0), y, h, HudPen.outcomeColors[e.index])
             let cx = b.at(x - 20 + w / 2, y + h / 2)
-            let label = Bo3SetDistribution.labels[i]
-            p.text(w > 74 ? "\(label)  \(o)%" : label, cx + (i == 0 ? 4 : 0), y + h / 2, 14, HudColor.ink, .center, room: w - 8, low: 0.6)
+            p.text(w > 74 ? "\(e.label)  \(HudPen.worth(e))" : e.label, cx + (i == 0 ? 4 : 0), y + h / 2, 14, HudColor.ink, .center, room: w - 8, low: 0.6)
             x += w
         }
         p.c.restore()

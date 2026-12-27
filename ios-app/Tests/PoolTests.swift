@@ -22,7 +22,7 @@ func runPoolTests() {
     }
     func hud(_ e: SlengineEvaluation, _ d: DraftSnapshot, english: Bool = false) -> HudModel {
         let p = LiveBridgePayload.from(draft: d, evaluation: e, english: english, onlyP11Active: e.pool?.power11 == true, onlyFavoritesActive: e.pool?.favorites == true)
-        return HudModel.from(p, english: english, expectedElo: nil)
+        return HudModel.from(p, english: english, elo: nil)
     }
     test("one filter") {
         let e = eval(draft(), settings(fav: true), [], ["COLT", "BO"])
@@ -67,7 +67,7 @@ func runPoolTests() {
         s.needs = BuildNeeds(starPower: true)
         let e = eval(draft(), s, ["COLT", "BO"])
         expect(e.recommendations.map(\.key), ["COLT", "BO"])
-        func hud2(_ d: DraftSnapshot, _ e: SlengineEvaluation) -> HudModel { HudModel.from(LiveBridgePayload.from(draft: d, evaluation: e, english: false, mustHaveActive: true), english: false, expectedElo: nil) }
+        func hud2(_ d: DraftSnapshot, _ e: SlengineEvaluation) -> HudModel { HudModel.from(LiveBridgePayload.from(draft: d, evaluation: e, english: false, mustHaveActive: true), english: false, elo: nil) }
         expect(hud2(draft(), e).tag, "Build")
         expect(hud2(draft(), e).title, "Passt zu dir")
         let none = eval(draft(), s, ["MORTIS"])
