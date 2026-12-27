@@ -56,6 +56,9 @@ class UpdateAnswer : BroadcastReceiver() {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val byTap = intent.getBooleanExtra(BY_TAP, false)
         Log.i("SlengineUpdate", "answer $status ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}, by tap $byTap")
+        // A new attempt clears the one before, and that one still answers "aborted". Taken for the new one, the window jumped back
+        // to the start while Android was already asking, and every further tap ended the attempt that was running.
+        if (byTap && intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != AppUpdater.session) return
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             val ask = @Suppress("DEPRECATION") intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
             if (byTap && AppUpdater.inFront && !SlengineSessionStore.state.value.isLiveActive && ask != null) {

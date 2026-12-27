@@ -3,7 +3,7 @@
 
 usage: test.py <Slengine.apk> <screen-debug.apk> <output folder>
 """
-import os, re, subprocess, sys, time
+import json, os, re, subprocess, sys, time, zipfile
 import xml.etree.ElementTree as ET
 
 APK, SCREEN, OUT = sys.argv[1:4]
@@ -278,7 +278,9 @@ if os.path.exists("old.apk") and GROUP in ("", "start"):
             if not box or box[0].get("checked") != "true":
                 tap("I have read this and use Slengine at my own risk.")
             tap("Continue")
-        need("Slengine is up to date", 60)  # says what is new; "Small fixes" closes by itself
+        # Says what is new and waits. With nothing written it says "Small fixes" and closes by itself, often before it can be read.
+        if json.loads(zipfile.ZipFile(APK).read("assets/neu.json")):
+            need("Slengine is up to date", 60)
         shot("updated")
         if find("Continue", 3):
             tap("Continue")
