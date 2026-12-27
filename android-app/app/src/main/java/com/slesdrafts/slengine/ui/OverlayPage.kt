@@ -170,6 +170,13 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
                             )
                         }
                     }
+                    item("build") {
+                        Section(gap = 0.dp) {
+                            SwitchRow(t("Build anzeigen", "Show the build"), t("Welches Gadget und welche Star Power du nimmst. Grau heißt, das fehlt dir. Regenbogenrand heißt, du hast den Buffie.", "Which Gadget and Star Power to take. Grey means you do not own it. A rainbow edge means you have its Buffie."), settings.showBuild) { v ->
+                                onUpdate { it.copy(showBuild = v) }; demo = null; moment = MOMENTS.indexOf(PreviewScene.Next)
+                            }
+                        }
+                    }
                 }
                 2 -> item("marks") { MarkCards(settings, scale, onUpdate) }
                 else -> item("behavior") {

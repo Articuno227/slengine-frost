@@ -166,19 +166,19 @@ object SlengineApiClient {
     suspend fun evaluate(
         draft: DraftSnapshot,
         settings: SlengineSettings = SlengineSettings(),
-        p11Keys: Set<String> = emptySet(),
+        readyKeys: Set<String>? = null,
         favoriteKeys: Set<String> = emptySet()
     ): SlengineEvaluation = withContext(Dispatchers.IO) {
         val activeTeam = draft.currentTurnTeam
         // The lists themselves are part of the key: with their size alone, swapping one favourite kept the old answer.
-        val pool = PickPool.of(settings, p11Keys, favoriteKeys)?.takeIf { PickPool.appliesTo(draft, activeTeam) }
+        val pool = PickPool.of(settings, readyKeys, favoriteKeys)?.takeIf { PickPool.appliesTo(draft, activeTeam) }
         if (draft.phase == DraftPhase.BAN) {
             loadBanPlansIfNeeded()
         }
 
         val activeSide = if (activeTeam == TeamColor.RED) "b" else "a"
         val root = fetchGet(getUrl(draft, activeSide, settings, pool?.askFor.orEmpty()))
-        parseGetResponse(root, draft, activeTeam, settings, p11Keys, favoriteKeys)
+        parseGetResponse(root, draft, activeTeam, settings, readyKeys, favoriteKeys)
     }
 
     /**
@@ -242,7 +242,7 @@ object SlengineApiClient {
         draft: DraftSnapshot,
         activeTeam: TeamColor?,
         settings: SlengineSettings,
-        p11Keys: Set<String> = emptySet(),
+        readyKeys: Set<String>? = null,
         favoriteKeys: Set<String> = emptySet()
     ): SlengineEvaluation {
         val activeSide = if (activeTeam == TeamColor.RED) "b" else "a"
@@ -256,7 +256,7 @@ object SlengineApiClient {
         var picks: List<PickRecommendation> = emptyList()
         var p11LostPoints: Double? = null
         var p11SkippedBest: String? = null
-        val pool = PickPool.of(settings, p11Keys, favoriteKeys)?.takeIf { PickPool.appliesTo(draft, activeTeam) }
+        val pool = PickPool.of(settings, readyKeys, favoriteKeys)?.takeIf { PickPool.appliesTo(draft, activeTeam) }
         var poolMissed = false
 
         if (draft.totalPicks < 6) {

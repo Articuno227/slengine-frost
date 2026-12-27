@@ -1,5 +1,10 @@
 package com.slesdrafts.slengine.ui
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.RowScope
+import coil.compose.AsyncImage
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
@@ -47,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.slesdrafts.slengine.engine.AccountEloService
+import com.slesdrafts.slengine.engine.BuildPart
 import com.slesdrafts.slengine.engine.PickPool
 import com.slesdrafts.slengine.engine.SavedDraft
 import com.slesdrafts.slengine.engine.SlesdraftsApp
@@ -199,22 +205,53 @@ private fun ProfileHead(account: ConnectedAccount, onRefresh: suspend () -> Bool
     }
 }
 
+/** Only brawlers on which the player owns all of this are suggested. Each tile is on or off, the Buffies are counted. */
+@Composable
+internal fun MustHave(s: SlengineSettings, parts: Boolean, buffies: Boolean, onUpdate: ((SlengineSettings) -> SlengineSettings) -> Unit) {
+    if (!parts && !buffies) return
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(t("Muss haben", "Must have"), fontSize = 15.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            if (s.mustHave) Text(t("Egal", "Any"), color = SlesColors.TextSecondary, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button) { onUpdate { it.copy(needGadget = false, needStarPower = false, needHypercharge = false, minBuffies = 0) } }.padding(horizontal = 10.dp, vertical = 6.dp))
+        }
+        if (parts) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NeedTile("gadget", BuildPart.Kind.GADGET.label, s.needGadget) { v -> onUpdate { it.copy(needGadget = v) } }
+            NeedTile("starpower", BuildPart.Kind.STAR_POWER.label, s.needStarPower) { v -> onUpdate { it.copy(needStarPower = v) } }
+            NeedTile("hypercharge", BuildPart.Kind.HYPERCHARGE.label, s.needHypercharge) { v -> onUpdate { it.copy(needHypercharge = v) } }
+        }
+        if (buffies) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Buffies", color = SlesColors.TextSecondary, fontSize = 14.sp)
+            Segmented(listOf("0+", "1+", "2+", t("Alle 3", "All 3")), s.minBuffies, Modifier.weight(1f), height = 40.dp) { n -> onUpdate { it.copy(minBuffies = n) } }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.NeedTile(picture: String, label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        Modifier.weight(1f).fillMaxHeight().clip(shape).background(if (on) SlesColors.TextPrimary else SlesColors.SurfaceElevated)
+            .toggleable(on, role = Role.Checkbox, onValueChange = onChange).padding(horizontal = 4.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        AsyncImage("https://slesdrafts.com/img/icons/$picture.png", null, Modifier.size(26.dp))
+        Text(label, color = if (on) SlesColors.Background else SlesColors.TextPrimary, fontSize = 12.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
 /** What Slengine may suggest for the player's own pick, with the brawlers that are left at once below it. */
 @Composable
 private fun PoolCard(state: OverlayHudState, onUpdate: ((SlengineSettings) -> SlengineSettings) -> Unit, onFavorites: () -> Unit) {
     val s = state.settings
-    val p11 = state.account?.readyKeys(s.minBuffies).orEmpty()
+    val account = state.account
+    val ready = account?.readyKeys(s)
     val favs = s.favoriteBrawlerKeys.toSet()
-    val pool = PickPool.of(s, p11, favs)
+    val pool = PickPool.of(s, ready, favs)
     Section(gap = 4.dp) {
         SectionTitle(t("Vorschläge für deinen Pick", "Suggestions for your pick"), Modifier.padding(bottom = 4.dp))
-        if (p11.isNotEmpty()) ToggleRow(t("Nur Power 11", "Only Power 11"), s.onlyPower11) { v -> onUpdate { it.copy(onlyPower11 = v) } }
-        if (s.onlyPower11 && state.account?.brawlerBuffies?.isNotEmpty() == true) {
-            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Buffies", color = SlesColors.TextSecondary, fontSize = 14.sp)
-                Segmented(listOf(t("Egal", "Any"), "1+", "2+", t("Alle 3", "All 3")), s.minBuffies, Modifier.weight(1f), height = 40.dp) { n -> onUpdate { it.copy(minBuffies = n) } }
-            }
-        }
+        if (ready != null) ToggleRow(t("Nur Power 11", "Only Power 11"), s.onlyPower11) { v -> onUpdate { it.copy(onlyPower11 = v) } }
+        if (ready != null) MustHave(s, account.brawlerMissing.isNotEmpty(), account.brawlerBuffies.isNotEmpty(), onUpdate)
         ToggleRow(t("Nur Favoriten", "Only favorites"), s.onlyFavorites && favs.isNotEmpty()) { v ->
             onUpdate { it.copy(onlyFavorites = v) }
             // Nothing chosen yet: a switch that does nothing would only confuse.
@@ -224,7 +261,7 @@ private fun PoolCard(state: OverlayHudState, onUpdate: ((SlengineSettings) -> Sl
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val text = when {
                 pool == null -> t("Alle Brawler zur Wahl. Bei Mates und Gegnern zählen immer alle.", "All brawlers to choose from. Teammates and enemies always use all of them.")
-                pool.keys.isEmpty() -> t("Keiner deiner Favoriten passt zu diesen Filtern.", "None of your favorites fits these filters.")
+                pool.keys.isEmpty() -> if (pool.favorites) t("Keiner deiner Favoriten passt zu diesen Filtern.", "None of your favorites fits these filters.") else t("Keiner deiner Brawler hat das alles.", "None of your brawlers has all of this.")
                 pool.keys.size == 1 -> t("1 Brawler zur Wahl", "One brawler to choose from")
                 else -> t("${pool.keys.size} Brawler zur Wahl", "${pool.keys.size} brawlers to choose from")
             }

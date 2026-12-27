@@ -22,6 +22,9 @@ import android.util.LruCache
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import com.slesdrafts.slengine.engine.BuildAdvice
+import com.slesdrafts.slengine.engine.BuildPart
+import com.slesdrafts.slengine.engine.PickPool
 import com.slesdrafts.slengine.model.BrawlerCatalog
 import com.slesdrafts.slengine.model.DraftPhase
 import com.slesdrafts.slengine.model.MapCatalog
@@ -201,9 +204,9 @@ class FloatingHudView(
     internal fun keepFading(): Int {
         if (state.settings.reduceMotion || !ValueAnimator.areAnimatorsEnabled()) return 255
         val t = android.os.SystemClock.uptimeMillis() - freshSince
-        val alpha = minOf(.8f + t / 600f, (FRESH_MS - t) / 140f).coerceIn(0f, 1f)
+        val alpha = minOf(.8f + t / 600f, (freshFor - t) / 140f).coerceIn(0f, 1f)
         removeCallbacks(redraw)
-        if (alpha < 1f) postOnAnimation(redraw) else postDelayed(redraw, (FRESH_MS - 140L - t).coerceAtLeast(16L))
+        if (alpha < 1f) postOnAnimation(redraw) else postDelayed(redraw, (freshFor - 140L - t).coerceAtLeast(16L))
         return (alpha * 255).toInt()
     }
     private val redraw = Runnable { invalidate() }
@@ -230,10 +233,65 @@ class FloatingHudView(
     }
 
     /** The chip on the suggestion while the player's own filter is on. */
-    internal fun poolTag(p: com.slesdrafts.slengine.engine.PickPool) = listOfNotNull("P11".takeIf { p.power11 }, "Fav".takeIf { p.favorites }).joinToString(" + ")
+    internal fun poolTag(p: PickPool) = listOfNotNull("P11".takeIf { p.power11 }, "Fav".takeIf { p.favorites }).joinToString(" + ").ifEmpty { "Build" }
 
     internal fun poolMissedText(eval: com.slesdrafts.slengine.model.SlengineEvaluation) =
-        if (eval.pool?.favorites == true) tx("Kein Favorit passt", "No favorite fits") else tx("Kein Power 11 passt", "No Power 11 fits")
+        eval.pool?.nobody ?: tx("Kein Power 11 passt", "No Power 11 fits")
+
+    // ── The build: which Gadget and Star Power to take ──
+
+    private val builds = HashMap<String, List<BuildPart>>()
+
+    private fun buildOf(key: String) = builds.getOrPut(BrawlerCatalog.canonicalKey(key)) { BuildAdvice.of(key, state.snapshot?.mapKey, state.account) }
+
+    /** The build for one of the player's own suggestions, empty on other turns. */
+    internal fun kit(key: String): List<BuildPart> {
+        val snap = state.snapshot ?: return emptyList()
+        if (!state.settings.showBuild || snap.phase != DraftPhase.PICK || !PickPool.appliesTo(snap, state.evaluation?.activeTeam)) return emptyList()
+        return buildOf(key)
+    }
+
+    /** Below the name of a suggestion: what the player lacks for it, else why it is good. With a partner nobody would know whom it is about. */
+    internal fun reason(p: com.slesdrafts.slengine.model.PickRecommendation, single: Boolean): String =
+        (if (single) BuildAdvice.note(kit(p.key)) else null) ?: p.reasons.firstOrNull() ?: ""
+
+    /** After a pick that was not the first suggestion: its build was not on the screen yet. */
+    internal fun ownBuild(): Pair<String, List<BuildPart>>? {
+        val key = ownPick()?.takeIf { state.settings.showBuild } ?: return null
+        val h = state.pickHistory.firstOrNull { it.team == TeamColor.BLUE && BrawlerCatalog.canonicalKey(it.brawlerKey) == key } ?: return null
+        return if (h.rank == 1) null else buildOf(key).takeIf { it.isNotEmpty() }?.let { key to it }
+    }
+
+    private val partPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val grey = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(0f) })
+
+    /** Icons of [parts] side by side from [x], centred on [cy], [s] large; grey = not owned. [back]: a dark ground, for icons on a picture. */
+    internal fun drawBuild(canvas: Canvas, parts: List<BuildPart>, x: Float, cy: Float, s: Float, gap: Float, unit: Float, back: Boolean = false) = parts.forEachIndexed { i, p ->
+        val bmp = bitmapCache.get(p.url) ?: bitmapCache.get(p.plain) ?: return@forEachIndexed
+        val r = RectF(x + i * (s + gap), cy - s / 2, x + i * (s + gap) + s, cy + s / 2)
+        motion.figure(bmp to p.owned, r.centerX(), r.bottom, unit) { (b, owned), a ->
+            if (back) {
+                partPaint.colorFilter = null
+                partPaint.color = Color.argb((225 * a).toInt(), 10, 10, 10)
+                canvas.drawCircle(r.centerX(), cy, s / 2 + s * .07f, partPaint)
+            }
+            partPaint.color = Color.BLACK
+            partPaint.colorFilter = if (owned) null else grey
+            partPaint.alpha = ((if (owned) 255 else 120) * a).toInt()
+            val k = min(r.width() / b.width, r.height() / b.height)
+            canvas.drawBitmap(b, null, RectF(r.centerX() - b.width * k / 2, cy - b.height * k / 2, r.centerX() + b.width * k / 2, cy + b.height * k / 2), partPaint)
+            partPaint.colorFilter = null
+            partPaint.alpha = 255
+        }
+    }
+
+    /** Gadget and Star Power on the lower edge of a picture. */
+    internal fun drawKit(canvas: Canvas, key: String, picture: RectF, s: Float, unit: Float) {
+        val parts = kit(key).filter { it.kind != BuildPart.Kind.HYPERCHARGE }
+        if (parts.isEmpty()) return
+        val gap = s * .16f
+        drawBuild(canvas, parts, picture.centerX() - (parts.size * (s + gap) - gap) / 2, picture.bottom - s * .42f, s, gap, unit, back = true)
+    }
 
     /** Title, second line and "is calculating" while there is no suggestion. */
     internal fun waiting(): Triple<String, String, Boolean> {
@@ -285,6 +343,7 @@ class FloatingHudView(
     /** Memory is short: keep the pictures used last. */
     fun dropUnusedPictures() = bitmapCache.trimToSize(12 * 1024)
     private val inFlight = Pictures.inFlight
+    private val failed = Pictures.failed
 
     internal var state: OverlayHudState = OverlayHudState()
     var isMinimized: Boolean = false
@@ -482,12 +541,15 @@ class FloatingHudView(
     internal var freshGrade: PickHistoryEntry? = null
         private set
     private var freshSince = 0L
+    /** With the build in it there is more to read. */
+    private val freshFor get() = if (freshGrade?.let { isOwnPick(it) && ownBuild() != null } == true) FRESH_MS * 2 else FRESH_MS
     private val dropFreshGrade = Runnable { freshGrade = null; if (styled) relayout(); invalidate() }
 
     fun updateState(newState: OverlayHudState) {
         val known = state.pickHistory.map { it.team to it.brawlerKey }.toSet()
         val new = newState.pickHistory.filter { (it.team to it.brawlerKey) !in known }
         val snap = newState.snapshot
+        var freshStarts = false
         val showGrade = newState.settings.pickMessage && snap != null && snap.phase != DraftPhase.BAN &&
             state.snapshot?.mapKey == snap.mapKey && newState.pickHistory.size >= snap.totalPicks
         if (freshGrade != null && (!showGrade || freshGrade !in newState.pickHistory)) {
@@ -499,13 +561,15 @@ class FloatingHudView(
             freshGrade = new.first()
             freshSince = android.os.SystemClock.uptimeMillis()
             removeCallbacks(dropFreshGrade)
-            postDelayed(dropFreshGrade, FRESH_MS)
+            freshStarts = true
         }
         val compactChanged = (state.settings.compactOverlay != newState.settings.compactOverlay)
         val styleChanged = state.settings.overlayStyle != newState.settings.overlayStyle
         // The windows themselves carry how much shines through.
         if (state.settings.tapFade != newState.settings.tapFade) { removeCallbacks(touchMode); post(touchMode) }
         state = newState
+        builds.clear()
+        if (freshStarts) postDelayed(dropFreshGrade, freshFor)
         pip.update(newState)
         motion.ownPick = ownPick()
         if (styleChanged) {
@@ -597,6 +661,8 @@ class FloatingHudView(
             val canon = BrawlerCatalog.canonicalKey(k)
             prefetchUrl("b:$canon", BrawlerCatalog.portraitUrl(canon))
         }
+        val parts = (eval?.picks.orEmpty().take(4).flatMap { listOfNotNull(it.key, it.partnerKey?.takeIf(String::isNotEmpty)) } + listOfNotNull(snap?.hoveringBlue)).flatMap(::kit) + ownBuild()?.second.orEmpty()
+        for (p in parts.distinct()) prefetchUrl(p.url, p.url, 96) { if (p.url != p.plain) prefetchUrl(p.plain, p.plain, 96) }
     }
 
     /** Small portraits for the sketched brawler list of the previews. */
@@ -607,8 +673,10 @@ class FloatingHudView(
         prefetchUrl("f:$canon", com.slesdrafts.slengine.model.FigureCatalog.of(canon)?.url, 400)
     }
 
-    private fun prefetchUrl(cacheId: String, url: String?, size: Int = 256) {
+    private fun prefetchUrl(cacheId: String, url: String?, size: Int = 256, orElse: () -> Unit = {}) {
         if (url.isNullOrEmpty() || bitmapCache.get(cacheId) != null) return
+        // A picture that is not there is not asked for again with every change of the draft.
+        if (android.os.SystemClock.uptimeMillis() < (failed[cacheId] ?: 0L)) return orElse()
         // Several windows (previews) may wait for the same picture: it is loaded once and all of them are told.
         val waiting = inFlight[cacheId]
         if (waiting != null) { waiting.add(this); return }
@@ -620,7 +688,11 @@ class FloatingHudView(
                     bitmapCache.put(cacheId, it.toBitmap())
                     inFlight.remove(cacheId)?.forEach { v -> v.invalidate() }
                 },
-                onError = { inFlight.remove(cacheId) }
+                onError = {
+                    inFlight.remove(cacheId)
+                    failed[cacheId] = android.os.SystemClock.uptimeMillis() + 60_000L
+                    orElse()
+                }
             ).build()
         )
     }
@@ -1278,7 +1350,13 @@ class FloatingHudView(
                 val second = RectF(icon.right + u(6f), icon.top, icon.right + u(6f) + size, icon.bottom)
                 movePortrait(canvas, "$id second", top!!.partnerKey!!, top.partnerName ?: "?", second, u(18f), below)
                 textX = second.right + u(12f)
+                moving.add { drawKit(canvas, top.partnerKey, second, u(30f), dp(1f)) }
             }
+            if (hasPartner) moving.add { drawKit(canvas, topKey, icon, u(30f), dp(1f)) }
+        }
+        if (hasPartner && state.settings.overlayFigures) for ((i, key) in listOf(topKey, top!!.partnerKey!!).withIndex()) {
+            val x = hero.left + u(4f + 76f * i)
+            moving.add { drawKit(canvas, key, RectF(x, hero.top, x + u(88f), footerTop - u(6f)), u(30f), dp(1f)) }
         }
         val right = hero.right - u(14f)
 
@@ -1315,6 +1393,13 @@ class FloatingHudView(
             y = hero.top + u(108f)
         }
 
+        // Which build to take, in icons and words; two brawlers have it on their pictures.
+        val parts = if (isBanPhase || hasPartner) emptyList() else kit(topKey)
+        if (parts.isNotEmpty()) {
+            drawBuildLine(canvas, parts, textX, y - u(1f), room)
+            y += u(29f)
+        }
+
         // Up to two reasons, one per line.
         val reasons = if (isBanPhase) bans.first().reason.split(" · ") else top!!.reasons
         textPaint.color = cLightMuted
@@ -1328,6 +1413,28 @@ class FloatingHudView(
         if (panel != null) canvas.restore()
         motion.owner = 0
         drawMoving()
+    }
+
+    /** Icon and word for Gadget and Star Power; Hypercharge only when it is missing. Words go first when there is no room. */
+    private fun drawBuildLine(canvas: Canvas, parts: List<BuildPart>, x: Float, cy: Float, room: Float) {
+        val shown = parts.filter { it.kind != BuildPart.Kind.HYPERCHARGE || !it.owned }
+        val s = u(27f)
+        val gap = u(5f)
+        textPaint.textSize = u(15f)
+        fun words(n: Int) = shown.map { if (n == 0) it.note ?: it.kind.label else if (n == 1) it.note.orEmpty() else "" }
+        fun wide(w: List<String>) = w.sumOf { (s + if (it.isEmpty()) gap else gap + textPaint.measureText(it) + u(11f)).toDouble() }
+        val words = (0..2).map(::words).firstOrNull { wide(it) <= room } ?: words(2)
+        var at = x
+        shown.forEachIndexed { i, p ->
+            drawBuild(canvas, listOf(p), at, cy, s, 0f, dp(1f))
+            at += s + gap
+            if (words[i].isEmpty()) return@forEachIndexed
+            textPaint.textAlign = Paint.Align.LEFT
+            textPaint.color = if (p.owned) cWhite else cLightMuted
+            textPaint.textSize = u(15f)
+            say(canvas, words[i], at, cy + u(5.4f), textPaint)
+            at += textPaint.measureText(words[i]) + u(11f)
+        }
     }
 
     /** Texts and portraits of the suggestions, drawn after the surfaces they lie on: one that moves up passes above the list. */
@@ -1365,7 +1472,7 @@ class FloatingHudView(
                 val v = com.slesdrafts.slengine.model.pointsOf(it, teamBefore)
                 val g = formatPoints(v)
                 val col = if (v <= -0.03) cRed else cWhite
-                Alt(it.key, it.displayName, if (snap!!.isDoublePickTurn) it.partnerKey else null, it.partnerName, g, col, it.reasons.firstOrNull() ?: "", it.replies)
+                Alt(it.key, it.displayName, if (snap!!.isDoublePickTurn) it.partnerKey else null, it.partnerName, g, col, reason(it, !snap.isDoublePickTurn || it.partnerKey.isNullOrEmpty()), it.replies)
             }
         }
         if (alts.isEmpty() || list.height() < u(80f)) return
@@ -1391,11 +1498,18 @@ class FloatingHudView(
                 moveText(canvas, "$id number", alt.value, end, row.centerY() + u(7.5f))
                 end -= max(u(52f), textPaint.measureText(alt.value)) + u(10f)
             }
+            val parts = if (isBanPhase || alt.partnerKey != null) emptyList() else kit(alt.key).filter { it.kind != BuildPart.Kind.HYPERCHARGE }
             // What the other team answers.
-            for (k in alt.replies.take(if (alt.partnerKey != null) 1 else 2).reversed()) {
+            for (k in alt.replies.take(if (alt.partnerKey != null || parts.isNotEmpty()) 1 else 2).reversed()) {
                 val d = u(26f)
                 drawRound(canvas, k, end - d / 2f, row.centerY(), d / 2f, otherColor(activeTeam))
                 end -= d + u(4f)
+            }
+
+            if (parts.isNotEmpty()) {
+                val d = u(27f)
+                end -= parts.size * (d + u(3f)) + u(3f)
+                drawBuild(canvas, parts, end + u(3f), row.centerY(), d, u(3f), dp(1f))
             }
 
             val s = min(u(42f), rowH - u(12f))
@@ -1639,6 +1753,21 @@ class FloatingHudView(
 
         val padX = u(14f)
         val box = RectF(rect)
+        ownBuild()?.let { (key, parts) ->
+            // The pick was not the first suggestion, and the Gadget is chosen now.
+            box.bottom -= u(48f)
+            val cy = box.bottom + u(20f)
+            hairline(canvas, box.left + padX, box.right - padX, box.bottom - u(4f))
+            val face = RectF(box.left + padX, cy - u(17f), box.left + padX + u(34f), cy + u(17f))
+            drawRoundedBitmap(canvas, portrait(key), face, u(9f), cSurface, key.take(2))
+            val s = u(34f)
+            val left = box.right - padX - parts.size * (s + u(6f)) + u(6f)
+            drawBuild(canvas, parts, left, cy, s, u(6f), dp(1f))
+            textPaint.textAlign = Paint.Align.LEFT
+            textPaint.color = cWhite
+            fitTextSize(tx("Dein Build", "Your build"), left - face.right - u(18f), u(18f), u(12f))
+            say(canvas, ellipsize(tx("Dein Build", "Your build"), left - face.right - u(18f)), face.right + u(10f), cy + textPaint.textSize * .36f, textPaint)
+        }
         val innerW = box.width() - padX * 2f
         val top = box.top + u(14f)
 
@@ -1857,7 +1986,9 @@ class FloatingHudView(
         val x = stage.right + dp(6f)
         val room = r.right - dp(10f) - x
         val better = h.betterKey
-        var y = r.centerY() - dp(if (better != null) 17f else 4f)
+        val build = if (isOwnPick(h)) ownBuild()?.second else null
+        var y = r.centerY() - dp((if (better != null) 17f else 4f) + if (build != null) 13f else 0f)
+        if (build != null) drawBuild(canvas, build, x, y + dp(if (better != null) 63f else 40f), dp(21f), dp(4f), dp(1f))
         textPaint.textAlign = Paint.Align.LEFT
         textPaint.color = cWhite
         if (state.settings.overlayNames) {
@@ -1966,7 +2097,11 @@ class FloatingHudView(
             textPaint.color = if (done) cWhite else cLightMuted
             textPaint.textSize = dp(if (done) 14f else 11f)
             val text = if (done) tx("Satz-Chance", "Set chance") + " ${eval!!.bo3BlueSetPercent}%" else waiting().first
-            say(canvas, ellipsize(text, w - pad * 2f), w / 2f, topY + (h - topY) / 2f, textPaint)
+            val build = if (done) ownBuild()?.second else null
+            val s = dp(28f)
+            val bw = if (build == null) 0f else build.size * (s + dp(5f))
+            say(canvas, ellipsize(text, w - pad * 2f - bw), (w - bw) / 2f, topY + (h - topY) / 2f, textPaint)
+            if (build != null) drawBuild(canvas, build, w - pad - bw, topY + (h - topY) / 2f - dp(5f), s, dp(5f), dp(1f))
             return
         }
         val best = picks.firstOrNull()
@@ -1979,7 +2114,9 @@ class FloatingHudView(
             val p2 = RectF(p1.right + dp(3f), cy, p1.right + dp(3f) + pSize, cy + pSize)
             drawRoundedBitmap(canvas, portrait(best!!.partnerKey!!), p2, dp(9f), cSurface, (best.partnerName ?: "?").take(2))
             lx = p2.right + dp(8f)
+            drawKit(canvas, best.partnerKey, p2, dp(17f), dp(1f))
         }
+        if (best != null) drawKit(canvas, topKey, p1, dp(17f), dp(1f))
         // Alternatives on the right side
         var rx = w - pad
         for ((key, name) in (if (best != null) picks.drop(1).take(3).map { it.key to it.displayName } else bans.drop(1).take(3).map { it.key to it.displayName }).reversed()) {
@@ -2087,4 +2224,6 @@ internal object Pictures {
         override fun sizeOf(key: String, value: Bitmap) = max(1, value.allocationByteCount / 1024)
     }
     val inFlight = HashMap<String, MutableSet<FloatingHudView>>()
+    /** Pictures that could not be loaded, and when they may be asked for again. */
+    val failed = HashMap<String, Long>()
 }

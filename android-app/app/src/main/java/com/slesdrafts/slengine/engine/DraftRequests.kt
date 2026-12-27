@@ -11,7 +11,7 @@ internal data class EvaluationKey(
     val model: String, val factors: String, val language: String
 ) {
     companion object {
-        fun of(draft: DraftSnapshot, settings: SlengineSettings, ready: Set<String>, favorites: Set<String>): EvaluationKey {
+        fun of(draft: DraftSnapshot, settings: SlengineSettings, ready: Set<String>?, favorites: Set<String>): EvaluationKey {
             val pool = if (PickPool.appliesTo(draft, draft.currentTurnTeam)) PickPool.of(settings, ready, favorites) else null
             return EvaluationKey(draft.changeSignature, pool, settings.rankBlue, settings.rankRed,
                 settings.model, settings.factors, settings.language)

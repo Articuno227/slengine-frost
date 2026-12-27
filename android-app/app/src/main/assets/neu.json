@@ -1,16 +1,1 @@
-{
- "de": "Falsche Map in anderen Sprachen behoben. Neu: zeigt, welche Buffies oder Gadgets dir fehlen.",
- "en": "Fixed the wrong map in other languages. New: shows which Buffies or Gadgets you are missing.",
- "es": "Corregido el mapa erróneo en otros idiomas. Nuevo: muestra qué Buffies o gadgets te faltan.",
- "fr": "Mauvaise carte dans d’autres langues corrigée. Nouveau : Buffies et gadgets manquants affichés.",
- "it": "Corretta la mappa sbagliata in altre lingue. Novità: mostra Buffie e gadget mancanti.",
- "pt": "Corrigido o mapa errado em outros idiomas. Novo: mostra quais Buffies ou acessórios faltam.",
- "pl": "Naprawiono złą mapę w innych językach. Nowość: pokazuje brakujące Buffies i gadżety.",
- "tr": "Diğer dillerdeki yanlış harita düzeltildi. Yeni: eksik Buffie ve aksesuarları gösterir.",
- "ru": "Исправлена неверная карта на других языках. Новое: видно, каких Buffies и гаджетов не хватает.",
- "uk": "Виправлено хибну мапу іншими мовами. Нове: видно, яких Buffies і гаджетів бракує.",
- "ar": "تم إصلاح الخريطة الخاطئة في اللغات الأخرى. جديد: يعرض ما ينقصك من Buffies والأدوات.",
- "ja": "他の言語でマップが間違う問題を修正。新機能：足りないBuffieやガジェットを表示。",
- "ko": "다른 언어에서 맵이 잘못 나오던 문제 수정. 새 기능: 없는 Buffie와 가젯 표시.",
- "zh": "修复其他语言下地图识别错误。新增：显示缺少的 Buffie 和随身妙具。"
-}
+{"de": "Neu: Overlay zeigt Gadget und Star Power. Eigener Filter „Muss haben“. Fang wird richtig erkannt.", "en": "New: overlay shows Gadget and Star Power. New filter “Must have”. Fang is recognized correctly.", "es": "Nuevo: el overlay muestra gadget y habilidad estelar. Nuevo filtro. Fang se detecta bien.", "fr": "Nouveau : gadget et pouvoir star dans l’overlay. Nouveau filtre. Fang est bien reconnu.", "it": "Novità: gadget e abilità stellare nell’overlay. Nuovo filtro. Fang riconosciuto correttamente.", "pt": "Novo: acessório e poder de estrela no overlay. Novo filtro. Fang é reconhecido corretamente.", "pl": "Nowość: gadżet i gwiezdna moc w nakładce. Nowy filtr. Fang jest poprawnie rozpoznawany.", "tr": "Yeni: overlay aksesuarı ve yıldız gücünü gösterir. Yeni filtre. Fang doğru tanınıyor.", "ru": "Новое: гаджет и звёздная сила в оверлее. Новый фильтр. Фэнг распознаётся правильно.", "uk": "Нове: гаджет і зоряна сила в оверлеї. Новий фільтр. Фенг розпізнається правильно.", "ar": "جديد: الأداة وقوة النجم في النافذة العائمة. فلتر جديد. التعرف على Fang صحيح الآن.", "zh": "新增：悬浮窗显示随身妙具和星辉之力。新筛选条件。修复 Fang 识别错误。", "ja": "新機能：オーバーレイにガジェットとスターパワーを表示。新しい絞り込み。Fang の誤認識を修正。", "ko": "새 기능: 오버레이에 가젯과 스타 파워 표시. 새 필터. Fang 인식 오류 수정."}

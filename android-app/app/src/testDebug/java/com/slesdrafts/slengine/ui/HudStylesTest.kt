@@ -24,6 +24,7 @@ import com.slesdrafts.slengine.service.PipChoice
 import com.slesdrafts.slengine.service.gridTips
 import com.slesdrafts.slengine.service.GridShade
 import com.slesdrafts.slengine.service.Pictures
+import com.slesdrafts.slengine.engine.BuildAdvice
 import com.slesdrafts.slengine.engine.PickPool
 import com.slesdrafts.slengine.engine.SlengineApiClient
 import com.slesdrafts.slengine.model.BanRecommendation
@@ -86,6 +87,7 @@ class HudStylesTest {
     @Before fun images() {
         fun dir(url: String) = System.getenv(if ("/model/" in url || "/figur-" in url) "SLES_FIGURES" else if ("/maps/" in url) "SLES_MAPS" else "SLES_PORTRAITS") ?: "/nirgends"
         FigureCatalog.load(File("src/main/assets/figuren.json").readText())
+        BuildAdvice.load(File("src/main/assets/builds.json").readText())
         Coil.setImageLoader(ImageLoader.Builder(ApplicationProvider.getApplicationContext<Application>()).allowHardware(false).dispatcher(Dispatchers.Unconfined).interceptorDispatcher(Dispatchers.Unconfined).components {
             add(Mapper<String, File> { url, _ -> if (url.startsWith("http")) File(dir(url), url.substringAfterLast('/')) else null })
         }.build())
@@ -353,7 +355,7 @@ class HudStylesTest {
             return OverlayHudState(isLiveActive = true, statusText = "", snapshot = snap.takeIf { rnd.nextInt(12) > 0 }, evaluation = e, pickHistory = history.shuffled(rnd).take(rnd.nextInt(7)),
                 eloEstimate = EloEstimate(listOf(48, 31, -22, -41).take(rnd.nextInt(5)), rnd.nextBoolean(), "").takeIf { rnd.nextBoolean() }, account = account.takeIf { rnd.nextBoolean() },
                 evaluationError = "x".takeIf { rnd.nextInt(5) == 0 }, notice = HudNotice(HudNotice.Kind.entries.random(rnd), rnd.nextInt(4), rnd.nextBoolean()).takeIf { rnd.nextInt(4) == 0 },
-                settings = SlengineSettings(english = rnd.nextInt(4) > 0, lang = listOf("en", "es", "pl", "uk", "ja", "ar").random(rnd), onlyPower11 = rnd.nextBoolean(), minBuffies = rnd.nextInt(4), onlyFavorites = rnd.nextBoolean(), favoriteBrawlerKeys = keys.take(rnd.nextInt(3)), overlayStyle = style, overlayFigures = rnd.nextBoolean(), overlayNames = rnd.nextBoolean(), pickMessage = rnd.nextInt(4) > 0,
+                settings = SlengineSettings(english = rnd.nextInt(4) > 0, lang = listOf("en", "es", "pl", "uk", "ja", "ar").random(rnd), onlyPower11 = rnd.nextBoolean(), minBuffies = rnd.nextInt(4), showBuild = rnd.nextInt(4) > 0, onlyFavorites = rnd.nextBoolean(), favoriteBrawlerKeys = keys.take(rnd.nextInt(3)), overlayStyle = style, overlayFigures = rnd.nextBoolean(), overlayNames = rnd.nextBoolean(), pickMessage = rnd.nextInt(4) > 0,
                     tapThrough = rnd.nextBoolean(), reduceMotion = rnd.nextInt(3) == 0, compactOverlay = rnd.nextInt(4) == 0))
         }
         val bad = LinkedHashMap<String, String>()
@@ -407,6 +409,36 @@ class HudStylesTest {
         all(OverlayStyle.KARTEN)
         for (tab in 1..2) for (i in listOf(0, 1, 2, 4)) shot("karten-${states[i].first}-$tab", view(OverlayStyle.KARTEN, states[i].second) { tapAt(this, 278f, 33f + tab * 67f) })
     }
+
+    /** The build on the suggestions, after a pick that was not the first one, and at the end; without it nothing of it is left. */
+    @Test fun build() {
+        val owner = account.copy(brawlerPowers = BrawlerCatalog.all.associate { it.key to 11 }, brawlerBuffies = mapOf("EDGAR" to 1, "COLT" to 3, "MAX" to 0),
+            brawlerMissing = mapOf("VINCE" to "s23001451", "EDGAR" to "SH", "MAX" to "s", "MANDY" to "g", "BYRON" to "h"))
+        val mine = states.toMap3("solo").copy(account = owner)
+        val rated = history.map { if (it.brawlerKey == "VINCE") it.copy(rank = 6, grade = PickGrade.OK, betterKey = "LOU") else it }
+        val done = states.toMap3("fertig").copy(account = owner, pickHistory = rated)
+        // Just picked, the other team is next and nothing is calculated yet.
+        val before = base(draft(3, 2), "p6").copy(account = owner, pickHistory = rated.take(4), evaluation = null)
+        val duo = states.toMap3("duo").let { it.copy(account = owner, snapshot = it.snapshot!!.copy(myBlueSlot = 1)) }
+        for (style in OverlayStyle.entries) {
+            shot("bau-${style.id}-1", view(style, mine))
+            shot("bau-${style.id}-2", view(style, before.copy(pickHistory = rated.take(5)), before))
+            shot("bau-${style.id}-3", view(style, done))
+            shot("bau-${style.id}-4", view(style, duo))
+            shot("bau-${style.id}-5", view(style, mine.copy(settings = mine.settings.copy(overlayFigures = true, overlayNames = false))))
+            val off = view(style, mine.copy(settings = mine.settings.copy(showBuild = false)))
+            assertTrue(style.id, off.kit("VINCE").isEmpty() && off.ownBuild() == null)
+            assertTrue(style.id, view(style, mine).kit("VINCE").size == 3)
+            assertEquals(style.id, "VINCE", view(style, done).ownBuild()?.first)
+            // The first suggestion had its build on the screen; the other team and mates have their own.
+            assertEquals(style.id, null, view(style, states.toMap3("fertig").copy(account = owner)).ownBuild())
+            assertTrue(style.id, view(style, states.toMap3("solo").let { it.copy(snapshot = it.snapshot!!.copy(myBlueSlot = 0)) }).kit("VINCE").isEmpty())
+        }
+        shot("bau-kompakt-1", view(OverlayStyle.KLASSISCH, mine.copy(settings = mine.settings.copy(compactOverlay = true))))
+        shot("bau-kompakt-3", view(OverlayStyle.KLASSISCH, done.copy(settings = done.settings.copy(compactOverlay = true))))
+    }
+
+    private fun List<Triple<String, OverlayHudState, OverlayHudState?>>.toMap3(name: String) = first { it.first == name }.second
 
     /** Every look with figures and without names, and what the ban phase looks like. */
     @Test fun figuresAndNames() {

@@ -124,6 +124,7 @@ object SlengineSessionStore {
         appContext = context.applicationContext
         MapCatalog.init(appContext)
         com.slesdrafts.slengine.model.FigureCatalog.init(appContext)
+        BuildAdvice.init(appContext)
         ReferenceMatcher.loadBundledIfNeeded(appContext)
         accountService = AccountEloService(appContext)
         archive = DraftArchive(appContext.getSharedPreferences("slengine_archive", Context.MODE_PRIVATE))
@@ -602,9 +603,9 @@ object SlengineSessionStore {
 
     private fun triggerEvaluate(snapshot: DraftSnapshot, force: Boolean, attempt: Int = 0) {
         val curSettings = _state.value.settings
-        val p11Keys = _state.value.account?.readyKeys(curSettings.minBuffies) ?: emptySet()
+        val ready = _state.value.account?.readyKeys(curSettings)
         val favKeys = curSettings.favoriteBrawlerKeys.map { BrawlerCatalog.canonicalKey(it) }.toSet()
-        val key = EvaluationKey.of(snapshot, curSettings, p11Keys, favKeys)
+        val key = EvaluationKey.of(snapshot, curSettings, ready, favKeys)
         // Same draft: skip, unless the last request failed more than 8 s ago (retry without hammering).
         val retryFailed = _state.value.evaluationError != null && System.currentTimeMillis() - lastEvalFailMs > EVAL_RETRY_MS
         if (!force && key == lastEvalKey && !retryFailed) return
@@ -615,7 +616,7 @@ object SlengineSessionStore {
         evalJob = scope.launch {
             _state.update { it.copy(isEvaluating = true, evaluation = if (changed) null else it.evaluation, evaluationError = null) }
             try {
-                val eval = MissingBuild.mark(SlengineApiClient.evaluate(snapshot, curSettings, p11Keys, favKeys), snapshot, _state.value.account)
+                val eval = SlengineApiClient.evaluate(snapshot, curSettings, ready, favKeys)
                 if (lastEvalKey != key) return@launch
                 _state.update { it.copy(evaluation = eval, isEvaluating = false, evaluationError = null) }
                 archiveIfFinished()
@@ -649,6 +650,10 @@ object SlengineSessionStore {
             put("lang", s.lang)
             put("onlyPower11", s.onlyPower11)
             put("minBuffies", s.minBuffies)
+            put("needGadget", s.needGadget)
+            put("needStarPower", s.needStarPower)
+            put("needHypercharge", s.needHypercharge)
+            put("showBuild", s.showBuild)
             put("onlyFavorites", s.onlyFavorites)
             put("favorites", JSONArray(s.favoriteBrawlerKeys))
             put("compactOverlay", s.compactOverlay)
@@ -687,7 +692,12 @@ object SlengineSessionStore {
                 english = o.optBoolean("english", false),
                 lang = o.optString("lang", ""),
                 onlyPower11 = o.optBoolean("onlyPower11", false),
-                minBuffies = o.optInt("minBuffies", 0).coerceIn(0, 3),
+                // Until 1.1.160 the Buffies only counted together with "Only Power 11".
+                minBuffies = if (o.has("needGadget") || o.optBoolean("onlyPower11", false)) o.optInt("minBuffies", 0).coerceIn(0, 3) else 0,
+                needGadget = o.optBoolean("needGadget", false),
+                needStarPower = o.optBoolean("needStarPower", false),
+                needHypercharge = o.optBoolean("needHypercharge", false),
+                showBuild = o.optBoolean("showBuild", true),
                 onlyFavorites = o.optBoolean("onlyFavorites", false),
                 favoriteBrawlerKeys = favs,
                 compactOverlay = o.optBoolean("compactOverlay", false),
