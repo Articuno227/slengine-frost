@@ -50,7 +50,7 @@ object SlengineSessionStore {
     private var evalJob: Job? = null
     private var lastEvalKey: EvaluationKey? = null
     private var lastEvalFailMs = 0L
-    private const val EVAL_RETRY_MS = 8_000L
+    private const val EVAL_RETRY_MS = 3_000L
     private const val EVAL_RETRIES = 20
     private var draftRun = 0
     /** Picks known when the lobby search of this draft started (0 = not started). */
@@ -124,6 +124,7 @@ object SlengineSessionStore {
         appContext = context.applicationContext
         MapCatalog.init(appContext)
         com.slesdrafts.slengine.model.FigureCatalog.init(appContext)
+        BuildAdvice.init(appContext)
         ReferenceMatcher.loadBundledIfNeeded(appContext)
         accountService = AccountEloService(appContext)
         archive = DraftArchive(appContext.getSharedPreferences("slengine_archive", Context.MODE_PRIVATE))
@@ -600,12 +601,25 @@ object SlengineSessionStore {
         }
     }
 
+    private val early = EarlyAsk()
+
+    /** Asks for the answer to a draft that is about to be true, so that it is there when the pick counts. Changes nothing on the screen. */
+    fun prepare(coming: DraftSnapshot, sure: Boolean) {
+        val now = _state.value.snapshot ?: return
+        if (coming.mapKey != now.mapKey || SlesdraftsApp.isPaused || !early.worth(now.changeSignature, coming.changeSignature, sure)) return
+        val s = _state.value
+        val draft = manualMyBlueSlot?.let { coming.copy(myBlueSlot = it) } ?: coming
+        scope.launch {
+            SlengineApiClient.prepare(draft, s.settings, s.account?.readyKeys(s.settings), s.settings.favoriteBrawlerKeys.map { BrawlerCatalog.canonicalKey(it) }.toSet())
+        }
+    }
+
     private fun triggerEvaluate(snapshot: DraftSnapshot, force: Boolean, attempt: Int = 0) {
         val curSettings = _state.value.settings
-        val p11Keys = _state.value.account?.readyKeys(curSettings.minBuffies) ?: emptySet()
+        val ready = _state.value.account?.readyKeys(curSettings)
         val favKeys = curSettings.favoriteBrawlerKeys.map { BrawlerCatalog.canonicalKey(it) }.toSet()
-        val key = EvaluationKey.of(snapshot, curSettings, p11Keys, favKeys)
-        // Same draft: skip, unless the last request failed more than 8 s ago (retry without hammering).
+        val key = EvaluationKey.of(snapshot, curSettings, ready, favKeys)
+        // Same draft: skip, unless the last request failed more than 3 s ago (retry without hammering).
         val retryFailed = _state.value.evaluationError != null && System.currentTimeMillis() - lastEvalFailMs > EVAL_RETRY_MS
         if (!force && key == lastEvalKey && !retryFailed) return
         val changed = key != lastEvalKey
@@ -615,7 +629,7 @@ object SlengineSessionStore {
         evalJob = scope.launch {
             _state.update { it.copy(isEvaluating = true, evaluation = if (changed) null else it.evaluation, evaluationError = null) }
             try {
-                val eval = SlengineApiClient.evaluate(snapshot, curSettings, p11Keys, favKeys)
+                val eval = SlengineApiClient.evaluate(snapshot, curSettings, ready, favKeys)
                 if (lastEvalKey != key) return@launch
                 _state.update { it.copy(evaluation = eval, isEvaluating = false, evaluationError = null) }
                 archiveIfFinished()
@@ -633,7 +647,7 @@ object SlengineSessionStore {
                 }
                 _state.update { it.copy(isEvaluating = false, evaluationError = text) }
                 // By hand nothing asks again on its own, so the message would stay until the next tap.
-                if (attempt < EVAL_RETRIES && e is java.io.IOException && !SlesdraftsApp.isPaused && "403" !in msg) {
+                if (attempt < EVAL_RETRIES && (e is java.io.IOException || msg.startsWith("HTTP 5")) && !SlesdraftsApp.isPaused && "403" !in msg) {
                     delay(EVAL_RETRY_MS)
                     if (key == lastEvalKey && _state.value.snapshot?.changeSignature == snapshot.changeSignature)
                         triggerEvaluate(snapshot, force = true, attempt = attempt + 1)
@@ -649,6 +663,10 @@ object SlengineSessionStore {
             put("lang", s.lang)
             put("onlyPower11", s.onlyPower11)
             put("minBuffies", s.minBuffies)
+            put("needGadget", s.needGadget)
+            put("needStarPower", s.needStarPower)
+            put("needHypercharge", s.needHypercharge)
+            put("showBuild", s.showBuild)
             put("onlyFavorites", s.onlyFavorites)
             put("favorites", JSONArray(s.favoriteBrawlerKeys))
             put("compactOverlay", s.compactOverlay)
@@ -687,7 +705,12 @@ object SlengineSessionStore {
                 english = o.optBoolean("english", false),
                 lang = o.optString("lang", ""),
                 onlyPower11 = o.optBoolean("onlyPower11", false),
-                minBuffies = o.optInt("minBuffies", 0).coerceIn(0, 3),
+                // Until 1.1.160 the Buffies only counted together with "Only Power 11".
+                minBuffies = if (o.has("needGadget") || o.optBoolean("onlyPower11", false)) o.optInt("minBuffies", 0).coerceIn(0, 3) else 0,
+                needGadget = o.optBoolean("needGadget", false),
+                needStarPower = o.optBoolean("needStarPower", false),
+                needHypercharge = o.optBoolean("needHypercharge", false),
+                showBuild = o.optBoolean("showBuild", true),
                 onlyFavorites = o.optBoolean("onlyFavorites", false),
                 favoriteBrawlerKeys = favs,
                 compactOverlay = o.optBoolean("compactOverlay", false),

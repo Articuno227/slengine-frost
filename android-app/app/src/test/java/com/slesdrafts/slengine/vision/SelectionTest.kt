@@ -108,4 +108,41 @@ class SelectionTest {
         }
         assertEquals(emptyMap<String, Int>(), bad)
     }
+
+    /** The flash read as Frank (0.93), then the real portrait scores low: Grom and Spike stayed Frank for the whole draft. */
+    @Test fun aWrongLockHealsEvenWithALowScore() {
+        for (k in listOf("GROM", "SPIKE")) {
+            tracker.reset()
+            repeat(3) { sees(0 to locked("FRANK").copy(matchScore = .93f)) }
+            assertEquals(listOf("FRANK"), sees(0 to locked("FRANK").copy(matchScore = .93f)).bluePicks)
+            repeat(4) { sees(0 to locked(k).copy(matchScore = .55f)) }
+            assertEquals(listOf(k), sees(0 to locked(k).copy(matchScore = .55f)).bluePicks)
+        }
+    }
+
+    /** A right pick does not change because of single wrong readings in between. */
+    @Test fun aRightLockSurvivesSingleWrongReadings() {
+        repeat(3) { sees(0 to locked("GROM")) }
+        repeat(6) {
+            repeat(2) { sees(0 to locked("FRANK").copy(matchScore = .6f)) }
+            assertEquals(listOf("GROM"), sees(0 to locked("GROM")).bluePicks)
+        }
+    }
+
+    /** The answer is asked for before it is needed; the draft on the screen does not change by it. */
+    @Test fun knowsWhatComesNext() {
+        assertNull(sees().let { tracker.coming })
+        sees(0 to selected("COLT"))
+        assertEquals(listOf("COLT"), tracker.coming!!.draft.bluePicks)
+        assertEquals(false, tracker.coming!!.sure)
+        assertEquals(emptyList<String>(), sees(0 to locked("MAX")).bluePicks)
+        val coming = tracker.coming!!
+        assertEquals(true, coming.sure)
+        assertEquals(setOf("p0"), tracker.waitsForSecondLook)
+        val then = sees(0 to locked("MAX"))
+        assertEquals(coming.draft.changeSignature, then.changeSignature)
+        assertEquals(coming.draft.currentTurnTeam, then.currentTurnTeam)
+        assertNull(tracker.coming)
+        assertEquals(emptySet<String>(), tracker.waitsForSecondLook)
+    }
 }

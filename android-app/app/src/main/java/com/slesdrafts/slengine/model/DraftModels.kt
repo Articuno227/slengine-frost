@@ -362,8 +362,11 @@ data class SlengineSettings(
     val english: Boolean = false,
     val lang: String = "",
     val onlyPower11: Boolean = false,
-    /** With "Only Power 11": how many of the three Buffies a brawler needs, 0 = does not matter. */
+    /** "Must have" for the own suggestions (`BuildAdvice.fits`): how many of the three Buffies a brawler needs, 0 = does not matter. */
     val minBuffies: Int = 0,
+    val needGadget: Boolean = false,
+    val needStarPower: Boolean = false,
+    val needHypercharge: Boolean = false,
     val onlyFavorites: Boolean = false,
     val favoriteBrawlerKeys: List<String> = emptyList(),
     val compactOverlay: Boolean = false,
@@ -375,6 +378,8 @@ data class SlengineSettings(
     val overlayColors: Boolean = false,
     /** Floating window: names of the brawlers next to their pictures. */
     val overlayNames: Boolean = true,
+    /** Floating window and suggestions in the app: which Gadget and Star Power to take, grey = not owned (`BuildAdvice`). */
+    val showBuild: Boolean = true,
     /** Floating window: short message with the rating after every pick. */
     val pickMessage: Boolean = true,
     /** Floating window: taps go through it into the game, only its small lock can be touched. */
@@ -400,6 +405,8 @@ data class SlengineSettings(
     val autoUpdate: Boolean = true,
     val overlayStyle: OverlayStyle = OverlayStyle.KLASSISCH
 ) {
+    val mustHave: Boolean get() = needGadget || needStarPower || needHypercharge || minBuffies > 0
+
     val language: String get() = if (!english) "de" else if (lang != "de" && SlesLang.all.any { it.first == lang }) lang else "en"
 
     companion object {
@@ -411,7 +418,7 @@ data class SlengineSettings(
 
     /** Everything on the overlay page as on the first day; the chosen look stays. */
     fun withDefaultOverlay() = SlengineSettings().let { d ->
-        copy(overlayFigures = d.overlayFigures, overlayMix = d.overlayMix, overlayColors = d.overlayColors, overlayNames = d.overlayNames, pickMessage = d.pickMessage, tapThrough = d.tapThrough,
+        copy(overlayFigures = d.overlayFigures, overlayMix = d.overlayMix, overlayColors = d.overlayColors, overlayNames = d.overlayNames, showBuild = d.showBuild, pickMessage = d.pickMessage, tapThrough = d.tapThrough,
             hideInMatch = d.hideInMatch, tapFade = d.tapFade, glass = d.glass, seeThrough = d.seeThrough, markGrid = d.markGrid, markStyle = d.markStyle, markDim = d.markDim, reduceMotion = d.reduceMotion)
     }
 
@@ -429,6 +436,8 @@ data class ConnectedAccount(
     val brawlerTrophies: Map<String, Int> = emptyMap(),
     /** Own Buffies (0–3) of the brawlers that can have them, empty = the server does not say. */
     val brawlerBuffies: Map<String, Int> = emptyMap(),
+    /** What a power 11 brawler lacks, letters as in `BuildAdvice`; empty = nothing, or the server does not say. */
+    val brawlerMissing: Map<String, String> = emptyMap(),
     /** When the profile was last loaded, 0 = unknown. */
     val loadedAtMs: Long = 0L
 ) {
@@ -445,8 +454,12 @@ data class ConnectedAccount(
                 .toSet() + BoostCatalog.boostedKeys
         }
 
-    /** Power 11 with enough Buffies; brawlers without Buffies in the game always count. */
-    fun readyKeys(minBuffies: Int): Set<String> = ownedP11Keys.filter { (brawlerBuffies[it] ?: 3) >= minBuffies }.toSet()
+    /** The brawlers that pass "Only Power 11" and "Must have"; null = the account says nothing about its brawlers. */
+    fun readyKeys(s: SlengineSettings): Set<String>? {
+        if (brawlerPowers.isEmpty()) return null
+        val from = if (s.onlyPower11) ownedP11Keys else brawlerPowers.keys.map(BrawlerCatalog::canonicalKey) + BoostCatalog.boostedKeys
+        return from.filter { com.slesdrafts.slengine.engine.BuildAdvice.fits(this, it, s) }.toSet()
+    }
 }
 
 data class EloEstimate(

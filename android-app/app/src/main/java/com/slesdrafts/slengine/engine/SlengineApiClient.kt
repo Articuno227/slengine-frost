@@ -166,19 +166,34 @@ object SlengineApiClient {
     suspend fun evaluate(
         draft: DraftSnapshot,
         settings: SlengineSettings = SlengineSettings(),
-        p11Keys: Set<String> = emptySet(),
+        readyKeys: Set<String>? = null,
         favoriteKeys: Set<String> = emptySet()
     ): SlengineEvaluation = withContext(Dispatchers.IO) {
         val activeTeam = draft.currentTurnTeam
         // The lists themselves are part of the key: with their size alone, swapping one favourite kept the old answer.
-        val pool = PickPool.of(settings, p11Keys, favoriteKeys)?.takeIf { PickPool.appliesTo(draft, activeTeam) }
+        val pool = PickPool.of(settings, readyKeys, favoriteKeys)?.takeIf { PickPool.appliesTo(draft, activeTeam) }
         if (draft.phase == DraftPhase.BAN) {
             loadBanPlansIfNeeded()
         }
 
-        val activeSide = if (activeTeam == TeamColor.RED) "b" else "a"
-        val root = fetchGet(getUrl(draft, activeSide, settings, pool?.askFor.orEmpty()))
-        parseGetResponse(root, draft, activeTeam, settings, p11Keys, favoriteKeys)
+        val root = fetchGet(url(draft, settings, pool))
+        parseGetResponse(root, draft, activeTeam, settings, readyKeys, favoriteKeys)
+    }
+
+    private fun url(draft: DraftSnapshot, settings: SlengineSettings, pool: PickPool?) =
+        getUrl(draft, if (draft.currentTurnTeam == TeamColor.RED) "b" else "a", settings, pool?.askFor.orEmpty())
+
+    /** Loads what [evaluate] will ask for the same draft. A failure is no news: then it asks itself. */
+    suspend fun prepare(draft: DraftSnapshot, settings: SlengineSettings, readyKeys: Set<String>?, favoriteKeys: Set<String>) {
+        withContext(Dispatchers.IO) {
+            val pool = PickPool.of(settings, readyKeys, favoriteKeys)?.takeIf { PickPool.appliesTo(draft, draft.currentTurnTeam) }
+            try {
+                fetchGet(url(draft, settings, pool))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
     }
 
     /**
@@ -230,6 +245,8 @@ object SlengineApiClient {
                 throw e
             } catch (e: Exception) {
                 lastError = e
+                // Ten seconds without an answer are long enough: say so and ask again a little later.
+                if (e is java.net.SocketTimeoutException) break
                 if (e.message == "HTTP 429" || e.message == "HTTP 403" || SlesdraftsApp.isPaused) break
                 if (attempt == 0) delay(250L)
             }
@@ -242,7 +259,7 @@ object SlengineApiClient {
         draft: DraftSnapshot,
         activeTeam: TeamColor?,
         settings: SlengineSettings,
-        p11Keys: Set<String> = emptySet(),
+        readyKeys: Set<String>? = null,
         favoriteKeys: Set<String> = emptySet()
     ): SlengineEvaluation {
         val activeSide = if (activeTeam == TeamColor.RED) "b" else "a"
@@ -256,7 +273,7 @@ object SlengineApiClient {
         var picks: List<PickRecommendation> = emptyList()
         var p11LostPoints: Double? = null
         var p11SkippedBest: String? = null
-        val pool = PickPool.of(settings, p11Keys, favoriteKeys)?.takeIf { PickPool.appliesTo(draft, activeTeam) }
+        val pool = PickPool.of(settings, readyKeys, favoriteKeys)?.takeIf { PickPool.appliesTo(draft, activeTeam) }
         var poolMissed = false
 
         if (draft.totalPicks < 6) {

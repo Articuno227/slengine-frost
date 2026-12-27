@@ -1,5 +1,11 @@
 package com.slesdrafts.slengine.ui
 
+import coil.compose.AsyncImage
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.draw.alpha
+import com.slesdrafts.slengine.engine.PickPool
+import com.slesdrafts.slengine.engine.BuildPart
+import com.slesdrafts.slengine.engine.BuildAdvice
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -526,11 +532,13 @@ private fun Suggestions(state: OverlayHudState, snap: DraftSnapshot, eval: Sleng
             return@Column
         }
         if (eval.poolMissed) Text(
-            if (eval.pool?.favorites == true) t("Kein Favorit passt hier. Das sind die besten von allen.", "No favorite fits here. These are the best of all.") else t("Kein Power 11 passt hier. Das sind die besten von allen.", "No Power 11 fits here. These are the best of all."),
+            if (eval.pool?.favorites == true) t("Kein Favorit passt hier. Das sind die besten von allen.", "No favorite fits here. These are the best of all.") else if (eval.pool?.equipped == true) t("Hier hat keiner alles, was du willst. Das sind die besten von allen.", "None here has everything you asked for. These are the best of all.") else t("Kein Power 11 passt hier. Das sind die besten von allen.", "No Power 11 fits here. These are the best of all."),
             color = SlesColors.Yellow, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 4.dp)
         )
         val before = teamChance(eval)
-        BestMove(best, before, eval, snap, tap(best))
+        // The build only matters for the player's own pick.
+        val kit = { key: String? -> if (key.isNullOrEmpty() || !state.settings.showBuild || !PickPool.appliesTo(snap, eval.activeTeam)) emptyList() else BuildAdvice.of(key, snap.mapKey, state.account) }
+        BestMove(best, before, eval, snap, kit, tap(best))
         val more = eval.picks.drop(1).take(5)
         if (more.isNotEmpty()) Section(gap = 0.dp) {
             Column(Modifier.padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -539,7 +547,7 @@ private fun Suggestions(state: OverlayHudState, snap: DraftSnapshot, eval: Sleng
             }
             more.forEachIndexed { i, p ->
                 if (i > 0) Hairline()
-                PickRow(i + 2, p, before, eval, tap(p))
+                PickRow(i + 2, p, before, eval, kit, tap(p))
             }
         }
         if (eval.matchups?.cells?.isNotEmpty() == true) Section { Matchups(eval, snap) }
@@ -567,7 +575,7 @@ private fun title(p: PickRecommendation) = if (p.partnerName != null) "${p.displ
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BestMove(p: PickRecommendation, before: Double, eval: SlengineEvaluation, snap: DraftSnapshot, onClick: (() -> Unit)?) {
+private fun BestMove(p: PickRecommendation, before: Double, eval: SlengineEvaluation, snap: DraftSnapshot, kit: (String?) -> List<BuildPart>, onClick: (() -> Unit)?) {
     val en = LocalEnglish.current
     val gain = p.shownChance - before
     val double = p.partnerKey != null
@@ -578,7 +586,7 @@ private fun BestMove(p: PickRecommendation, before: Double, eval: SlengineEvalua
                 p.partnerKey?.let { BrawlerFigure(it, Modifier.weight(1f).fillMaxHeight(), 0.17f, 200.dp) }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Caps(if (eval.activeTeam == TeamColor.RED) t("Gegner", "Enemy") else eval.pool?.takeIf { !eval.poolMissed }?.let { p -> if (p.power11 && p.favorites) t("Favorit mit P11", "Favorite with P11") else if (p.favorites) t("Dein Favorit", "Your favorite") else t("Dein Power 11", "Your Power 11") } ?: t("Bester Zug", "Best move"), SlesColors.TextSecondary)
+                Caps(if (eval.activeTeam == TeamColor.RED) t("Gegner", "Enemy") else eval.pool?.takeIf { !eval.poolMissed }?.title ?: t("Bester Zug", "Best move"), SlesColors.TextSecondary)
                 Text(title(p), fontSize = if (double) 21.sp else 32.sp, lineHeight = if (double) 24.sp else 34.sp, fontWeight = FontWeight.Bold, letterSpacing = if (double) (-0.7).sp else (-1.4).sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 p.reasons.firstOrNull()?.let { Text(it, color = SlesColors.TextSecondary, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 Text(shownPoints(gain, en), color = signColor(gain), fontSize = 46.sp, lineHeight = 50.sp, letterSpacing = (-2.4).sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -587,6 +595,20 @@ private fun BestMove(p: PickRecommendation, before: Double, eval: SlengineEvalua
         }
         val notes = buildList {
             if (eval.p11LostWinPoints != null && eval.p11SkippedBestName != null) add((if (en) L("Without filter: ") else "Ohne Filter: ") + eval.p11SkippedBestName + " " + shownPoints(eval.p11LostWinPoints / 100, en))
+        }
+        val builds = listOfNotNull(p.key, p.partnerKey).map { it to kit(it) }.filter { it.second.isNotEmpty() }
+        if (builds.isNotEmpty()) {
+            Hairline()
+            Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((key, parts) in builds) FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (double) Text(BrawlerCatalog.displayName(key), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.align(Alignment.CenterVertically))
+                    // Hypercharge has no choice, so it is only there when it is missing.
+                    for (part in parts) if (part.kind != BuildPart.Kind.HYPERCHARGE || !part.owned) FooterPart {
+                        BuildIcon(part, 28.dp)
+                        Text(part.note ?: part.kind.label, color = if (part.owned) SlesColors.TextPrimary else SlesColors.TextSecondary, fontSize = 13.sp, maxLines = 1)
+                    }
+                }
+            }
         }
         // What the other team most likely takes next, and the strongest counter that is still free.
         val counter = eval.openCounter(p, snap)
@@ -622,8 +644,16 @@ private fun BestMove(p: PickRecommendation, before: Double, eval: SlengineEvalua
 private fun FooterPart(content: @Composable RowScope.() -> Unit) =
     Row(Modifier.height(28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp), content = content)
 
+/** Grey = the player does not own it, rainbow edge = with its Buffie. */
 @Composable
-private fun PickRow(n: Int, p: PickRecommendation, before: Double, eval: SlengineEvaluation, onClick: (() -> Unit)?) {
+private fun BuildIcon(part: BuildPart, size: Dp) {
+    var url by remember(part) { mutableStateOf(part.url) }
+    AsyncImage(url, part.note ?: part.kind.label, Modifier.size(size).alpha(if (part.owned) 1f else .45f), onError = { url = part.plain },
+        colorFilter = if (part.owned) null else androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) }))
+}
+
+@Composable
+private fun PickRow(n: Int, p: PickRecommendation, before: Double, eval: SlengineEvaluation, kit: (String?) -> List<BuildPart>, onClick: (() -> Unit)?) {
     val gain = com.slesdrafts.slengine.model.pointsOf(p, before)
     Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("$n", color = SlesColors.TextMuted, fontSize = 12.sp, modifier = Modifier.width(12.dp))
@@ -631,6 +661,11 @@ private fun PickRow(n: Int, p: PickRecommendation, before: Double, eval: Slengin
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title(p), fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             p.reasons.firstOrNull()?.let { Text(it, color = SlesColors.TextSecondary, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        }
+        if (p.partnerKey == null) kit(p.key).filter { it.kind != BuildPart.Kind.HYPERCHARGE }.takeIf { it.isNotEmpty() }?.let { parts ->
+            // Small on narrow phones, so that the name keeps its line.
+            val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
+            Row(horizontalArrangement = Arrangement.spacedBy(if (narrow) 1.dp else 3.dp)) { for (part in parts) BuildIcon(part, if (narrow) 18.dp else 24.dp) }
         }
         Next(p, eval, 24)
         Text(shownPoints(gain, LocalEnglish.current), color = if (gain <= -0.03) SlesColors.Red else SlesColors.TextPrimary, fontSize = 19.sp, letterSpacing = (-0.5).sp, fontWeight = FontWeight.Bold)

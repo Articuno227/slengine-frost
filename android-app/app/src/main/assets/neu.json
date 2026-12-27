@@ -1,16 +1,1 @@
-{
- "de": "Fehlerbehebungen: Picks werden seltener verwechselt.",
- "en": "Bug fixes: picks are mixed up less often.",
- "es": "Correcciones: los picks se confunden con menos frecuencia.",
- "fr": "Corrections : les picks sont moins souvent confondus.",
- "it": "Correzioni: i pick vengono confusi meno spesso.",
- "pt": "Correções: os picks são confundidos com menos frequência.",
- "pl": "Poprawki: wybory są rzadziej mylone.",
- "tr": "Hata düzeltmeleri: seçimler daha az karıştırılıyor.",
- "ru": "Исправления: пики реже путаются.",
- "uk": "Виправлення: піки рідше плутаються.",
- "ar": "إصلاحات: يقل الخلط بين الاختيارات.",
- "ja": "不具合修正:ピックの誤認識が減りました。",
- "ko": "버그 수정: 픽을 혼동하는 일이 줄었습니다.",
- "zh": "修复问题:选择的英雄更少被认错。"
-}
+{"de": "Neu: Builds im Overlay, nach dem Draft Ziel, Meiden und Schützen. Eigener Filter. Picks besser erkannt.", "en": "New: builds in the overlay, plus who to target, avoid and protect. “Must have” filter. Picks read better.", "es": "Nuevo: builds en el overlay y a quién atacar, evitar y proteger. Nuevo filtro. Picks mejor leídos.", "fr": "Nouveau : builds dans l’overlay, qui cibler, éviter et protéger. Nouveau filtre. Picks mieux lus.", "it": "Novità: build nell’overlay e chi attaccare, evitare e proteggere. Nuovo filtro. Pick letti meglio.", "pt": "Novo: builds no overlay e quem focar, evitar e proteger. Novo filtro. Picks lidos melhor.", "pl": "Nowość: buildy w nakładce oraz kogo atakować, unikać i chronić. Nowy filtr. Lepszy odczyt picków.", "tr": "Yeni: overlayde buildler ve kime saldırılacağı, kimden kaçınılacağı, kimin korunacağı. Yeni filtre.", "ru": "Новое: билды в оверлее, кого атаковать, избегать и защищать. Новый фильтр. Пики читаются точнее.", "uk": "Нове: білди в оверлеї, кого атакувати, уникати й захищати. Новий фільтр. Піки читаються точніше.", "ar": "جديد: التجهيزات في النافذة العائمة ومن تستهدف وتتجنب وتحمي. فلتر جديد. قراءة أدق للاختيارات.", "zh": "新增：悬浮窗显示配装，并提示该攻击、避开和保护谁。新筛选条件。选角识别更准确。", "ja": "新機能：オーバーレイにビルドと、狙う・避ける・守る相手を表示。新しい絞り込み。ピック認識を改善。", "ko": "새 기능: 오버레이에 빌드와 노릴 상대, 피할 상대, 지킬 아군 표시. 새 필터. 픽 인식 개선."}

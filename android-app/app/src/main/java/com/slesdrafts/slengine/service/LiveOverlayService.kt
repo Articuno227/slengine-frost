@@ -233,6 +233,7 @@ class LiveOverlayService : Service() {
         startMediaProjection(resultCode, resultData)
         watchHeat(true)
 
+        PictureStore.fill(this)
         SlengineSessionStore.setLiveActive(true, tx("Live läuft · Öffne Brawl Stars", "Live is on · Open Brawl Stars"))
         return START_NOT_STICKY
     }
@@ -711,7 +712,8 @@ class LiveOverlayService : Service() {
             val byName = runCatching { mapNameMatcher.match(analysis.mapNameText, analysis.modeColorHint) }.getOrNull()
             if (byName?.sure == true) mapResult = MapRecognitionResult(byName.map, byName.score, byName.map.name)
             // Reading the text is the most expensive step of all: with a known map only a check now and then.
-            val searching = tracker.currentMapInfo == null || tracker.hasPendingMapSwitch || tracker.isMapOutdated || needsName
+            val searching = tracker.currentMapInfo == null || tracker.hasPendingMapSwitch || tracker.isMapOutdated || needsName ||
+                byName != null && byName.map.key != tracker.currentMapInfo?.key
             val ocrPause = pace.mapTextMs(searching)
             if (mapResult == null && nowMs - lastTextMs >= ocrPause) analysis.mapHeaderNormalizedRect?.let { rect ->
                 lastTextMs = nowMs
@@ -748,7 +750,7 @@ class LiveOverlayService : Service() {
             android.util.Log.i("SlengineLive", "picks taken back: $gone, window moved ${nowMs - lastHudMoveMs} ms ago")
             keepTestFrame(nowMs)
         }
-        pace.known(update?.let { listOf(it.mapKey, it.phase, it.bluePicks, it.redPicks, it.bans, it.hoveringBlue, it.hoveringRed) }, nowMs)
+        pace.known(update?.let { listOf(it.mapKey, it.phase, it.bluePicks, it.redPicks, it.bans, it.hoveringBlue, it.hoveringRed) } to tracker.waitsForSecondLook, nowMs)
         if (mapResult != null) pace.mapTried(true)
         publishAreas(analysis.areas)
         "${update?.mapKey} at ${captureW}x$captureH".let { if (it != lastRead) { lastRead = it; android.util.Log.i("SlengineLive", "reads $it, screen ${recordedScreen.first}x${recordedScreen.second}") } }
@@ -796,8 +798,10 @@ class LiveOverlayService : Service() {
             }
         }
 
+        val coming = tracker.coming
         whileLive {
             SlengineSessionStore.onLiveSnapshot(finalSnap, analysis.diagnosticSummary, resumedAtPicks)
+            coming?.let { SlengineSessionStore.prepare(it.draft.copy(myBlueSlot = finalSnap.myBlueSlot), it.sure) }
         }
     }
 

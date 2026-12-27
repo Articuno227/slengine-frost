@@ -72,6 +72,7 @@ class MainScreenShotTest {
 
     @Before fun images() {
         fun dir(url: String) = System.getenv(if ("/model/" in url || "/figur-" in url) "SLES_FIGURES" else if ("/maps/" in url) "SLES_MAPS" else "SLES_PORTRAITS") ?: "/nirgends"
+        com.slesdrafts.slengine.engine.BuildAdvice.load(File("src/main/assets/builds.json").readText())
         com.slesdrafts.slengine.model.FigureCatalog.load(File("src/main/assets/figuren.json").readText())
         val ctx = ApplicationProvider.getApplicationContext<Application>()
         Coil.setImageLoader(
@@ -426,7 +427,19 @@ class MainScreenShotTest {
     @Test @Config(qualifiers = "w400dp-h1000dp-xhdpi") fun meFiltered() = shot("ich-filter", own(filtered(true, true, "EDGAR", "NITA", "COLT")), "2 Brawler zur Wahl", tab = Tab.Me)
     @Test @Config(qualifiers = "w400dp-h1000dp-xhdpi") fun meBuffies() = own(filtered(true, false).copy(minBuffies = 2)).let {
         val b = it.account!!.copy(brawlerBuffies = mapOf("EDGAR" to 3, "COLT" to 1, "BROCK" to 0))
-        shot("ich-buffies", it.copy(account = b), "${b.readyKeys(2).size} Brawler zur Wahl", tab = Tab.Me)
+        shot("ich-buffies", it.copy(account = b), "${b.readyKeys(it.settings)!!.size} Brawler zur Wahl", tab = Tab.Me)
+    }
+    /** "Must have" and the build on the suggestions, on an account that says what it owns. */
+    private fun equipped(s: SlengineSettings) = own(s).let { it.copy(account = it.account!!.copy(brawlerPowers = pro.brawlerPowers + mapOf("VINCE" to 11), brawlerBuffies = mapOf("EDGAR" to 3, "COLT" to 1, "VINCE" to 1, "BROCK" to 0), brawlerMissing = mapOf("COLT" to "h", "VINCE" to "sG", "BROCK" to "g"))) }
+    @Test @Config(qualifiers = "w400dp-h1000dp-xhdpi") fun meMustHave() = shot("ich-muss", equipped(SlengineSettings(needGadget = true, needStarPower = true, minBuffies = 1)), "Muss haben", tab = Tab.Me)
+    @Test @Config(qualifiers = "w320dp-h900dp-xhdpi") fun meMustHaveSpanish() = language("es") { shot("ich-muss-es", equipped(SlengineSettings(needHypercharge = true).withLanguage("es")), "Debe tener", tab = Tab.Me) }
+    @Test fun liveBuild() = shot("live-build", equipped(SlengineSettings()), "Star Power fehlt dir")
+    @Test @Config(qualifiers = "w320dp-h1500dp-xhdpi") fun liveBuildRussian() = language("ru") { shot("live-build-ru", equipped(SlengineSettings().withLanguage("ru")), "Нет звёздной силы") }
+    @Test fun liveBuildOff() {
+        val s = equipped(SlengineSettings(showBuild = false))
+        rule.setContent { SlengineTheme(false, "de") { MainContent(s, true, null, MainActions(), Panel.None, Tab.Draft) } }
+        rule.waitForIdle()
+        assertEquals(0, rule.onAllNodesWithText("fehlt dir", substring = true).fetchSemanticsNodes().size)
     }
     @Test @Config(qualifiers = "w400dp-h1000dp-xhdpi") fun meNothingLeft() = shot("ich-filter-leer", own(filtered(true, true, "NITA")), "Keiner deiner Favoriten", tab = Tab.Me)
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun favoritesSheet() = shot("favoriten", own(filtered(false, true, "EDGAR", "COLT")), "Meine Top 4", Panel.Favorites, tab = Tab.Me)

@@ -20,7 +20,7 @@ class PickPoolTest {
     }))
     private fun draft(blue: List<String> = emptyList(), red: List<String> = emptyList(), slot: Int? = null, first: TeamColor = TeamColor.BLUE) =
         DraftSnapshot("BELLESROCK", "", "KNOCKOUT", DraftPhase.PICK, first, blue, red, emptyList(), myBlueSlot = slot)
-    private fun eval(d: DraftSnapshot, s: SlengineSettings, p11: Set<String> = emptySet(), fav: Set<String> = emptySet()) =
+    private fun eval(d: DraftSnapshot, s: SlengineSettings, p11: Set<String>? = null, fav: Set<String> = emptySet()) =
         SlengineApiClient.parseGetResponse(answer, d, d.currentTurnTeam, s, p11, fav)
 
     private val both = SlengineSettings(onlyPower11 = true, onlyFavorites = true)
@@ -80,7 +80,7 @@ class PickPoolTest {
 
     /** Shape of the real answer. Before, the Elo was looked for at a place where the server never puts it. */
     @Test fun profileAnswer() {
-        val json = """{"tag":"#2PP","name":"Test","trophies":166,"ranked":{"elo":9400,"rank":18},"brawlers":[{"name":"SHELLY","power":11,"trophies":38,"hyper":1,"buf":2},{"name":"EL PRIMO","power":3,"trophies":12,"hyper":0}]}"""
+        val json = """{"tag":"#2PP","name":"Test","trophies":166,"ranked":{"elo":9400,"rank":18},"brawlers":[{"name":"SHELLY","power":11,"trophies":38,"hyper":1,"buf":2,"fe":"G"},{"name":"EL PRIMO","power":3,"trophies":12,"hyper":0}]}"""
         val a = AccountEloService.parseAccount(JSONObject(json), "2PP", 5L)
         assertEquals(9400, a.rankedElo)
         assertEquals(18, a.rankedRank)
@@ -89,16 +89,33 @@ class PickPoolTest {
         assertEquals(setOf("SHELLY"), a.mostPlayed(1))
         assertEquals(5L, a.loadedAtMs)
         assertEquals(mapOf("SHELLY" to 2), a.brawlerBuffies)
+        assertEquals(mapOf("SHELLY" to "G"), a.brawlerMissing)
         assertNull(AccountEloService.parseAccount(JSONObject("""{"name":"x","ranked":null}"""), "2PP").rankedElo)
     }
 
     @Test fun buffies() {
         val a = ConnectedAccount("2PP", "x", 0, null, null, listOf("EDGAR", "NITA", "BO", "HANK").associateWith { 11 }, emptySet(), brawlerBuffies = mapOf("EDGAR" to 3, "NITA" to 1, "BO" to 0))
         val boosted = a.ownedP11Keys - a.brawlerPowers.keys
-        assertEquals(a.ownedP11Keys, a.readyKeys(0))
-        assertEquals(setOf("EDGAR", "NITA", "HANK"), a.readyKeys(1) - boosted)
-        assertEquals(setOf("EDGAR", "HANK"), a.readyKeys(3) - boosted)
-        assertEquals(a.ownedP11Keys, a.copy(brawlerBuffies = emptyMap()).readyKeys(3))
+        fun ready(n: Int, from: ConnectedAccount = a) = from.readyKeys(SlengineSettings(onlyPower11 = true, minBuffies = n))!!
+        assertEquals(a.ownedP11Keys, ready(0))
+        assertEquals(setOf("EDGAR", "NITA", "HANK"), ready(1) - boosted)
+        assertEquals(setOf("EDGAR", "HANK"), ready(3) - boosted)
+        assertEquals(a.ownedP11Keys, ready(3, a.copy(brawlerBuffies = emptyMap())))
+    }
+
+    /** "Must have" works alone and together with the other filters. */
+    @Test fun mustHave() {
+        val a = ConnectedAccount("2PP", "x", 0, null, null, mapOf("COLT" to 11, "BO" to 11, "NITA" to 8, "LOU" to 11), emptySet(), brawlerMissing = mapOf("COLT" to "h", "LOU" to "s23000403"))
+        val s = SlengineSettings(needHypercharge = true)
+        val e = eval(draft(), s, a.readyKeys(s))
+        assertEquals(listOf("LOU", "BO"), e.picks.map { it.key })
+        assertTrue(e.pool!!.equipped && !e.pool!!.power11)
+        val all = s.copy(needStarPower = true, onlyFavorites = true)
+        assertTrue(eval(draft(), all, a.readyKeys(all), setOf("COLT")).poolMissed)
+        // An account on which nobody has it: that is said, the filter does not quietly go away.
+        val none = a.copy(brawlerPowers = mapOf("COLT" to 11))
+        assertTrue(eval(draft(), s, none.readyKeys(s)).poolMissed)
+        assertNull(eval(draft(), s, a.copy(brawlerPowers = emptyMap()).readyKeys(s)).pool)
     }
 
     @Test fun mostPlayed() {

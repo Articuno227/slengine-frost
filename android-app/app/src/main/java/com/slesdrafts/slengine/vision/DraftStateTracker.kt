@@ -44,6 +44,8 @@ class DraftStateTracker {
     private val slots = Array(6) { SlotState() }
     private val pickVotes = HashMap<String, MutableList<Vote>>()
     private val unlockMissCounts = IntArray(6)
+    /** Another brawler read on a locked pick, and how often in a row (the locked one never in between). */
+    private val otherReads = arrayOfNulls<Pair<String, Int>>(6)
 
     // 6 ban slots (0..2 = Blue, 3..5 = Red) + score-weighted 4-frame sliding vote history
     private val banSlots = Array(6) { SlotState() }
@@ -94,6 +96,8 @@ class DraftStateTracker {
     var isMapOutdated = false
         private set
     private var outdatedFrames = 0
+    /** Map of the last reading, sure or not. */
+    private var weakMapKey: String? = null
 
     /** A new draft whose map name was not read in the first pictures (the game in a language the app cannot read yet). */
     val nameMissing get() = isMapOutdated && outdatedFrames > 4
@@ -177,6 +181,7 @@ class DraftStateTracker {
             unlockMissCounts[i] = 0
             unreadStreak[i] = 0
             staleSelection[i] = 0
+            otherReads[i] = null
         }
         pickVotes.clear()
         banVotes.clear()
@@ -216,7 +221,14 @@ class DraftStateTracker {
         banHeaderStreak = if (analysis.isBanPhase && analysis.hasBanHeader) banHeaderStreak + 1 else 0
         nonDraftStreak = 0
         frameMapRecognized = mapResult != null
-        if (mapResult != null) { isMapOutdated = false; mapNamed = true }
+        // A close call counts only when it comes twice in a row: one alone kept the map of the last draft for the new one.
+        val firm = mapResult != null && (mapResult.confidence >= 0.64 || weakMapKey == mapResult.map.key)
+        if (mapResult != null) weakMapKey = mapResult.map.key
+        if (firm) {
+            if (isMapOutdated) { currentMap = mapResult!!.map; mapCandidateKey = null; mapCandidateCount = 0 }
+            isMapOutdated = false
+            mapNamed = true
+        }
 
         // 1) Map (instant initial lock; 2–3 frame confirmation when switching to a new map)
         if (mapResult != null) {
@@ -240,10 +252,7 @@ class DraftStateTracker {
                             mapCandidateCount = 1
                         }
                         if (mapCandidateCount >= neededFrames) resetForNewDraft(mapResult.map)
-                    } else {
-                        mapCandidateKey = null
-                        mapCandidateCount = 0
-                    }
+                    } // A close call in between says nothing against the map that was read clearly.
                 } else {
                     val required = if (mapResult.confidence >= 0.64) 1 else 2
                     if (mapCandidateKey == mapResult.map.key) {
@@ -290,8 +299,8 @@ class DraftStateTracker {
                 // The ban phase stands almost still, so Android sends about one picture a second there: always asking
                 // for 18 of them kept the old result on the screen for most of the bans.
                 if (immediate || isNewDraft()) {
-                    resetForNewDraft(currentMap)
-                    isMapOutdated = mapResult == null
+                    resetForNewDraft(if (firm) mapResult!!.map else currentMap)
+                    isMapOutdated = !firm
                     phase = DraftPhase.BAN
                     updateBans(analysis.bans, immediate)
                 }
@@ -359,6 +368,34 @@ class DraftStateTracker {
         return buildSnapshotIfMapReady()
     }
 
+    /** The draft as it will most likely be in a moment. [sure]: the pick is made, only the second look at it is missing. */
+    class Coming(val draft: DraftSnapshot, val sure: Boolean)
+
+    /** To ask for the answer before it is needed; never shown, never a reason to change the draft itself. */
+    val coming: Coming?
+        get() {
+            if (phase != DraftPhase.PICK) return null
+            val made = (0 until 6).firstNotNullOfOrNull { i ->
+                pickVotes["p$i"]?.lastOrNull()?.takeIf { slots[i].status != SlotStatus.LOCKED }?.let { i to it.key }
+            }
+            val now = buildSnapshotIfMapReady() ?: return null
+            val next = made ?: run {
+                val team = now.currentTurnTeam ?: return null
+                val places = if (team == TeamColor.BLUE) 0 until 3 else 3 until 6
+                val key = selected(places) ?: return null
+                places.first { slots[it].status == SlotStatus.HOVERING && slots[it].brawlerKey == key } to key
+            }
+            if (next.second in now.bluePicks || next.second in now.redPicks || next.second in now.bans) return null
+            fun picks(places: IntRange) = places.mapNotNull { if (it == next.first) next.second else slots[it].brawlerKey?.takeIf { _ -> slots[it].status == SlotStatus.LOCKED } }
+            val blue = picks(0 until 3)
+            val red = picks(3 until 6)
+            return Coming(now.copy(bluePicks = blue, redPicks = red, hoveringBlue = null, hoveringRed = null,
+                phase = if (blue.size + red.size == 6) DraftPhase.FINISHED else DraftPhase.PICK), made != null)
+        }
+
+    /** Something was seen once and waits for the second look: the next picture is worth more than usual. */
+    val waitsForSecondLook: Set<String> get() = pickVotes.filterValues { it.isNotEmpty() }.keys + banVotes.filterValues { it.isNotEmpty() }.keys
+
     private fun buildSnapshotIfMapReady(): DraftSnapshot? {
         val map = currentMap ?: return null
         // Never with the map of the last draft: a wrong map means wrong suggestions. See [nameMissing].
@@ -403,6 +440,7 @@ class DraftStateTracker {
         clearSlots()
         isMapOutdated = false
         outdatedFrames = 0
+        weakMapKey = null
         awayFrames = 0
         banHeaderStreak = 0
         banPhaseStreak = 0
@@ -450,6 +488,7 @@ class DraftStateTracker {
                         unlockMissCounts[i]++
                         if (unlockMissCounts[i] >= 3) {
                             unlockMissCounts[i] = 0
+                            otherReads[i] = null
                             pickVotes.remove(id)
                             val hoverKey = r.matchedKey
                             slots[i] = SlotState()
@@ -462,6 +501,8 @@ class DraftStateTracker {
 
                 val freshKey = r.matchedKey
                 if (freshKey != null) {
+                    val streak = if (freshKey == prevKey) 0 else (otherReads[i]?.takeIf { it.first == freshKey }?.second ?: 0) + 1
+                    otherReads[i] = if (streak == 0) null else freshKey to streak
                     if (freshKey == prevKey) {
                         if (r.matchScore > prev.confidence) slots[i] = SlotState(SlotStatus.LOCKED, prevKey, r.matchScore)
                         pickVotes.remove(id)
@@ -475,8 +516,11 @@ class DraftStateTracker {
                             val matching = hist.filter { it.key == freshKey }
                             val bestFresh = matching.maxOfOrNull { it.score } ?: r.matchScore
                             val needed = if (bestFresh >= 0.80f) 2 else 3
-                            if (matching.size >= needed && (bestFresh >= 0.72f || bestFresh >= prev.confidence + 0.06f)) {
+                            // A locked portrait does not change any more: what it shows five times in a row is right, even if
+                            // it scores low. A moment read wrongly with a high score used to stay for the whole draft.
+                            if (streak >= 5 || matching.size >= needed && (bestFresh >= 0.72f || bestFresh >= prev.confidence + 0.06f)) {
                                 slots[i] = SlotState(SlotStatus.LOCKED, freshKey, bestFresh)
+                                otherReads[i] = null
                                 pickVotes.remove(id)
                             }
                         }

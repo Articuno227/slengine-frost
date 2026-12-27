@@ -238,9 +238,15 @@ class ReferenceEngine {
         featureVectors: List<FloatArray>,
         isBlue: Boolean,
         excludedKeys: Set<String> = emptySet(),
+    ): ReferenceMatch? = nearestPick(featureVectors, isBlue, excludedKeys)?.takeUnless { LockFlash.explains(featureVectors, it.score) }
+
+    private fun nearestPick(
+        featureVectors: List<FloatArray>,
+        isBlue: Boolean,
+        excludedKeys: Set<String>,
     ): ReferenceMatch? {
         val first = featureVectors.firstOrNull()
-        if (first != null && !hasRealPortraitChannels(first, isBlue)) return null
+        if (first != null && (!hasRealPortraitChannels(first, isBlue) || isFlash(first))) return null
         val stdPicks: ReferenceMatrix
         val commPicks: ReferenceMatrix
         val refs: ReferenceMatrix
@@ -329,7 +335,7 @@ class ReferenceEngine {
         excludedKeys: Set<String> = emptySet(),
     ): ReferenceMatch? {
         val first = featureVectors.firstOrNull()
-        if (first != null && !hasRealPortraitChannels(first, isBlueSide)) return null
+        if (first != null && (!hasRealPortraitChannels(first, isBlueSide) || isFlash(first))) return null
         val stdBans: ReferenceMatrix
         val commBans: ReferenceMatrix
         val primaryRefs: ReferenceMatrix
@@ -477,7 +483,7 @@ class ReferenceEngine {
                     scratch[i] = f
                     normSq += f * f
                 }
-                if (!ok) continue
+                if (!ok || dim == 300 && isFlash(scratch)) continue
                 val norm = sqrt(normSq)
                 if (norm > 0.01f) {
                     val inv = 1f / norm
@@ -494,6 +500,18 @@ class ReferenceEngine {
             var r = 0f
             for (i in a.indices) r += a[i] * b[i]
             return r
+        }
+
+        /**
+         * The white flash with which the game locks a pick: almost half of the picture is plain white. It looks the same for
+         * every brawler, so it neither names one nor may it be a reference (three of FRANK's were such flashes: every pick
+         * read as Frank at 0.93 for a moment, and the last pick stayed Frank). The palest real portrait, Lou, reaches 0.37.
+         */
+        fun isFlash(vec: FloatArray): Boolean {
+            if (vec.size != 300) return false
+            val top = vec.max()
+            val white = top - (top - vec.min()) * 0.03f
+            return (0 until 100).count { vec[it * 3] >= white && vec[it * 3 + 1] >= white && vec[it * 3 + 2] >= white } > 45
         }
 
         /**
