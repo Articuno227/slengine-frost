@@ -64,6 +64,9 @@ object AppUpdater {
     @Volatile var inFront = false
         private set
 
+    /** The attempt Android was asked for last; answers to older ones do not count. -1 = none yet. */
+    @Volatile internal var session = -1
+
     private class Failed(val problem: AppUpdate.Problem, message: String) : Exception(message)
 
     fun init(context: Context) {
@@ -349,7 +352,8 @@ object AppUpdater {
 
     private suspend fun install(f: File, byTap: Boolean) = withContext(Dispatchers.IO) {
         val pi = app.packageManager.packageInstaller
-        // Left over from an installation that never got an answer.
+        // Left over from an installation that never got an answer. Android reports each of them as aborted.
+        session = -1
         pi.mySessions.forEach { s -> runCatching { pi.abandonSession(s.sessionId) } }
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(app.packageName)
@@ -357,6 +361,7 @@ object AppUpdater {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
         val id = pi.createSession(params)
+        session = id
         try {
             pi.openSession(id).use { s ->
                 s.openWrite("Slengine.apk", 0, f.length()).use { to ->
