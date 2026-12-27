@@ -27,6 +27,7 @@ import com.slesdrafts.slengine.engine.BuildPart
 import com.slesdrafts.slengine.engine.PickPool
 import com.slesdrafts.slengine.model.BrawlerCatalog
 import com.slesdrafts.slengine.model.DraftPhase
+import com.slesdrafts.slengine.model.DraftPlan
 import com.slesdrafts.slengine.model.MapCatalog
 import com.slesdrafts.slengine.model.OverlayHudState
 import com.slesdrafts.slengine.model.OverlayStyle
@@ -255,11 +256,29 @@ class FloatingHudView(
     internal fun reason(p: com.slesdrafts.slengine.model.PickRecommendation, single: Boolean): String =
         (if (single) BuildAdvice.note(kit(p.key)) else null) ?: p.reasons.firstOrNull() ?: ""
 
-    /** After a pick that was not the first suggestion: its build was not on the screen yet. */
+    private var planOf: Any? = null
+    private var planned: DraftPlan? = null
+
+    /** Whom to target, avoid and protect, once all six picks are made. */
+    internal fun plan(): DraftPlan? {
+        val e = state.evaluation
+        if (state.snapshot?.phase != DraftPhase.FINISHED || e?.bo3BlueSetPercent == null) return null
+        val own = ownPick()
+        if (planOf != e to own) { planOf = e to own; planned = DraftPlan.of(e.matchups?.cells.orEmpty(), own) }
+        return planned
+    }
+
+    internal fun planWord(k: DraftPlan.Kind) = when (k) {
+        DraftPlan.Kind.TARGET -> tx("Ziel", "Target")
+        DraftPlan.Kind.AVOID -> tx("Meiden", "Avoid")
+        DraftPlan.Kind.PROTECT -> tx("Schützen", "Protect")
+    }
+
+    /** The build of the own pick: after a pick that was not the first suggestion, and always at the end, when the game asks for it. */
     internal fun ownBuild(): Pair<String, List<BuildPart>>? {
         val key = ownPick()?.takeIf { state.settings.showBuild } ?: return null
         val h = state.pickHistory.firstOrNull { it.team == TeamColor.BLUE && BrawlerCatalog.canonicalKey(it.brawlerKey) == key } ?: return null
-        return if (h.rank == 1) null else buildOf(key).takeIf { it.isNotEmpty() }?.let { key to it }
+        return if (h.rank == 1 && state.snapshot?.phase != DraftPhase.FINISHED) null else buildOf(key).takeIf { it.isNotEmpty() }?.let { key to it }
     }
 
     private val partPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -1730,6 +1749,68 @@ class FloatingHudView(
     }
 
     /** iOS d92625d `drawFinishedDraftEndscreen`: set chance, verdict, Elo per result, "Erwartet ±X"; card as tall as its content. */
+    /** The four results in one line, below them whom to target, avoid and protect. */
+    private fun drawPlan(canvas: Canvas, r: RectF, plan: DraftPlan, labels: List<String>, probs: List<Int>, stakes: List<Int>?) {
+        val step = r.width() / 4f
+        for (i in 0..3) {
+            val cx = r.left + step * (i + .5f)
+            textPaint.textAlign = Paint.Align.LEFT
+            textPaint.textSize = u(16f)
+            val a = labels[i]
+            val b = "${probs[i]}%"
+            val gap = u(6f)
+            val x = cx - (textPaint.measureText(a) + gap + textPaint.measureText(b)) / 2
+            textPaint.color = cLightMuted
+            say(canvas, a, x, r.top + u(17f), textPaint)
+            textPaint.color = cWhite
+            say(canvas, b, x + textPaint.measureText(a) + gap, r.top + u(17f), textPaint)
+            if (stakes != null) {
+                textPaint.textAlign = Paint.Align.CENTER
+                textPaint.color = if (stakes[i] >= 0) cGreen else cRed
+                say(canvas, if (stakes[i] > 0) "+${stakes[i]}" else if (stakes[i] < 0) "\u2212${-stakes[i]}" else "\u00B10", cx, r.top + u(37f), textPaint)
+            }
+        }
+        val top = r.top + u(if (stakes != null) 48f else 28f)
+        hairline(canvas, r.left, r.right, top)
+        val names = state.settings.overlayNames
+        val rowH = min(u(64f), (r.bottom - top - u(4f)) / plan.rows.size)
+        val s = min(u(48f), rowH - u(6f))
+        textPaint.textSize = u(17f)
+        val wordW = min(u(88f), plan.rows.maxOf { textPaint.measureText(planWord(it.kind)) }) + u(12f)
+        plan.rows.forEachIndexed { i, row ->
+            val cy = top + u(4f) + rowH * (i + .5f)
+            textPaint.textAlign = Paint.Align.LEFT
+            textPaint.color = if (row.kind == DraftPlan.Kind.TARGET) cGreen else if (row.kind == DraftPlan.Kind.AVOID) cRed else cWhite
+            fitTextSize(planWord(row.kind), wordW - u(12f), u(17f), u(12f))
+            say(canvas, planWord(row.kind), r.left, cy + textPaint.textSize * .36f, textPaint)
+            val face = RectF(r.left + wordW, cy - s / 2, r.left + wordW + s, cy + s / 2)
+            drawRoundedBitmap(canvas, portrait(row.key), face, u(9f), cSurface, row.key.take(2))
+            textPaint.textAlign = Paint.Align.RIGHT
+            textPaint.textSize = u(18f)
+            textPaint.color = if (row.points > 0) cGreen else cRed
+            val value = formatPoints(row.points / 100.0)
+            say(canvas, value, r.right, cy + textPaint.textSize * .36f, textPaint)
+            var right = r.right - textPaint.measureText(value) - u(10f)
+            row.other?.let {
+                val d = s * .8f
+                val small = RectF(right - d, cy - d / 2, right, cy + d / 2)
+                drawRoundedBitmap(canvas, portrait(it), small, d / 2, cSurface, it.take(2))
+                strokePaint.color = if (row.kind == DraftPlan.Kind.PROTECT) cRed else cBlue
+                strokePaint.strokeWidth = u(2.5f)
+                canvas.drawOval(small, strokePaint)
+                right -= d + u(8f)
+            }
+            if (names) {
+                val name = BrawlerCatalog.displayName(row.key)
+                textPaint.textAlign = Paint.Align.LEFT
+                textPaint.color = cWhite
+                val room = right - face.right - u(10f)
+                fitTextSize(name, room, u(20f), u(13f))
+                say(canvas, ellipsize(name, room), face.right + u(10f), cy + textPaint.textSize * .36f, textPaint)
+            }
+        }
+    }
+
     private fun drawFinishedSummaryPanel(
         canvas: Canvas,
         rect: RectF,
@@ -1784,6 +1865,16 @@ class FloatingHudView(
         fitTextSize(if (eng) L("SET CHANCE") else "SATZ-CHANCE", innerW - u(150f), u(15f), u(11f))
         say(canvas, if (eng) L("SET CHANCE") else "SATZ-CHANCE", box.centerX(), top + u(40f), textPaint)
 
+        val plan = plan()
+        if (plan != null && expElo != null) {
+            // The rows below need the place of the bars: the expected change stands on top.
+            fun signed(v: Int) = if (v > 0) "+$v" else if (v < 0) "\u2212${-v}" else "\u00B10"
+            textPaint.color = if (expElo >= 0) cGreen else cRed
+            val word = (if (eng) L("Expected ") else "Erwartet ") + signed(expElo)
+            fitTextSize(word, innerW - u(150f), u(16f), u(11f))
+            say(canvas, word, box.centerX(), top + u(13f), textPaint)
+        }
+
         val barY = top + u(58f)
         val splitW = max(u(10f), innerW * setBlue / 100f)
         fillPaint.color = cBlue
@@ -1792,6 +1883,10 @@ class FloatingHudView(
         canvas.drawRoundRect(RectF(box.left + padX + splitW + u(1.5f), barY, box.right - padX, barY + u(6f)), u(3f), u(3f), fillPaint)
 
         val best = probs.indices.maxByOrNull { probs[it] } ?: 0
+        if (plan != null) {
+            drawPlan(canvas, RectF(box.left + padX, barY + u(14f), box.right - padX, box.bottom - u(6f)), plan, labels, probs, stakes)
+            return
+        }
         val prefix = when {
             setBlue >= 60 -> if (eng) L("Clearly ahead · most likely ") else "Klar vorn · am ehesten "
             setBlue >= 54 -> if (eng) L("Slightly ahead · most likely ") else "Leicht vorn · am ehesten "

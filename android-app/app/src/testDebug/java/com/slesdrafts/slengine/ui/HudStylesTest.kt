@@ -430,8 +430,17 @@ class HudStylesTest {
             assertTrue(style.id, off.kit("VINCE").isEmpty() && off.ownBuild() == null)
             assertTrue(style.id, view(style, mine).kit("VINCE").size == 3)
             assertEquals(style.id, "VINCE", view(style, done).ownBuild()?.first)
-            // The first suggestion had its build on the screen; the other team and mates have their own.
-            assertEquals(style.id, null, view(style, states.toMap3("fertig").copy(account = owner)).ownBuild())
+            // At the end the game asks for the build: it is there for the first suggestion too.
+            assertEquals(style.id, "VINCE", view(style, states.toMap3("fertig").copy(account = owner)).ownBuild()?.first)
+            // Clear duels: whom to target, avoid and protect. One line, or nobody known: fewer hints, the rest stays.
+            fun duels(vararg p: Double) = done.evaluation!!.let { e -> e.copy(matchups = com.slesdrafts.slengine.model.MatchupSummary(0, 0, 0, cells = p.toList().chunked(3).flatMapIndexed { i, r -> r.mapIndexed { j, v -> com.slesdrafts.slengine.model.MatchupCell(done.snapshot!!.bluePicks[i], done.snapshot!!.redPicks[j], v) } })) }
+            val clear = done.copy(evaluation = duels(.2, -2.6, .4, .1, .3, -1.2, 1.8, -.4, -3.1))
+            assertEquals(style.id, 3, view(style, clear).plan()?.rows?.size)
+            shot("plan-${style.id}-1", view(style, clear))
+            shot("plan-${style.id}-2", view(style, clear.copy(settings = clear.settings.copy(overlayNames = false, showBuild = false))))
+            shot("plan-${style.id}-3", view(style, clear.copy(evaluation = duels(.2, .6, .4, .1, .3, .2, 1.8, -.4, -.1))))
+            shot("plan-${style.id}-4", view(style, clear.copy(snapshot = clear.snapshot!!.copy(myBlueSlot = null))))
+            assertEquals(style.id, null, view(style, clear.copy(evaluation = duels(.2, .6, .4, .1, .3, .2, .8, -.4, -.9))).plan())
             assertTrue(style.id, view(style, states.toMap3("solo").let { it.copy(snapshot = it.snapshot!!.copy(myBlueSlot = 0)) }).kit("VINCE").isEmpty())
         }
         shot("bau-kompakt-1", view(OverlayStyle.KLASSISCH, mine.copy(settings = mine.settings.copy(compactOverlay = true))))

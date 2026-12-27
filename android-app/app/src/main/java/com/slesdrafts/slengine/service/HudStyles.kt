@@ -16,6 +16,7 @@ import androidx.core.graphics.ColorUtils
 import com.slesdrafts.slengine.R
 import com.slesdrafts.slengine.model.BrawlerCatalog
 import com.slesdrafts.slengine.model.DraftPhase
+import com.slesdrafts.slengine.model.DraftPlan
 import com.slesdrafts.slengine.model.FigureCatalog
 import com.slesdrafts.slengine.model.OverlayStyle
 import com.slesdrafts.slengine.model.PickGrade
@@ -463,6 +464,29 @@ internal class HudStyles(private val hud: FloatingHudView) {
         kit(key, left + nw + gap, cy, s)
     }
 
+    /** One line of the plan: word, picture, name, whom it is about, and the points of the duel. */
+    private fun planLine(row: DraftPlan.Row, r: RectF, wordW: Float, s: Float, size: Float) {
+        val cy = r.centerY()
+        text(hud.planWord(row.kind), r.left, cy, size, planColor(row), room = wordW - 6f, low = .7f)
+        icon(row.key, square(r.left + wordW + s / 2, cy, s), 6f)
+        val value = hud.formatPoints(row.points / 100)
+        var right = r.right - text(value, r.right, cy, size, if (row.points > 0) green else red, Paint.Align.RIGHT) - 6f
+        row.other?.let { round(it, right - s * .42f, cy, s * .84f, if (row.kind == DraftPlan.Kind.PROTECT) red else blue); right -= s * .84f + 5f }
+        val x = r.left + wordW + s + 6f
+        if (named) text(BrawlerCatalog.displayName(row.key), x, cy, size + .5f, white, room = right - x, low = .7f)
+    }
+
+    private fun planColor(row: DraftPlan.Row) = when (row.kind) { DraftPlan.Kind.TARGET -> green; DraftPlan.Kind.AVOID -> red; else -> white }
+
+    /** The same as a small column: the picture (with its opponent), the word below. */
+    private fun planCol(row: DraftPlan.Row, cx: Float, top: Float, h: Float, w: Float, s: Float = 22f) {
+        val y = top + h * .36f
+        val foe = row.other
+        if (foe == null) icon(row.key, square(cx, y, s), 6f)
+        else { round(foe, cx + s * .52f, y, s * .86f, if (row.kind == DraftPlan.Kind.PROTECT) red else blue); icon(row.key, square(cx - s * .42f, y, s), 6f) }
+        text(hud.planWord(row.kind), cx, top + h * .8f, 10f, planColor(row), Paint.Align.CENTER, w - 4f, .7f, bold)
+    }
+
     /** "Your build" with its icons from the right edge, after a pick that was not the first suggestion. */
     private fun build(r: RectF, s: Float, words: Boolean = true) {
         val (key, parts) = hud.ownBuild() ?: return
@@ -820,6 +844,20 @@ internal class HudStyles(private val hud: FloatingHudView) {
             notice != null -> { drawNotice(bar, notice!!, 13f); return }
             msg != null -> message(inner, msg, false)
             m.mode == HudModel.Mode.WAIT -> waiting(inner, m)
+            m.mode == HudModel.Mode.DONE && hud.plan() != null -> {
+                // The build first, then as many hints as there is room for.
+                val parts = hud.ownBuild()?.second?.size ?: 0
+                val size = if (dock) 29f else 24f
+                val own = if (parts == 0) 0f else parts * (size + 5f) + (if (dock) 118f else 9f)
+                val cols = hud.plan()!!.rows.map { row -> Col(if (row.other != null) 58f else 50f) { r -> planCol(row, r.centerX(), r.top, r.height(), r.width()) } }
+                val end = drawColumns(cols, inner, inner.width() - own)
+                if (parts > 0) build(RectF(inner.left + 10f, inner.top + 4f, end - 6f, inner.bottom - 4f), size, words = dock)
+                else if (end - inner.left > 70f) {
+                    val elo = hud.expectedElo()
+                    text(m.title, bar.left + 10f, if (elo != null) cy - 8f else cy, 15f, white, room = end - bar.left - 16f, low = .6f)
+                    if (elo != null) text(elo, bar.left + 10f, cy + 10f, 11f, muted, room = end - bar.left - 16f, face = bold)
+                }
+            }
             m.mode == HudModel.Mode.DONE && hud.ownBuild() != null -> build(RectF(inner.left + 10f, inner.top + 4f, inner.right - 6f, inner.bottom - 4f), 29f)
             m.mode == HudModel.Mode.DONE -> {
                 val colW = if (dock) 56f else 38f
@@ -891,7 +929,15 @@ internal class HudStyles(private val hud: FloatingHudView) {
         when (m.mode) {
             HudModel.Mode.DONE -> {
                 text(tx("Satz", "Set"), cx, 26f, 11f, muted, Paint.Align.CENTER, 37f, face = bold)
-                outcomes().forEachIndexed { i, (l, p) ->
+                val plan = hud.plan()
+                if (plan != null) plan.rows.forEachIndexed { i, row ->
+                    val y = 142f + i * 56f
+                    if (i > 0) ruleAt(y - 3f)
+                    if (row.other == null) icon(row.key, square(cx, y + 17f, 27f), 7f)
+                    else { round(row.other, cx + 9f, y + 21f, 18f, if (row.kind == DraftPlan.Kind.PROTECT) red else blue); icon(row.key, square(cx - 6f, y + 14f, 21f), 6f) }
+                    text(hud.planWord(row.kind), cx, y + 40f, 10.5f, planColor(row), Paint.Align.CENTER, 37f, .7f, bold)
+                }
+                else outcomes().forEachIndexed { i, (l, p) ->
                     val y = 158f + i * 36f
                     ruleAt(y - 18f)
                     text(l, cx, y - 7f, 13f, outcomeColor(i), Paint.Align.CENTER)
@@ -1047,7 +1093,21 @@ internal class HudStyles(private val hud: FloatingHudView) {
                     } else text(m.title, 12f, 53f, 21f, white, room = 210f)
                     percent(blueOf(m), 356f, 48f, 38f, if (m.blue >= 50) green else red, Paint.Align.RIGHT)
                     text(tx("Satz gewinnen", "Win the set"), 356f, 74f, 10.5f, muted, Paint.Align.RIGHT, 130f, face = bold)
-                    across(86f); drawSteps(m, 113f); across(151f)
+                    across(86f)
+                    hud.plan()?.let { plan ->
+                        val w = 344f / plan.rows.size
+                        plan.rows.forEachIndexed { i, row ->
+                            val x = 12f + i * w
+                            if (i > 0) rule(x - 6f, 94f, 143f)
+                            text(hud.planWord(row.kind), x, 98f, 11f, planColor(row), room = w - 60f, face = bold)
+                            text(hud.formatPoints(row.points / 100), x + w - 14f, 98f, 11f, if (row.points > 0) green else red, Paint.Align.RIGHT, 40f)
+                            icon(row.key, square(x + 15f, 125f, 30f), 7f)
+                            var right = x + w - 14f
+                            row.other?.let { round(it, right - 11f, 125f, 22f, if (row.kind == DraftPlan.Kind.PROTECT) red else blue); right -= 27f }
+                            if (named) text(BrawlerCatalog.displayName(row.key), x + 36f, 125f, 13f, white, room = right - x - 36f, low = .7f)
+                        }
+                    } ?: drawSteps(m, 113f)
+                    across(151f)
                     outcomes().forEachIndexed { i, (score, p) ->
                         val x = 55f + i * 86f
                         text("$p%", x, 173f, 17f, outcomeColor(i), Paint.Align.CENTER)
@@ -1386,11 +1446,25 @@ internal class HudStyles(private val hud: FloatingHudView) {
     }
 
     private fun result(m: HudModel) {
-        percent(blueOf(m), 14f, 36f, 42f, blue)
-        percent(100 - blueOf(m), 244f, 36f, 42f, red, Paint.Align.RIGHT)
-        text(m.title, 14f, 72f, 17f, white, room = 140f)
-        hud.expectedElo()?.let { text(it, 244f, 72f, 12f, muted, Paint.Align.RIGHT, 84f, face = bold) }
+        // With a plan everything above it moves together.
+        val tight = hud.plan() != null
+        percent(blueOf(m), 14f, if (tight) 25f else 36f, if (tight) 34f else 42f, blue)
+        percent(100 - blueOf(m), 244f, if (tight) 25f else 36f, if (tight) 34f else 42f, red, Paint.Align.RIGHT)
+        text(m.title, 14f, if (tight) 53f else 72f, if (tight) 14.5f else 17f, white, room = 140f)
+        hud.expectedElo()?.let { text(it, 244f, if (tight) 53f else 72f, 12f, muted, Paint.Align.RIGHT, 84f, face = bold) }
         val o = outcomes()
+        hud.plan()?.let { plan ->
+            fill.color = line
+            c.drawRect(14f, 65f, 246f, 66f, fill)
+            o.forEachIndexed { i, (l, p) ->
+                val x = 14f + i * 60f
+                val w = text(l, x, 78f, 11f, outcomeColor(i))
+                text("$p%", x + w + 4f, 78f, 11f, white, face = bold)
+            }
+            plan.rows.forEachIndexed { i, row -> val lh = min(36f, 75f / plan.rows.size); planLine(row, RectF(14f, 88f + i * lh, 246f, 88f + (i + 1) * lh), 54f, lh - 4f, if (lh > 30f) 14f else 12.5f) }
+            if (hud.ownBuild() != null) build(RectF(14f, 165f, 224f, 193f), 24f)
+            return
+        }
         val most = max(1, o.maxOf { it.second })
         val built = hud.ownBuild() != null
         if (built) build(RectF(14f, 164f, 226f, 194f), 28f)
@@ -1648,6 +1722,8 @@ internal class HudStyles(private val hud: FloatingHudView) {
         val picks = (snap?.bluePicks ?: emptyList()).take(3) + (snap?.redPicks ?: emptyList()).take(3)
         val byKey = s.pickHistory.associateBy { BrawlerCatalog.canonicalKey(it.brawlerKey) }
         val w = 86f
+        val hints = hud.plan()?.rows.orEmpty()
+        fun hint(k: String, own: Boolean) = hints.firstOrNull { (it.kind == DraftPlan.Kind.PROTECT) == own && BrawlerCatalog.canonicalKey(it.key) == BrawlerCatalog.canonicalKey(k) }
         picks.forEachIndexed { i, k ->
             val px = i * (w + 1.5f) + if (i > 2) 5f else 0f
             val own = i < 3
@@ -1657,6 +1733,13 @@ internal class HudStyles(private val hud: FloatingHudView) {
             plate(px, pw, 182f, 36f, if (me) white else if (own) blue else red)
             val name = (if (me) tx("Du", "You") + " · " else "") + BrawlerCatalog.displayName(k)
             text(name, at(px + w / 2, 191f), 191f, 11f, ink, Paint.Align.CENTER, w - 8f, .6f)
+            hint(k, own)?.let { row ->
+                val word = hud.planWord(row.kind)
+                val tw = min(w - 10f, width(word, 12f) + 14f)
+                val left = at(px + w / 2, 119f) - tw / 2
+                box(RectF(left, 111f, left + tw, 128f), 5f, planColor(row))
+                text(word, left + tw / 2, 119.5f, 12f, ink, Paint.Align.CENTER, tw - 8f, .7f)
+            }
             val h = byKey[BrawlerCatalog.canonicalKey(k)]
             if (h != null) {
                 val value = hud.formatPoints(h.shownPoints / 100.0)
@@ -1805,6 +1888,14 @@ internal class HudStyles(private val hud: FloatingHudView) {
         when {
             msg != null -> part(RectF(w - 236f, ey - 27f, w - 4f, ey + 27f)) { panel(it); message(it, msg, true) }
             m.mode == HudModel.Mode.DONE -> {
+            hud.plan()?.let { plan -> part(RectF(w - 236f, ey - 77f, w - 4f, ey - 31f)) { r ->
+                panel(r)
+                val step = r.width() / plan.rows.size
+                plan.rows.forEachIndexed { i, row ->
+                    if (i > 0) rule(r.left + i * step, r.top + 9f, r.bottom - 9f)
+                    planCol(row, r.left + (i + .5f) * step, r.top + 1f, r.height() - 2f, step, 24f)
+                }
+            } }
             if (hud.ownBuild() != null) part(RectF(w - 236f, ey + 31f, w - 4f, ey + 73f)) { r -> panel(r); build(RectF(r.left + 7f, r.top + 4f, r.right - 8f, r.bottom - 4f), 29f) }
             part(RectF(w - 236f, ey - 27f, w - 4f, ey + 27f)) { r ->
                 panel(r)
