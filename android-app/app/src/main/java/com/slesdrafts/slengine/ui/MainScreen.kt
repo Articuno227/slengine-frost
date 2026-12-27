@@ -226,7 +226,7 @@ private fun DraftPage(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Feedback(state, feedback)
                 DraftStage(
-                    snap, StageChance(if (finished) eval?.bo3BlueSetPercent else eval?.bluePercent), state.pickHistory,
+                    snap, StageChance(if (finished) state.setBluePercent else eval?.bluePercent), state.pickHistory,
                     onMap = onMap, onFirstPick = { if (it != snap.firstPick) store.toggleFirstPick() }, onSlot = { team, i, ban -> onSlot(Slot(team, i, ban)) }
                 )
                 if (!finished) TurnLine(state, snap, eval)
@@ -460,9 +460,9 @@ private fun WinCurve(history: List<PickHistoryEntry>, forecast: Double?) {
 @Composable
 private fun SetResult(eval: SlengineEvaluation, state: OverlayHudState) {
     val en = LocalEnglish.current
-    val blue = eval.bo3BlueSetPercent
-    val probs = eval.bo3Probs
-    val top = probs.indices.maxBy { probs[it] }
+    val blue = state.setBluePercent ?: 50
+    val ends = state.setEnds
+    val top = ends.maxBy { it.percent }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val verdict = when {
             blue >= 60 -> t("Klar vorn", "Clearly ahead")
@@ -474,25 +474,21 @@ private fun SetResult(eval: SlengineEvaluation, state: OverlayHudState) {
         Text(
             buildAnnotatedString {
                 append("$verdict · ${if (en) L("most likely") else "am ehesten"} ")
-                withStyle(SpanStyle(color = if (top < 2) SlesColors.Blue else SlesColors.Red, fontWeight = FontWeight.Bold)) { append(Bo3.LABELS[top]) }
+                withStyle(SpanStyle(color = if (top.index < 2) SlesColors.Blue else SlesColors.Red, fontWeight = FontWeight.Bold)) { append(top.label) }
             }, fontSize = 22.sp, lineHeight = 27.sp, letterSpacing = (-0.7).sp, fontWeight = FontWeight.Bold
         )
-        val stakes = state.eloEstimate?.stakes?.takeIf { it.size == 4 }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
             val colors = listOf(SlesColors.Blue, Color(0xFF3A5F96), Color(0xFF96404E), SlesColors.Red)
-            for (i in 0..3) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("${probs[i]} %", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Box(Modifier.fillMaxWidth().height((120f * probs[i] / probs.max()).coerceAtLeast(4f).dp).clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)).background(colors[i]))
-                Text(Bo3.LABELS[i], color = if (i == top) SlesColors.TextPrimary else SlesColors.TextMuted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                if (stakes != null) Text(signed(stakes[i]), color = signColor(stakes[i].toDouble()), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            for (e in ends) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("${e.percent} %", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Box(Modifier.fillMaxWidth().height((120f * e.percent / top.percent).coerceAtLeast(4f).dp).clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)).background(colors[e.index]))
+                Text(e.label, color = if (e == top) SlesColors.TextPrimary else SlesColors.TextMuted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                if (e.elo != null) Text(signed(e.elo), color = signColor(e.elo.toDouble()), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
         state.eloEstimate?.let { e ->
-            val x = e.expectedElo(eval.blueWinChance)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(t("Erwartetes Elo", "Expected Elo"), color = SlesColors.TextSecondary)
-                Text(signed(x), color = signColor(x.toDouble()), fontWeight = FontWeight.Bold)
-            }
+            // Below Masters the numbers would not be exact, so none stand there.
+            if (e.inexact) Text("Elo " + t("ungenau", "inaccurate"), color = SlesColors.TextSecondary)
         }
     }
 }

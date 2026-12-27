@@ -2,6 +2,8 @@ package com.slesdrafts.slengine.engine
 
 import com.slesdrafts.slengine.model.DraftPhase
 import com.slesdrafts.slengine.model.DraftSnapshot
+import com.slesdrafts.slengine.model.EloEstimate
+import com.slesdrafts.slengine.model.SetEnd
 import com.slesdrafts.slengine.model.TeamColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,6 +44,34 @@ class LobbyEloTest {
         assertEquals(listOf(105, 96, -50, -50), LobbyElo.stakes(listOf(8300), listOf(8300), 8300))
         assertEquals(listOf(107, 98, -97, -106), LobbyElo.stakes(listOf(7000), listOf(7000), 7000))
         assertEquals(-10, LobbyElo.stakes(listOf(6010), listOf(6010), 6010)[3])
+    }
+
+    /** Only what can still happen: after a win no 0:2, at 1:1 only the third game, at the end the result itself. */
+    @Test
+    fun endsFollowTheScoreOfTheSet() {
+        fun elo(score: String?) = EloEstimate(listOf(48, 31, -22, -41), true, "", score)
+        fun ends(score: String?) = SetEnd.of(.55, elo(score)).joinToString(" ") { "${it.label} ${it.eloText}" }
+        assertEquals("2:0 +48 2:1 +31 1:2 \u221222 0:2 \u221241", ends(null))
+        assertEquals("2:0 +48 2:1 +31 1:2 \u221222", ends("1:0"))
+        assertEquals("2:1 +31 1:2 \u221222 0:2 \u221241", ends("0:1"))
+        assertEquals("2:1 +31 1:2 \u221222", ends("1:1"))
+        assertEquals("1:2 \u221222", ends("1:2"))
+        for (score in listOf(null, "1:0", "0:1", "1:1", "2:0", "?")) assertEquals(100.0, SetEnd.of(.55, elo(score)).sumOf { it.percent }.toDouble(), 1.0)
+        assertTrue(SetEnd.bluePercent(.55, elo("1:0")) > SetEnd.bluePercent(.55, null))
+        assertTrue(SetEnd.bluePercent(.55, elo("0:1")) < SetEnd.bluePercent(.55, null))
+        assertEquals(SetEnd.bluePercent(.55, null), SetEnd.bluePercent(.55, elo("2:0")))
+        assertNull(SetEnd.of(.55, null)[0].elo)
+    }
+
+    @Test
+    fun belowMastersTheEloIsInexact() {
+        fun at(elo: Int) = LobbyElo.parse("""{"stand":"0:1","spieler":[{"wir":true,"ich":true,"elo":$elo},{"wir":false,"elo":9000}]}""", null).inexact
+        assertTrue(at(8249))
+        assertFalse(at(8250))
+        // No numbers then, in none of the looks.
+        assertTrue(SetEnd.of(.55, LobbyElo.parse("""{"stand":"0:1","spieler":[{"wir":true,"ich":true,"elo":7000},{"wir":false,"elo":9000}]}""", null).let { com.slesdrafts.slengine.model.EloEstimate(it.stakes!!, true, "", setScore = it.setScore, inexact = it.inexact) }).all { it.elo == null })
+        // The own account counts, not the team.
+        assertTrue(LobbyElo.parse("""{"elo":7000,"spieler":[{"wir":true,"elo":9000},{"wir":false,"elo":9000}]}""", null).inexact)
     }
 
     @Test

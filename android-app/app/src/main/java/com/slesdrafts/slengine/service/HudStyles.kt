@@ -21,6 +21,7 @@ import com.slesdrafts.slengine.model.FigureCatalog
 import com.slesdrafts.slengine.model.OverlayStyle
 import com.slesdrafts.slengine.model.PickGrade
 import com.slesdrafts.slengine.model.PickHistoryEntry
+import com.slesdrafts.slengine.model.SetEnd
 import com.slesdrafts.slengine.model.TeamColor
 import com.slesdrafts.slengine.model.tx
 import com.slesdrafts.slengine.ui.Glyph
@@ -153,7 +154,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
         val eval = s.evaluation?.takeIf { snap != null && it.mapKey == snap.mapKey }
         val blueNow = eval?.bluePercent ?: 50
         if (snap?.phase == DraftPhase.FINISHED && eval != null) {
-            val set = eval.bo3BlueSetPercent
+            val set = SetEnd.bluePercent(eval.blueWinChance, s.eloEstimate)
             return HudModel(HudModel.Mode.DONE, hud.verdict(set), "", "", white, false, set, emptyList(), null)
         }
         val ban = snap?.phase == DraftPhase.BAN
@@ -293,6 +294,13 @@ internal class HudStyles(private val hud: FloatingHudView) {
         val m = model()
         val guide = hud.pip
         if (m.mode == HudModel.Mode.DONE) {
+            if (eloKnown()) {
+                box(RectF(0f, 8f, 154f, 80f), 12f, bg)
+                text(m.title, 62f, 22f, 14f, white, Paint.Align.CENTER, 114f)
+                eloGrid(RectF(4f, 32f, 120f, 78f), 12.5f)
+                dots(136f, 44f)
+                return
+            }
             val built = hud.ownBuild() != null
             box(RectF(0f, if (built) 8f else 20f, 154f, if (built) 80f else 68f), 12f, bg)
             text(m.title, 62f, if (built) 26f else 44f, 17f, white, Paint.Align.CENTER, 114f)
@@ -765,7 +773,41 @@ internal class HudStyles(private val hud: FloatingHudView) {
         return start
     }
 
-    private fun outcomes(): List<Pair<String, Int>> = listOf("2:0", "2:1", "1:2", "0:2").zip(hud.state.evaluation!!.bo3Probs)
+    private fun ends(): List<SetEnd> = hud.state.setEnds
+    /** Below Masters no numbers stand there, only that they would not be exact. */
+    private fun inexact() = hud.state.eloEstimate?.inexact == true
+    private fun eloKnown() = inexact() || ends().any { it.elo != null }
+
+    /** What stands at "2:0": the Elo as soon as the lobby is known, else the chance. */
+    private fun worth(e: SetEnd) = e.eloText ?: "${e.percent}%"
+    private fun worthColor(e: SetEnd) = e.elo?.let { if (it > 0) green else if (it < 0) red else white } ?: white
+    private fun inexactWord() = tx("ungenau", "inaccurate")
+
+    /** The Elo of every end still possible as columns of a bar, below Masters one with the hint. */
+    private fun eloCols(w: Float): List<Col> = if (inexact()) listOf(Col(INEXACT) { r ->
+        text("Elo", r.centerX(), r.top + 13f, 11.5f, muted, Paint.Align.CENTER, face = bold)
+        text(inexactWord(), r.centerX(), r.top + 29f, 13f, white, Paint.Align.CENTER, r.width() - 8f, .7f, bold)
+    }) else ends().map { e -> Col(w) { r ->
+        text(e.label, r.centerX(), r.top + 13f, 11.5f, muted, Paint.Align.CENTER, face = bold)
+        text(worth(e), r.centerX(), r.top + 29f, 14f, worthColor(e), Paint.Align.CENTER, r.width() - 4f)
+    } }
+
+    /** The same in a field of its own. */
+    private fun eloGrid(r: RectF, size: Float) {
+        val y = r.centerY()
+        if (inexact()) {
+            text("Elo", r.centerX(), y - size * .58f, size * .85f, muted, Paint.Align.CENTER, face = bold)
+            text(inexactWord(), r.centerX(), y + size * .58f, size, white, Paint.Align.CENTER, r.width() - 6f, face = bold)
+            return
+        }
+        val list = ends()
+        val step = r.width() / list.size
+        list.forEachIndexed { i, e ->
+            val x = r.left + (i + .5f) * step
+            text(e.label, x, y - size * .58f, size * .85f, muted, Paint.Align.CENTER, face = bold)
+            text(worth(e), x, y + size * .58f, size, worthColor(e), Paint.Align.CENTER, step - 3f)
+        }
+    }
     private fun outcomeColor(i: Int) = intArrayOf(blue, Color.parseColor("#FF9CC3FF"), Color.parseColor("#FFFFB0BC"), red)[i]
 
     // ── Dock and Island: a block with the brawlers that sticks out of a flat bar ──
@@ -844,6 +886,14 @@ internal class HudStyles(private val hud: FloatingHudView) {
             notice != null -> { drawNotice(bar, notice!!, 13f); return }
             msg != null -> message(inner, msg, false)
             m.mode == HudModel.Mode.WAIT -> waiting(inner, m)
+            m.mode == HudModel.Mode.DONE && eloKnown() -> {
+                // The first game is over: now it counts what the set brings.
+                val n = ends().size
+                // The island has room for the Elo only, so it gets all of it.
+                val cols = if (!dock) eloCols(min(52f, (inner.width() - 6f) / n)) else eloCols(46f) + hud.plan()?.rows.orEmpty().map { row -> Col(if (row.other != null) 58f else 50f) { r -> planCol(row, r.centerX(), r.top, r.height(), r.width()) } }
+                val end = drawColumns(cols, inner, inner.width() - 6f)
+                if (end - inner.left > 70f) text(m.title, bar.left + 10f, cy, 15f, white, room = end - bar.left - 16f, low = .6f)
+            }
             m.mode == HudModel.Mode.DONE && hud.plan() != null -> {
                 // The build first, then as many hints as there is room for.
                 val parts = hud.ownBuild()?.second?.size ?: 0
@@ -852,24 +902,17 @@ internal class HudStyles(private val hud: FloatingHudView) {
                 val cols = hud.plan()!!.rows.map { row -> Col(if (row.other != null) 58f else 50f) { r -> planCol(row, r.centerX(), r.top, r.height(), r.width()) } }
                 val end = drawColumns(cols, inner, inner.width() - own)
                 if (parts > 0) build(RectF(inner.left + 10f, inner.top + 4f, end - 6f, inner.bottom - 4f), size, words = dock)
-                else if (end - inner.left > 70f) {
-                    val elo = hud.expectedElo()
-                    text(m.title, bar.left + 10f, if (elo != null) cy - 8f else cy, 15f, white, room = end - bar.left - 16f, low = .6f)
-                    if (elo != null) text(elo, bar.left + 10f, cy + 10f, 11f, muted, room = end - bar.left - 16f, face = bold)
-                }
+                else if (end - inner.left > 70f) text(m.title, bar.left + 10f, cy, 15f, white, room = end - bar.left - 16f, low = .6f)
             }
             m.mode == HudModel.Mode.DONE && hud.ownBuild() != null -> build(RectF(inner.left + 10f, inner.top + 4f, inner.right - 6f, inner.bottom - 4f), 29f)
             m.mode == HudModel.Mode.DONE -> {
                 val colW = if (dock) 56f else 38f
-                val cols = outcomes().mapIndexed { i, (l, p) -> Col(colW) { r ->
-                    text(l, r.centerX(), r.top + 13f, 12f, outcomeColor(i), Paint.Align.CENTER)
-                    text("$p%", r.centerX(), r.top + 30f, 12f, white, Paint.Align.CENTER, r.width() - 2f)
+                val cols = ends().map { e -> Col(colW) { r ->
+                    text(e.label, r.centerX(), r.top + 13f, 12f, outcomeColor(e.index), Paint.Align.CENTER)
+                    text("${e.percent}%", r.centerX(), r.top + 30f, 12f, white, Paint.Align.CENTER, r.width() - 2f)
                 } }
                 val end = drawColumns(cols, inner, colW * 4)
-                val elo = hud.expectedElo()
-                val room = end - bar.left - 16f
-                text(m.title, bar.left + 10f, if (elo != null) cy - 8f else cy, 15f, white, room = room, low = .6f)
-                if (elo != null) text(elo, bar.left + 10f, cy + 10f, 11f, muted, room = room, face = bold)
+                text(m.title, bar.left + 10f, cy, 15f, white, room = end - bar.left - 16f, low = .6f)
             }
             m.mode == HudModel.Mode.BAN -> {
                 // The bans made so far, then the best one and what else is worth it.
@@ -937,11 +980,11 @@ internal class HudStyles(private val hud: FloatingHudView) {
                     else { round(row.other, cx + 9f, y + 21f, 18f, if (row.kind == DraftPlan.Kind.PROTECT) red else blue); icon(row.key, square(cx - 6f, y + 14f, 21f), 6f) }
                     text(hud.planWord(row.kind), cx, y + 40f, 10.5f, planColor(row), Paint.Align.CENTER, 37f, .7f, bold)
                 }
-                else outcomes().forEachIndexed { i, (l, p) ->
+                else ends().forEachIndexed { i, e ->
                     val y = 158f + i * 36f
                     ruleAt(y - 18f)
-                    text(l, cx, y - 7f, 13f, outcomeColor(i), Paint.Align.CENTER)
-                    text("$p%", cx, y + 8f, 11.5f, white, Paint.Align.CENTER, 37f)
+                    text(e.label, cx, y - 7f, 13f, outcomeColor(e.index), Paint.Align.CENTER)
+                    text("${e.percent}%", cx, y + 8f, 11.5f, white, Paint.Align.CENTER, 37f)
                 }
             }
             HudModel.Mode.WAIT -> if (msg == null) glyph(Glyph.Scan, cx, 88f, 24f, if (m.calculating) green else muted)
@@ -1002,11 +1045,14 @@ internal class HudStyles(private val hud: FloatingHudView) {
                 if (m.sub.isNotEmpty()) text(m.sub, 51f, 114f, 10.5f, muted, room = 118f, face = bold)
             }
             m.mode == HudModel.Mode.DONE -> {
-                val elo = hud.expectedElo()
+                if (eloKnown()) {
+                    percent(blueOf(m), 50f, 65f, 30f, blue)
+                    eloGrid(RectF(47f, 82f, 175f, 130f), 13.5f)
+                    return
+                }
                 percent(blueOf(m), 50f, 70f, 40f, blue)
                 if (hud.ownBuild() != null) { build(RectF(51f, 95f, 169f, 125f), 29f, words = false); return }
                 text(m.title, 51f, 101f, 15f, white, room = 118f)
-                if (elo != null) text(elo, 51f, 119f, 11.5f, muted, room = 118f, face = bold)
             }
             m.mode == HudModel.Mode.BAN -> {
                 text(if (named) tx("Bester Ban", "Best ban") else m.title, 69f, 58f, 12f, red, room = 102f)
@@ -1082,7 +1128,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
             text(m.title, 184f, 116f, 16f, if (m.calculating) green else white, Paint.Align.CENTER, 330f)
             text(m.sub, 184f, 138f, 11.5f, if (hud.state.evaluationError != null) red else muted, Paint.Align.CENTER, 330f, face = bold)
         } else {
-            val head = if (m.mode == HudModel.Mode.BAN) "${m.title} · ${m.sub}" else if (m.mode == HudModel.Mode.DONE) tx("Draft fertig", "Draft done") else m.title
+            val head = if (m.mode == HudModel.Mode.BAN) "${m.title} · ${m.sub}" else if (m.mode == HudModel.Mode.DONE) (if (inexact()) "Elo " + inexactWord() else tx("Draft fertig", "Draft done")) else m.title
             text(snap?.let { com.slesdrafts.slengine.model.MapCatalog.shownName(it.mapKey, it.mapName) }.orEmpty(), 12f, 14f, 10.5f, muted, room = 160f, face = bold)
             text(head, 336f, 14f, 10.5f, if (m.enemy || m.mode == HudModel.Mode.BAN) red else white, Paint.Align.RIGHT, 150f, face = bold)
             when (m.mode) {
@@ -1108,10 +1154,11 @@ internal class HudStyles(private val hud: FloatingHudView) {
                         }
                     } ?: drawSteps(m, 113f)
                     across(151f)
-                    outcomes().forEachIndexed { i, (score, p) ->
-                        val x = 55f + i * 86f
-                        text("$p%", x, 173f, 17f, outcomeColor(i), Paint.Align.CENTER)
-                        text(score, x, 193f, 11f, muted, Paint.Align.CENTER, face = bold)
+                    val list = ends()
+                    list.forEachIndexed { i, e ->
+                        val x = 12f + (i + .5f) * 344f / list.size
+                        text(worth(e), x, 173f, 17f, if (e.elo != null) worthColor(e) else outcomeColor(e.index), Paint.Align.CENTER)
+                        text(if (e.elo != null) "${e.label} · ${e.percent}%" else e.label, x, 193f, 11f, muted, Paint.Align.CENTER, face = bold)
                     }
                 }
                 HudModel.Mode.BAN -> {
@@ -1451,29 +1498,32 @@ internal class HudStyles(private val hud: FloatingHudView) {
         percent(blueOf(m), 14f, if (tight) 25f else 36f, if (tight) 34f else 42f, blue)
         percent(100 - blueOf(m), 244f, if (tight) 25f else 36f, if (tight) 34f else 42f, red, Paint.Align.RIGHT)
         text(m.title, 14f, if (tight) 53f else 72f, if (tight) 14.5f else 17f, white, room = 140f)
-        hud.expectedElo()?.let { text(it, 244f, if (tight) 53f else 72f, 12f, muted, Paint.Align.RIGHT, 84f, face = bold) }
-        val o = outcomes()
+        if (inexact()) text("Elo " + inexactWord(), 244f, if (tight) 53f else 72f, 12f, muted, Paint.Align.RIGHT, 88f, face = bold)
+        val o = ends()
         hud.plan()?.let { plan ->
             fill.color = line
             c.drawRect(14f, 65f, 246f, 66f, fill)
-            o.forEachIndexed { i, (l, p) ->
-                val x = 14f + i * 60f
-                val w = text(l, x, 78f, 11f, outcomeColor(i))
-                text("$p%", x + w + 4f, 78f, 11f, white, face = bold)
+            val size = if (o.size < 4) 12.5f else if (eloKnown()) 10.5f else 11f
+            o.forEachIndexed { i, e ->
+                val x = 14f + i * if (o.size < 4) 80f else 60f
+                val w = text(e.label, x, 78f, size, outcomeColor(e.index))
+                text(worth(e), x + w + 3f, 78f, size, worthColor(e), face = if (e.elo != null) heavy else bold)
             }
             plan.rows.forEachIndexed { i, row -> val lh = min(36f, 75f / plan.rows.size); val at = RectF(14f, 88f + i * lh, 246f, 88f + (i + 1) * lh); hud.coming(c, at, i, 12f) { planLine(row, at, 54f, lh - 4f, if (lh > 30f) 14f else 12.5f) } }
             if (hud.ownBuild() != null) build(RectF(14f, 165f, 224f, 193f), 24f)
             return
         }
-        val most = max(1, o.maxOf { it.second })
+        val most = max(1, o.maxOf { it.percent })
+        val long = if (o.any { it.elo != null }) 118f else 150f
         val built = hud.ownBuild() != null
         if (built) build(RectF(14f, 164f, 226f, 194f), 28f)
-        o.forEachIndexed { i, (l, p) ->
+        o.forEachIndexed { i, e ->
             val y = if (built) 94f + i * 19f else 98f + i * 24f
-            text(l, 14f, y, 13f, white)
-            fill.color = outcomeColor(i)
-            c.drawRoundRect(RectF(42f, y - 8f, 42f + max(4f, 150f * p / most * hud.motion.rise("outcomes", i)), y + 8f), 3f, 3f, fill)
-            text("$p%", 50f + max(4f, 150f * p / most), y, 13f, white)
+            text(e.label, 14f, y, 13f, white)
+            fill.color = outcomeColor(e.index)
+            c.drawRoundRect(RectF(42f, y - 8f, 42f + max(4f, long * e.percent / most * hud.motion.rise("outcomes", i)), y + 8f), 3f, 3f, fill)
+            text("${e.percent}%", 50f + max(4f, long * e.percent / most), y, 13f, white)
+            e.eloText?.let { text(it, 246f, y, 14f, worthColor(e), Paint.Align.RIGHT, 44f) }
         }
     }
 
@@ -1698,22 +1748,22 @@ internal class HudStyles(private val hud: FloatingHudView) {
         val tx0 = at(12f, 37f) + a + 18f
         val room = 556f - width(foe, 66f) - 20f - tx0
         text(m.title, tx0, 27f, 25f, white, room = room)
-        text(listOfNotNull(tx("Chance auf den Satz", "Chance to win the set"), hud.expectedElo()).joinToString(" · "), tx0, 53f, 12.5f, muted, room = room, face = bold)
+        text(listOfNotNull(tx("Chance auf den Satz", "Chance to win the set"), if (inexact()) "Elo " + inexactWord() else null).joinToString(" · "), tx0, 53f, 12.5f, muted, room = room, face = bold)
 
-        val o = outcomes()
+        val o = ends()
         val from = 0f
         val total = 565f - at(0f, 92f)
         var x = from
         val up = hud.motion.rise("outcomes")
         c.save()
         if (up < 1f) c.clipRect(0f, 76f, 565f * up, 108f)
-        o.forEachIndexed { i, (l, p) ->
+        o.forEachIndexed { i, e ->
             // Every outcome keeps room for its text; the rest is shared by probability.
-            val w = 62f + (total - 4 * 62f) * p / max(1, o.sumOf { it.second })
-            plate(x, if (i == 3) 300f else w - 2f, 76f, 32f, outcomeColor(i))
+            val w = 62f + (total - o.size * 62f) * e.percent / max(1, o.sumOf { it.percent })
+            plate(x, if (i == o.size - 1) 700f else w - 2f, 76f, 32f, outcomeColor(e.index))
             val left = at(x, 92f) + 9f
-            val lw = text(l, left, 92f, 13.5f, ink)
-            text("$p%", left + lw + 5f, 92f, 13.5f, ink, room = w - lw - 14f, face = bold)
+            val lw = text(e.label, left, 92f, 13.5f, ink)
+            text(worth(e), left + lw + 5f, 92f, 13.5f, ink, room = w - lw - 14f, face = bold)
             x += w
         }
         c.restore()
@@ -1900,9 +1950,8 @@ internal class HudStyles(private val hud: FloatingHudView) {
             part(RectF(w - 236f, ey - 27f, w - 4f, ey + 27f)) { r ->
                 panel(r)
                 val n = percent(blueOf(m), r.left + 10f, r.centerY(), 30f, blue)
-                val elo = hud.expectedElo()
-                text(m.title, r.left + n + 22f, if (elo != null) r.centerY() - 8f else r.centerY(), 15f, white, room = r.width() - n - 30f)
-                if (elo != null) text(elo, r.left + n + 22f, r.centerY() + 11f, 11.5f, muted, room = r.width() - n - 30f, face = bold)
+                if (eloKnown()) eloGrid(RectF(r.left + n + 16f, r.top, r.right - 6f, r.bottom), 13.5f)
+                else text(m.title, r.left + n + 22f, r.centerY(), 15f, white, room = r.width() - n - 30f)
             }
             }
             m.mode == HudModel.Mode.BAN -> {
@@ -1948,6 +1997,8 @@ internal class HudStyles(private val hud: FloatingHudView) {
  */
 /** How far a figure looks out of its place. */
 private const val OUT = 8f
+/** Width of the column "Elo inaccurate". */
+private const val INEXACT = 76f
 
 internal fun drawMix(c: Canvas, b: android.graphics.Bitmap, f: com.slesdrafts.slengine.model.FigureCatalog.Figure, color: Int, r: RectF, alpha: Float, fill: Paint, image: Paint) {
     val s = min(r.width() * .92f, r.height() * .8f)

@@ -687,7 +687,10 @@ class LiveOverlayService : Service() {
             if (nonDraftStreak == 4) pace.draftGone()
             if (nonDraftStreak == 4) android.util.Log.i("SlengineLive", "draft: lost")
             if (nonDraftStreak == 4 || nonDraftStreak == 16) keepTestFrame(nowMs)
-            tracker.update(analysis, null)
+            tracker.update(analysis, null)?.let { last ->
+                // The draft closed right after the last pick.
+                whileLive { SlengineSessionStore.onLiveSnapshot(last.copy(myBlueSlot = detectedMyBlueSlot), analysis.diagnosticSummary) }
+            }
             if (nonDraftStreak >= 4) publishAreas(null)
             if (nonDraftStreak == 4) lastRead = "" // the next draft is written to the log again, also on the same screen
             if (nonDraftStreak == 4 && SlengineSessionStore.state.value.readingMap) whileLive { SlengineSessionStore.updateLiveStatus("") }
@@ -742,7 +745,7 @@ class LiveOverlayService : Service() {
         val fitted = tracker.suggestionsFit(analysis.isBanPhase)
         val wasFinished = tracker.isFinished
         val update = tracker.update(analysis, mapResult)
-        val resumedAtPicks = wasFinished && update?.phase == DraftPhase.PICK && tracker.mapNamed
+        val resumedAtPicks = wasFinished && update?.phase == DraftPhase.PICK && update.totalPicks < 5 && tracker.mapNamed
         // Of a still screen no further picture may come: mark as soon as the draft read here is passed on.
         if (!fitted && tracker.suggestionsFit(analysis.isBanPhase)) visionHandler?.post { markGrid(analysis, SystemClock.elapsedRealtime()) }
         val gone = lockedPicks.keys - tracker.confirmedExclusions.first.keys

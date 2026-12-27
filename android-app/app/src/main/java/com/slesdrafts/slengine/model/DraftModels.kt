@@ -298,6 +298,21 @@ object Bo3 {
         val sum = e.sum()
         return DoubleArray(4) { e[it] / sum }
     }
+
+    /** The same once games of the set are played ([score] from our side, "1:0"): what cannot happen any more has 0. */
+    fun distribution(blueChance: Double, score: String?): DoubleArray {
+        val p = distribution(blueChance)
+        // In half of the sets that go to a third game Blue won the first one.
+        val w = when (score) {
+            "1:0" -> doubleArrayOf(1.0, .5, .5, 0.0)
+            "0:1" -> doubleArrayOf(0.0, .5, .5, 1.0)
+            "1:1" -> doubleArrayOf(0.0, 1.0, 1.0, 0.0)
+            in LABELS -> DoubleArray(4) { if (LABELS[it] == score) 1.0 else 0.0 }
+            else -> return p
+        }
+        val sum = (0..3).sumOf { p[it] * w[it] }
+        return DoubleArray(4) { p[it] * w[it] / sum }
+    }
 }
 
 /** On/off per factor in server order: map, counter, synergy, pick order, bans, last pick risk. */
@@ -465,14 +480,27 @@ data class ConnectedAccount(
 data class EloEstimate(
     val stakes: List<Int>, // [2:0, 2:1, 1:2, 0:2]
     val isExactLobby: Boolean,
-    val sourceLabel: String
-) {
-    fun expectedElo(blueWinChance: Double): Int {
-        if (stakes.size != 4) return 0
-        val probs = Bo3.distribution(blueWinChance)
-        var sum = 0.0
-        for (i in 0..3) sum += probs[i] * stakes[i]
-        return Math.round(sum).toInt()
+    val sourceLabel: String,
+    /** Games won and lost so far in this set, "1:0"; null before the first one. */
+    val setScore: String? = null,
+    /** Below Masters the game counts alone and in a team differently, so the numbers are only close. */
+    val inexact: Boolean = false,
+)
+
+/** A way the set can still end; [elo] = what it brings, null while the lobby is unknown. */
+data class SetEnd(val index: Int, val percent: Int, val elo: Int?) {
+    val label get() = Bo3.LABELS[index]
+    val eloText get() = elo?.let { if (it > 0) "+$it" else if (it < 0) "\u2212${-it}" else "\u00B10" }
+
+    companion object {
+        fun of(blueWinChance: Double, elo: EloEstimate?): List<SetEnd> =
+            Bo3.distribution(blueWinChance, elo?.setScore).withIndex().filter { it.value > 0 }
+                .map { (i, p) -> SetEnd(i, Math.round(p * 100).toInt(), elo?.stakes?.takeIf { it.size == 4 && !elo.inexact }?.get(i)) }
+
+        /** Chance to win the set now. A set that is over keeps the chance of its draft. */
+        fun bluePercent(blueWinChance: Double, elo: EloEstimate?): Int =
+            Bo3.distribution(blueWinChance, elo?.setScore?.takeIf { it !in Bo3.LABELS })
+                .let { Math.round((it[0] + it[1]) * 100.0).toInt().coerceIn(1, 99) }
     }
 }
 
@@ -502,4 +530,8 @@ data class OverlayHudState(
     /** Newer release found. */
     val update: com.slesdrafts.slengine.update.AppUpdate? = null,
     val savedDrafts: List<com.slesdrafts.slengine.engine.SavedDraft> = emptyList()
-)
+) {
+    /** How the set can still end. */
+    val setEnds: List<SetEnd> get() = SetEnd.of(evaluation?.blueWinChance ?: .5, eloEstimate)
+    val setBluePercent: Int? get() = evaluation?.let { SetEnd.bluePercent(it.blueWinChance, eloEstimate) }
+}

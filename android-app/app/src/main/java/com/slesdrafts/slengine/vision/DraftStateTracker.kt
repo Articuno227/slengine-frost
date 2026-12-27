@@ -59,6 +59,10 @@ class DraftStateTracker {
     private var openBoardStreak = 0
     /** Frames in a row a pick was locked in the game but no brawler could be read. */
     private val unreadStreak = IntArray(6)
+    /** The last pick, seen once with its checkmark. The draft often closes before a second look is possible. */
+    private var lastPick: Triple<Int, String, Float>? = null
+    /** Place and pictures in a row in which the game still lets choose the pick that finished the draft. */
+    private var reopened: Pair<Int, Int>? = null
     /** The own place in the blue team (0..2), once it is known. */
     @Volatile var mySlot: Int? = null
     /** Frames in a row in which something else was selected that could not be read. */
@@ -185,6 +189,8 @@ class DraftStateTracker {
         }
         pickVotes.clear()
         banVotes.clear()
+        lastPick = null
+        reopened = null
     }
 
     /**
@@ -198,6 +204,12 @@ class DraftStateTracker {
     ): DraftSnapshot? {
         // Transient ~1 s bright flash: freeze all state and counters.
         if (analysis.isTransientFlash) return buildSnapshotIfMapReady()
+
+        if (!immediate && (!analysis.isDraftScreen || analysis.isBanPhase) && takeLastPick()) {
+            phase = DraftPhase.FINISHED
+            enforceUniqueness()
+            return buildSnapshotIfMapReady()
+        }
 
         if (!analysis.isDraftScreen) {
             nonDraftStreak++
@@ -312,7 +324,7 @@ class DraftStateTracker {
             banPhaseStreak = 0
             // A finished draft is frozen (prep / loadout frames drop the checkmarks), until a match was played and the
             // picks are open again: whoever missed the bans of the next draft would keep the old result for good.
-            if (phase == DraftPhase.FINISHED && !immediate) {
+            if (phase == DraftPhase.FINISHED && !immediate && !isTakenBack(analysis.picks)) {
                 val open = analysis.picks.size == 6 && analysis.picks.count { it.isEmpty && !it.isHidden } >= 1
                 openBoardStreak = if (open) openBoardStreak + 1 else 0
                 if (!mapNamed || awayFrames < MATCH_FRAMES || openBoardStreak < 4) {
@@ -466,6 +478,10 @@ class DraftStateTracker {
         if (readings.size != 6) return
         val alreadyLockedCount = slots.count { it.status == SlotStatus.LOCKED && it.brawlerKey != null }
         val visibleCheckmarksCount = readings.count { it.isLocked }
+        // All checkmarks go at once when the draft closes.
+        if (!immediate && visibleCheckmarksCount == 0 && readings.none { it.isHidden } && takeLastPick()) return
+        // The game takes the checkmark away again: the brawler was only shown.
+        lastPick?.let { (i, _, _) -> if (!readings[i].isLocked && !readings[i].isHidden) lastPick = null }
 
         for (i in 0 until 6) {
             val r = readings[i]
@@ -567,14 +583,10 @@ class DraftStateTracker {
                 continue
             }
 
-            // Pick 6 fast lock: the game leaves the draft < 1 s after the last pick.
-            if (alreadyLockedCount == 5 && r.matchScore >= 0.72f) {
-                slots[i] = SlotState(SlotStatus.LOCKED, resolvedKey, r.matchScore)
-                pickVotes.remove(id)
-                continue
-            }
+            // The game leaves the draft < 1 s after the last pick: one look is kept and counts once the draft closes.
+            if (alreadyLockedCount == 5 && r.matchScore >= 0.72f) lastPick = Triple(i, resolvedKey, r.matchScore)
 
-            // Picks 1–5: ≥ 2 confirmed locked frames.
+            // Every pick needs two looks, the last one too: a brawler that was only shown counted as picked.
             val history = pushVote(pickVotes, id, resolvedKey, r.matchScore)
             val matching = history.filter { it.key == resolvedKey }
             val scoreSum = matching.sumOf { it.score.toDouble() }
@@ -584,6 +596,38 @@ class DraftStateTracker {
                 pickVotes.remove(id)
             }
         }
+    }
+
+    /** Locks the last pick that was seen once. False when there is none. */
+    private fun takeLastPick(): Boolean {
+        val (i, key, score) = lastPick ?: return false
+        lastPick = null
+        if (phase != DraftPhase.PICK || slots[i].status == SlotStatus.LOCKED || slots.count { it.status == SlotStatus.LOCKED && it.brawlerKey != null } != 5) return false
+        slots[i] = SlotState(SlotStatus.LOCKED, key, score)
+        pickVotes.remove("p$i")
+        return true
+    }
+
+    /** The draft counted as finished, but five checkmarks still stand and the sixth place shows a brawler without one. */
+    private fun isTakenBack(readings: List<SlotReading>): Boolean {
+        val i = readings.indices.singleOrNull { !readings[it].isLocked }
+        val r = i?.let { readings[it] }
+        val key = r?.matchedKey
+        if (readings.size != 6 || r == null || key == null || r.isEmpty || r.isHidden || r.matchScore < 0.72f || slots[i].confidence >= 0.999f) {
+            reopened = null
+            return false
+        }
+        val count = (reopened?.takeIf { it.first == i }?.second ?: 0) + 1
+        reopened = i to count
+        if (count < 3) return false
+        reopened = null
+        lastPick = null
+        pickVotes.remove("p$i")
+        otherReads[i] = null
+        slots[i] = SlotState()
+        phase = DraftPhase.PICK
+        select(i, key, r.matchScore)
+        return true
     }
 
     private fun updateBans(readings: List<BanReading>, immediate: Boolean) {

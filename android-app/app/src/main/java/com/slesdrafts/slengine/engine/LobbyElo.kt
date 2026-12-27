@@ -12,8 +12,10 @@ import kotlin.math.roundToInt
 object LobbyElo {
     const val ENDPOINT = "https://slesdrafts.com/.netlify/functions/bs-draft"
 
+    const val MASTERS = 8250
+
     /** [setScore] e.g. "1:0", null while no game was found. [stakes] = 2:0, 2:1, 1:2, 0:2. */
-    class Answer(val stakes: List<Int>?, val ourAverage: Int, val enemyAverage: Int, val setScore: String?, val setFinished: Boolean)
+    class Answer(val stakes: List<Int>?, val ourAverage: Int, val enemyAverage: Int, val setScore: String?, val setFinished: Boolean, val inexact: Boolean = false)
 
     fun url(tag: String, draft: DraftSnapshot, sinceMs: Long, includePicks: Boolean): String {
         fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
@@ -45,6 +47,7 @@ object LobbyElo {
             enemyAverage = if (known) enemies.average().roundToInt() else 0,
             setScore = root.optString("stand").takeIf { it.isNotEmpty() && it != "null" && it != "0:0" },
             setFinished = root.optBoolean("fertig", false),
+            inexact = known && (mine ?: ours.average().roundToInt()) < MASTERS,
         )
     }
 
@@ -54,7 +57,7 @@ object LobbyElo {
         val d = enemyElos.average() - we
         val me = (myElo ?: we.roundToInt()).toDouble()
         val meInt = me.roundToInt()
-        if (me < 8250.0) {
+        if (me < MASTERS) {
             val x = doubleArrayOf(1.0, d / 1000.0, (me - we) / 1000.0, me / 1000.0 - 7.0)
             val winC: DoubleArray
             val lossC: DoubleArray

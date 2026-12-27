@@ -227,12 +227,6 @@ class FloatingHudView(
         else -> tx("Klar hinten", "Clearly behind")
     }
 
-    /** "Erwartet +12", null without a known Elo. */
-    internal fun expectedElo(): String? {
-        val v = state.eloEstimate?.expectedElo(state.evaluation?.blueWinChance ?: return null) ?: return null
-        return tx("Erwartet ", "Expected ").trim() + " " + (if (v > 0) "+$v" else if (v < 0) "\u2212${-v}" else "\u00B10")
-    }
-
     /** The chip on the suggestion while the player's own filter is on. */
     internal fun poolTag(p: PickPool) = listOfNotNull("P11".takeIf { p.power11 }, "Fav".takeIf { p.favorites }).joinToString(" + ").ifEmpty { "Build" }
 
@@ -262,7 +256,7 @@ class FloatingHudView(
     /** Whom to target, avoid and protect, once all six picks are made. */
     internal fun plan(): DraftPlan? {
         val e = state.evaluation
-        if (state.snapshot?.phase != DraftPhase.FINISHED || e?.bo3BlueSetPercent == null) return null
+        if (state.snapshot?.phase != DraftPhase.FINISHED || e == null) return null
         val own = ownPick()
         if (planOf != e to own) { planOf = e to own; planned = DraftPlan.of(e.matchups?.cells.orEmpty(), own) }
         return planned
@@ -1758,28 +1752,31 @@ class FloatingHudView(
         canvas.restoreToCount(n)
     }
 
-    /** The four results in one line, below them whom to target, avoid and protect. */
-    private fun drawPlan(canvas: Canvas, r: RectF, plan: DraftPlan, labels: List<String>, probs: List<Int>, stakes: List<Int>?) {
-        val step = r.width() / 4f
-        for (i in 0..3) {
+    private fun eloColor(v: Int?) = if (v == null || v == 0) cWhite else if (v > 0) cGreen else cRed
+
+    /** The results still possible in one line, below them whom to target, avoid and protect. */
+    private fun drawPlan(canvas: Canvas, r: RectF, plan: DraftPlan, ends: List<com.slesdrafts.slengine.model.SetEnd>) {
+        val known = ends.any { it.elo != null }
+        val step = r.width() / ends.size
+        ends.forEachIndexed { i, e ->
             val cx = r.left + step * (i + .5f)
             textPaint.textAlign = Paint.Align.LEFT
             textPaint.textSize = u(16f)
-            val a = labels[i]
-            val b = "${probs[i]}%"
+            val a = e.label
+            val b = "${e.percent}%"
             val gap = u(6f)
             val x = cx - (textPaint.measureText(a) + gap + textPaint.measureText(b)) / 2
             textPaint.color = cLightMuted
             say(canvas, a, x, r.top + u(17f), textPaint)
             textPaint.color = cWhite
             say(canvas, b, x + textPaint.measureText(a) + gap, r.top + u(17f), textPaint)
-            if (stakes != null) {
+            e.eloText?.let {
                 textPaint.textAlign = Paint.Align.CENTER
-                textPaint.color = if (stakes[i] >= 0) cGreen else cRed
-                say(canvas, if (stakes[i] > 0) "+${stakes[i]}" else if (stakes[i] < 0) "\u2212${-stakes[i]}" else "\u00B10", cx, r.top + u(37f), textPaint)
+                textPaint.color = eloColor(e.elo)
+                say(canvas, it, cx, r.top + u(37f), textPaint)
             }
         }
-        val top = r.top + u(if (stakes != null) 48f else 28f)
+        val top = r.top + u(if (known) 48f else 28f)
         hairline(canvas, r.left, r.right, top)
         val names = state.settings.overlayNames
         val rowH = min(u(64f), (r.bottom - top - u(4f)) / plan.rows.size)
@@ -1820,20 +1817,18 @@ class FloatingHudView(
         } }
     }
 
-    /** iOS d92625d `drawFinishedDraftEndscreen`: set chance, verdict, Elo per result, "Erwartet ±X"; card as tall as its content. */
+    /** iOS d92625d `drawFinishedDraftEndscreen`: set chance, verdict, Elo per result still possible; card as tall as its content. */
     private fun drawFinishedSummaryPanel(
         canvas: Canvas,
         rect: RectF,
         eval: com.slesdrafts.slengine.model.SlengineEvaluation?
     ) {
         val eng = state.settings.english
-        val setBlue = eval?.bo3BlueSetPercent ?: 50
+        val setBlue = state.setBluePercent ?: 50
         val setRed = 100 - setBlue
-        val probs = eval?.bo3Probs ?: listOf(25, 25, 25, 25)
-        val labels = listOf("2:0", "2:1", "1:2", "0:2")
-        val elo = state.eloEstimate
-        val stakes = elo?.stakes?.takeIf { it.size == 4 }
-        val expElo = if (elo != null && eval != null) elo.expectedElo(eval.blueWinChance) else null
+        val ends = state.setEnds
+        val known = ends.any { it.elo != null }
+        val note = if (state.eloEstimate?.inexact == true) "Elo " + tx("ungenau", "inaccurate") else null
 
         val padX = u(14f)
         val box = RectF(rect)
@@ -1876,13 +1871,11 @@ class FloatingHudView(
         say(canvas, if (eng) L("SET CHANCE") else "SATZ-CHANCE", box.centerX(), top + u(40f), textPaint)
 
         val plan = plan()
-        if (plan != null && expElo != null) {
-            // The rows below need the place of the bars: the expected change stands on top.
-            fun signed(v: Int) = if (v > 0) "+$v" else if (v < 0) "\u2212${-v}" else "\u00B10"
-            textPaint.color = if (expElo >= 0) cGreen else cRed
-            val word = (if (eng) L("Expected ") else "Erwartet ") + signed(expElo)
-            fitTextSize(word, innerW - u(150f), u(16f), u(11f))
-            say(canvas, word, box.centerX(), top + u(13f), textPaint)
+        if (plan != null && note != null) {
+            // The rows below need the place of the bars: the hint stands on top.
+            textPaint.color = cMuted
+            fitTextSize(note, innerW - u(150f), u(14f), u(11f))
+            say(canvas, note, box.centerX(), top + u(13f), textPaint)
         }
 
         val barY = top + u(58f)
@@ -1892,9 +1885,9 @@ class FloatingHudView(
         fillPaint.color = cRed
         canvas.drawRoundRect(RectF(box.left + padX + splitW + u(1.5f), barY, box.right - padX, barY + u(6f)), u(3f), u(3f), fillPaint)
 
-        val best = probs.indices.maxByOrNull { probs[it] } ?: 0
+        val best = ends.maxBy { it.percent }
         if (plan != null) {
-            drawPlan(canvas, RectF(box.left + padX, barY + u(14f), box.right - padX, box.bottom - u(6f)), plan, labels, probs, stakes)
+            drawPlan(canvas, RectF(box.left + padX, barY + u(14f), box.right - padX, box.bottom - u(6f)), plan, ends)
             return
         }
         val prefix = when {
@@ -1905,41 +1898,40 @@ class FloatingHudView(
             else -> if (eng) L("Clearly behind · most likely ") else "Klar hinten · am ehesten "
         }
         textPaint.color = Color.argb(235, 250, 250, 250)
-        fitTextSize(prefix + labels[best].replace(":", " : "), innerW, u(17f), u(12f))
-        say(canvas, prefix + labels[best].replace(":", " : "), box.centerX(), barY + u(27f), textPaint)
+        fitTextSize(prefix + best.label.replace(":", " : "), innerW, u(17f), u(12f))
+        say(canvas, prefix + best.label.replace(":", " : "), box.centerX(), barY + u(27f), textPaint)
 
         var y = barY + u(45f)
-        fun signed(v: Int) = if (v > 0) "+$v" else if (v < 0) "\u2212${-v}" else "\u00B10"
-        // Four outcomes as bars like the website, Elo per outcome below.
-        val bottom = box.bottom - u(14f) - (if (expElo != null) u(26f) else 0f)
-        val labelY = bottom - (if (stakes != null) u(18f) else 0f)
+        // The outcomes as bars like the website, Elo per outcome below.
+        val bottom = box.bottom - u(14f) - (if (note != null) u(22f) else 0f)
+        val labelY = bottom - (if (known) u(18f) else 0f)
         val barBottom = labelY - u(18f)
         val barMax = barBottom - y - u(16f)
         if (barMax > u(14f)) {
             val gapX = u(10f)
-            val bw = (innerW - gapX * 3f) / 4f
+            val bw = (innerW - gapX * (ends.size - 1)) / ends.size
             val cols = intArrayOf(cBlue, Color.parseColor("#FF3A5F96"), Color.parseColor("#FF96404E"), cRed)
-            for (i in 0..3) {
+            ends.forEachIndexed { i, e ->
                 val x = box.left + padX + i * (bw + gapX)
-                val h = max(u(4f), barMax * probs[i] / max(1, probs.max()))
-                fillPaint.color = cols[i]
+                val h = max(u(4f), barMax * e.percent / max(1, best.percent))
+                fillPaint.color = cols[e.index]
                 canvas.drawRoundRect(RectF(x, barBottom - max(u(4f), h * motion.rise("outcomes", i)), x + bw, barBottom), u(6f), u(6f), fillPaint)
                 textPaint.color = cWhite
                 textPaint.textSize = u(16f)
-                say(canvas, "${probs[i]} %", x + bw / 2f, barBottom - h - u(5f), textPaint)
-                textPaint.color = if (i == best) cWhite else cLightMuted
-                say(canvas, labels[i], x + bw / 2f, labelY - u(2f), textPaint)
-                if (stakes != null) {
-                    textPaint.color = if (stakes[i] >= 0) cGreen else cRed
-                    say(canvas, signed(stakes[i]), x + bw / 2f, bottom - u(2f), textPaint)
+                say(canvas, "${e.percent} %", x + bw / 2f, barBottom - h - u(5f), textPaint)
+                textPaint.color = if (e == best) cWhite else cLightMuted
+                say(canvas, e.label, x + bw / 2f, labelY - u(2f), textPaint)
+                e.eloText?.let {
+                    textPaint.color = eloColor(e.elo)
+                    say(canvas, it, x + bw / 2f, bottom - u(2f), textPaint)
                 }
             }
         }
         y = bottom + u(4f)
-        if (expElo != null) {
-            textPaint.color = if (expElo >= 0) cGreen else cRed
-            textPaint.textSize = u(17f)
-            say(canvas, (if (eng) L("Expected ") else "Erwartet ") + signed(expElo), box.centerX(), y + u(17f), textPaint)
+        if (note != null) {
+            textPaint.color = cMuted
+            textPaint.textSize = u(14f)
+            say(canvas, note, box.centerX(), y + u(15f), textPaint)
         }
     }
 
@@ -2190,11 +2182,11 @@ class FloatingHudView(
         val bans = if (current && ban) eval!!.bans else emptyList()
         val picks = if (current && !ban) eval!!.picks else emptyList()
         if (bans.isEmpty() && picks.isEmpty()) {
-            val done = snap?.phase == DraftPhase.FINISHED && eval?.bo3BlueSetPercent != null
+            val done = snap?.phase == DraftPhase.FINISHED && eval != null
             textPaint.textAlign = Paint.Align.CENTER
             textPaint.color = if (done) cWhite else cLightMuted
             textPaint.textSize = dp(if (done) 14f else 11f)
-            val text = if (done) tx("Satz-Chance", "Set chance") + " ${eval!!.bo3BlueSetPercent}%" else waiting().first
+            val text = if (done) tx("Satz-Chance", "Set chance") + " ${state.setBluePercent}%" else waiting().first
             val build = if (done) ownBuild()?.second else null
             val s = dp(28f)
             val bw = if (build == null) 0f else build.size * (s + dp(5f))
