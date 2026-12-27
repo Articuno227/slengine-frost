@@ -224,6 +224,15 @@ struct OverlayPage: View {
                 Hairline()
             }
             SwitchLine(
+                title: en ? L("Show the build") : "Build anzeigen",
+                text: en ? L("Which Gadget and Star Power to take. Grey means you do not own it. A rainbow edge means you have its Buffie.") : "Welches Gadget und welche Star Power du nimmst. Grau heißt, das fehlt dir. Regenbogenrand heißt, du hast den Buffie.",
+                isOn: Binding(get: { look.build }, set: { v in
+                    change { $0.build = v }
+                    show(1)
+                })
+            )
+            Hairline()
+            SwitchLine(
                 title: en ? L("Reduced animations") : "Reduzierte Animationen",
                 text: en ? L("For slow devices: the window changes at once, without transitions.") : "Für langsame Geräte: Das Fenster wechselt sofort, ohne Übergänge.",
                 isOn: bind(\.reduceMotion)

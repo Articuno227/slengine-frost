@@ -74,8 +74,13 @@ final class FloatingPiPController: NSObject, ObservableObject {
             motion.off = look.reduceMotion
             if look.style != oldValue.style || look.card != oldValue.card { motion.forget("") }
             prefetchFigures(currentPayload)
+            prefetchParts()
             renderAndEnqueueFrame()
         }
+    }
+    /// What the player owns, for the build next to the name.
+    var gear: OwnedGear? {
+        didSet { if gear != oldValue { prefetchParts(); renderAndEnqueueFrame() } }
     }
     private let motion = HudMotion()
     private var motionTimer: Timer?
@@ -84,7 +89,18 @@ final class FloatingPiPController: NSObject, ObservableObject {
     private var completeSince: CFTimeInterval?
 
     private var hudModel: HudModel {
-        HudModel.from(currentPayload, english: currentPayload.english ?? activeEnglish, expectedElo: activeExpectedElo)
+        HudModel.from(currentPayload, english: currentPayload.english ?? activeEnglish, expectedElo: activeExpectedElo, gear: gear)
+    }
+
+    /// "Classic" draws from the payload and takes only the build and the plan from here.
+    private func classicModel(_ payload: LiveBridgePayload) -> HudModel {
+        HudModel.from(payload, english: payload.english ?? activeEnglish, expectedElo: nil, gear: gear).dressed(build: look.build)
+    }
+
+    private func prefetchParts() {
+        guard look.build else { return }
+        let parts = hudModel.partURLs
+        if !parts.isEmpty { BrawlerPortraitCache.shared.prefetchParts(parts) { [weak self] in self?.renderAndEnqueueFrame() } }
     }
 
     /// The pick that was just rated, for a moment.
@@ -99,7 +115,9 @@ final class FloatingPiPController: NSObject, ObservableObject {
     /// While the match plays only a strip is left; the next draft brings the whole window back.
     private var slim: Bool {
         guard look.slimInMatch, currentPayload.isBroadcastActive, !isHeldAfterBroadcast, let since = completeSince else { return false }
-        return CACurrentMediaTime() - since > 8
+        // The build and the plan stay for the final preparation (17 s in a recorded draft, the fight begins 28 s after the last pick).
+        let model = hudModel.dressed(build: look.build)
+        return CACurrentMediaTime() - since > (model.plan != nil || !model.ownKit.isEmpty ? 20 : 8)
     }
 
     private func prefetchFigures(_ payload: LiveBridgePayload) {
@@ -146,7 +164,8 @@ final class FloatingPiPController: NSObject, ObservableObject {
     private static let stills = FloatingPiPController()
 
     /// "Classic" as a still picture for the previews in the app.
-    static func classicImage(_ payload: LiveBridgePayload, compact: Bool, fresh: HudFresh? = nil) -> UIImage {
+    static func classicImage(_ payload: LiveBridgePayload, compact: Bool, build: Bool = true, fresh: HudFresh? = nil) -> UIImage {
+        stills.look.build = build
         let size = CGSize(width: 800, height: compact ? 280 : 456)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -298,6 +317,7 @@ final class FloatingPiPController: NSObject, ObservableObject {
         currentPayload = payload
         completeSince = LiveDraftHold.isComplete(payload) ? (completeSince ?? CACurrentMediaTime()) : nil
         prefetchFigures(payload)
+        prefetchParts()
 
         // Prefetch all brawler portraits AND map thumbnail so every icon renders immediately
         let keys = payload.allReferencedBrawlerKeys
@@ -582,6 +602,7 @@ final class FloatingPiPController: NSObject, ObservableObject {
         let centerStyle = NSMutableParagraphStyle()
         centerStyle.alignment = .center
         let slowPulse = livePulse(speed: 3.4)
+        let model = classicModel(payload)
         let eng = payload.english ?? activeEnglish
 
         let animElapsed = CACurrentMediaTime() - newDraftAnimStart
@@ -860,6 +881,7 @@ final class FloatingPiPController: NSObject, ObservableObject {
                     in: CGRect(x: heroTextX, y: heroCard.minY + 15, width: heroCard.maxX - heroTextX - 118, height: 28),
                     withAttributes: [.font: OverlayFont.ui(18, .black), .foregroundColor: cInk]
                 )
+                for (key, r) in [(payload.topPickKey ?? topName, p1Rect), (partnerKey, p2Rect)] { drawParts(model.kit(key), centeredAt: r.midX, y: r.maxY + 17, size: 25) }
             } else {
                 let portraitRect = CGRect(x: heroCard.minX + 12, y: heroCard.minY + 12, width: 78, height: 78)
                 drawBrawlerPortrait(
@@ -871,10 +893,7 @@ final class FloatingPiPController: NSObject, ObservableObject {
                     fallbackText: cInk
                 )
                 heroTextX = portraitRect.maxX + 12
-                (topName as NSString).draw(
-                    in: CGRect(x: heroTextX, y: heroCard.minY + 14, width: heroCard.maxX - heroTextX - 118, height: 32),
-                    withAttributes: [.font: OverlayFont.ui(26, .black), .foregroundColor: cInk]
-                )
+                drawCalled(topName, model.kit(payload.topPickKey ?? topName), in: CGRect(x: heroTextX, y: heroCard.minY + 14, width: heroCard.maxX - heroTextX - 118, height: 32), size: 26, icon: 30, color: cInk)
             }
 
             if !payload.topPickIsBan, payload.topPickWinPercent != nil {
@@ -894,7 +913,7 @@ final class FloatingPiPController: NSObject, ObservableObject {
             }
 
             // Clean, legible reason line directly under name (no tiny micro-chips!)
-            let mainReason = payload.topPickReasons.prefix(2).joined(separator: " · ")
+            let mainReason = (look.build ? model.moves.first?.note : nil) ?? payload.topPickReasons.prefix(2).joined(separator: " · ")
             if !mainReason.isEmpty {
                 (mainReason as NSString).draw(
                     in: CGRect(x: heroTextX, y: heroCard.minY + 52, width: heroCard.maxX - heroTextX - 12, height: 34),
@@ -938,7 +957,8 @@ final class FloatingPiPController: NSObject, ObservableObject {
                 payload: payload,
                 bluePct: bluePct,
                 redPct: redPct,
-                eng: eng
+                eng: eng,
+                model: model
             )
             return
         } else {
@@ -1059,10 +1079,7 @@ final class FloatingPiPController: NSObject, ObservableObject {
 
                 let nameW = (rowRect.maxX - 80) - nameX
                 let hasReason = !item.reason.isEmpty
-                (displayTitle as NSString).draw(
-                    in: CGRect(x: nameX, y: hasReason ? rowRect.minY + 10 : rowRect.midY - 11, width: nameW, height: 22),
-                    withAttributes: [.font: OverlayFont.ui(titleFontSize, .black), .foregroundColor: cWhite]
-                )
+                drawCalled(displayTitle, item.partnerKey == nil ? model.kit(item.key) : [], in: CGRect(x: nameX, y: hasReason ? rowRect.minY + 10 : rowRect.midY - 11, width: nameW, height: 22), size: titleFontSize, icon: 21, color: cWhite)
 
                 if hasReason {
                     (item.reason as NSString).draw(
@@ -1456,7 +1473,8 @@ final class FloatingPiPController: NSObject, ObservableObject {
         payload: LiveBridgePayload,
         bluePct: Int,
         redPct: Int,
-        eng: Bool
+        eng: Bool,
+        model: HudModel
     ) {
         let cSurface = UIColor(red: 0.047, green: 0.047, blue: 0.047, alpha: 1.0)
         let cElevated = UIColor(red: 0.095, green: 0.095, blue: 0.10, alpha: 1.0)
@@ -1563,6 +1581,60 @@ final class FloatingPiPController: NSObject, ObservableObject {
                 ]
             )
         }
+        drawPreparation(in: CGRect(x: card.minX, y: box.maxY + 8, width: card.width, height: card.maxY - box.maxY - 8), model: model, fill: cSurface, stroke: cHairline)
+    }
+
+    // MARK: The build and the plan in "Classic"
+
+    /// Below the result: the own build and whom to target, avoid and protect.
+    private func drawPreparation(in room: CGRect, model: HudModel, fill: UIColor, stroke: UIColor) {
+        let rows = model.plan?.rows ?? [], built = !model.ownKit.isEmpty
+        let count = rows.count + (built ? 1 : 0)
+        guard count > 0, let ctx = UIGraphicsGetCurrentContext() else { return }
+        let h = min(48, (room.height - 8) / CGFloat(count))
+        let box = CGRect(x: room.minX, y: room.minY, width: room.width, height: h * CGFloat(count) + 8)
+        drawRoundedCard(box, radius: 18, fill: fill, stroke: stroke)
+        let pen = HudPen(HudContext(ctx), OverlayLook())
+        let left = box.minX + 14, right = box.maxX - 14, s = h - 8
+        var y = box.minY + 4 + h / 2
+        if built, let own = model.own {
+            let kit = pen.width(of: model.ownKit, s)
+            pen.icon(own, CGRect(x: left, y: y - s / 2, width: s, height: s))
+            pen.text(BrawlerCatalog.displayName(for: own), left + s + 10, y, 18, HudColor.white, room: right - kit - 10 - left - s - 10)
+            pen.parts(model.ownKit, right - kit, y, s)
+            y += h
+        }
+        for (i, row) in rows.enumerated() {
+            if i > 0 || built { pen.ruler(y - h / 2, left, right) }
+            pen.planLine(model, row, CGRect(x: left, y: y - h / 2, width: right - left, height: h), wordW: 86, s, 17)
+            y += h
+        }
+    }
+
+    private func drawParts(_ kit: [BuildPart], centeredAt cx: CGFloat, y: CGFloat, size: CGFloat) {
+        guard !kit.isEmpty, let ctx = UIGraphicsGetCurrentContext() else { return }
+        let pen = HudPen(HudContext(ctx), OverlayLook())
+        pen.parts(kit, cx - pen.width(of: kit, size) / 2, y, size)
+    }
+
+    /// The name and beside it the build; a long name gets smaller, then it is cut.
+    private func drawCalled(_ name: String, _ kit: [BuildPart], in r: CGRect, size: CGFloat, icon: CGFloat, color: UIColor, right: Bool = false) {
+        let font = OverlayFont.ui(size, .black)
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        style.alignment = right ? .right : .left
+        guard !kit.isEmpty, let ctx = UIGraphicsGetCurrentContext() else {
+            (name as NSString).draw(in: r, withAttributes: [.font: font, .foregroundColor: color, .paragraphStyle: style])
+            return
+        }
+        let pen = HudPen(HudContext(ctx), OverlayLook())
+        let room = r.width - pen.width(of: kit, icon) - 8
+        let full = (name as NSString).size(withAttributes: [.font: font]).width
+        let used = full > room ? OverlayFont.ui(max(size * 0.7, size * room / full), .black) : font
+        let w = min(room, ceil((name as NSString).size(withAttributes: [.font: used]).width) + 1)
+        let left = right ? r.maxX - w - 8 - pen.width(of: kit, icon) : r.minX
+        (name as NSString).draw(in: CGRect(x: left, y: r.minY + (font.lineHeight - used.lineHeight) / 2, width: w, height: used.lineHeight + 1), withAttributes: [.font: used, .foregroundColor: color, .paragraphStyle: style])
+        pen.parts(kit, left + w + 8, r.minY + font.lineHeight / 2, icon)
     }
 
     private func drawMapThumbnail(mapKey: String?, modeColor: UIColor, in rect: CGRect) {
@@ -1679,6 +1751,7 @@ final class FloatingPiPController: NSObject, ObservableObject {
         let cRedDark = UIColor(red: 0.816, green: 0.227, blue: 0.341, alpha: 1.0)
         let cYellow = UIColor(red: 1.0, green: 0.788, blue: 0.302, alpha: 1.0)
 
+        let model = classicModel(payload)
         cBlack.setFill()
         UIRectFill(rect)
 
@@ -1779,15 +1852,16 @@ final class FloatingPiPController: NSObject, ObservableObject {
                 drawBrawlerPortrait(key: pKey, in: p2, cornerRadius: 15, borderColor: UIColor(white: 0, alpha: 0.14), fallbackBg: UIColor(white: 0.9, alpha: 1), fallbackText: cInk)
                 textX = p2.maxX + 16
                 ("\(topName) + \(pName)" as NSString).draw(in: CGRect(x: textX, y: heroCard.minY + 18, width: heroCard.maxX - textX - 165, height: 36), withAttributes: [.font: OverlayFont.ui(27, .black), .foregroundColor: cInk])
+                for (key, r) in [(payload.topPickKey ?? topName, p1), (pKey, p2)] { drawParts(model.kit(key), centeredAt: r.midX, y: r.maxY + 15, size: 26) }
             } else {
                 let pr = CGRect(x: heroCard.minX + 16, y: heroCard.minY + 17, width: 96, height: 96)
                 drawBrawlerPortrait(key: payload.topPickKey ?? topName, in: pr, cornerRadius: 18, borderColor: UIColor(white: 0, alpha: 0.14), fallbackBg: UIColor(white: 0.9, alpha: 1), fallbackText: cInk)
                 textX = pr.maxX + 16
-                (topName as NSString).draw(in: CGRect(x: textX, y: heroCard.minY + 16, width: heroCard.maxX - textX - 165, height: 42), withAttributes: [.font: OverlayFont.ui(34, .black), .foregroundColor: cInk])
+                drawCalled(topName, model.kit(payload.topPickKey ?? topName), in: CGRect(x: textX, y: heroCard.minY + 16, width: heroCard.maxX - textX - 165, height: 42), size: 34, icon: 38, color: cInk)
             }
 
             // Clean Reason line + Live ELO summary
-            let reasonLine = payload.topPickReasons.prefix(2).joined(separator: " · ")
+            let reasonLine = (look.build ? model.moves.first?.note : nil) ?? payload.topPickReasons.prefix(2).joined(separator: " · ")
             if !reasonLine.isEmpty {
                 (reasonLine as NSString).draw(
                     in: CGRect(x: textX, y: heroCard.minY + 62, width: heroCard.maxX - textX - 165, height: 22),
@@ -1848,8 +1922,27 @@ final class FloatingPiPController: NSObject, ObservableObject {
                     drawBrawlerPortrait(key: item.key, in: CGRect(x: box.minX + 10, y: box.midY - 24, width: 48, height: 48), cornerRadius: 11, borderColor: cHairline, fallbackBg: cElevated, fallbackText: cLightMuted)
                     drawFittedNumber(val, in: CGRect(x: box.minX + 64, y: box.minY + 12, width: box.width - 76, height: 26),
                                      maxSize: 22, minSize: 13, color: payload.topPickIsBan ? cYellow : col, align: rightAlign)
-                    (item.name as NSString).draw(in: CGRect(x: box.minX + 64, y: box.minY + 41, width: box.width - 76, height: 20), withAttributes: [.font: OverlayFont.ui(15, .bold), .foregroundColor: cWhite, .paragraphStyle: rightAlign])
+                    drawCalled(item.name, model.kit(item.key), in: CGRect(x: box.minX + 64, y: box.minY + 41, width: box.width - 76, height: 20), size: 15, icon: 20, color: cWhite, right: true)
                 }
+            }
+        } else if model.plan != nil || !model.ownKit.isEmpty, let ctx = UIGraphicsGetCurrentContext() {
+            // The own build and whom to target, avoid and protect.
+            drawRoundedCard(botRect, radius: 13, fill: cSurface, stroke: cHairline)
+            let pen = HudPen(HudContext(ctx), OverlayLook()), rows = model.plan?.rows ?? []
+            var x = botRect.minX + 14
+            if let own = model.own, !model.ownKit.isEmpty {
+                pen.icon(own, CGRect(x: x, y: botRect.midY - 23, width: 46, height: 46))
+                pen.parts(model.ownKit, x + 56, botRect.midY, 40)
+                x += 56 + pen.width(of: model.ownKit, 40) + 14
+            }
+            let w = (botRect.maxX - 8 - x) / CGFloat(max(1, rows.count))
+            for (i, row) in rows.enumerated() {
+                let left = x + CGFloat(i) * w
+                if left > botRect.minX + 20 { pen.rule(left, botRect.minY + 12, botRect.maxY - 12) }
+                pen.icon(row.key, CGRect(x: left + 12, y: botRect.midY - 21, width: 42, height: 42))
+                var at = left + 62
+                if let o = row.other { pen.round(o, at + 13, botRect.midY, 28, HudPen.ring(row)); at += 34 }
+                pen.text(model.word(row.kind), at, botRect.midY, 16, HudPen.color(row), room: left + w - at - 6, low: 0.65)
             }
         } else {
             drawRoundedCard(botRect, radius: 13, fill: cSurface, stroke: cHairline)

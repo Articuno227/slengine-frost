@@ -574,6 +574,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                         expectedElo: prev.expectedElo,
                         myBlueSlot: snapshot.myBlueSlot ?? prev.myBlueSlot,
                         onlyFavoritesActive: prev.onlyFavoritesActive,
+                        mustHaveActive: prev.mustHaveActive,
                         isMyTurnNow: snapshot.myBlueSlot != nil ? snapshot.isMyOwnPickTurn : prev.isMyTurnNow,
                         pickLosses: prev.pickLosses
                     )
@@ -724,6 +725,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                     english: syncedSettings.english,
                     onlyP11Active: p11FilterActive,
                     onlyFavoritesActive: favFilterActive,
+                    mustHaveActive: syncedSettings.needs.any,
                     p11Keys: p11Keys,
                     diagnosticText: diagSnapshot
                 )
@@ -912,6 +914,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                         english: settings.english,
                         onlyP11: onlyP11,
                         onlyFavorites: onlyFavorites,
+                        mustHave: settings.needs.any,
                         p11Keys: p11Keys
                     )
                 }
@@ -939,6 +942,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         english: Bool,
         onlyP11: Bool,
         onlyFavorites: Bool,
+        mustHave: Bool,
         p11Keys: Set<String>
     ) {
         stateLock.lock()
@@ -964,6 +968,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             english: english,
             onlyP11Active: onlyP11,
             onlyFavoritesActive: onlyFavorites,
+            mustHaveActive: mustHave,
             p11Keys: p11Keys,
             diagnosticText: diag
         )

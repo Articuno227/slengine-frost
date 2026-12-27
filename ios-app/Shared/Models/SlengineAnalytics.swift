@@ -263,6 +263,8 @@ struct OverlayLook: Codable, Equatable {
     /// Every brawler in the colour of its own icon.
     var colors = false
     var names = true
+    /// Gadget and Star Power next to the name.
+    var build = true
     /// Short message with the rating after every pick.
     var pickMessage = true
     /// A thin strip while the match plays, the whole window with the next draft.
@@ -281,6 +283,7 @@ struct OverlayLook: Codable, Equatable {
         mix = flag(.mix, false)
         colors = flag(.colors, false)
         names = flag(.names, true)
+        build = flag(.build, true)
         pickMessage = flag(.pickMessage, true)
         slimInMatch = flag(.slimInMatch, true)
         reduceMotion = flag(.reduceMotion, false)
@@ -298,15 +301,15 @@ struct SlengineSettings: Codable, Equatable {
     var english: Bool = false
     var lang: String? = nil
     var onlyPower11: Bool = false
-    /// With "Only Power 11": how many of the three Buffies a brawler needs, 0 = does not matter.
-    var minBuffies: Int = 0
+    /// "Must have", also without "Only Power 11".
+    var needs = BuildNeeds()
     var onlyFavorites: Bool = false
     var favoriteBrawlerKeys: [String] = []
     var voiceCallouts: Bool = false
     var overlay = OverlayLook()
 
     private enum CodingKeys: String, CodingKey {
-        case style, model, factors, rankBlue, rankRed, english, lang, onlyPower11, minBuffies, onlyFavorites, favoriteBrawlerKeys, voiceCallouts, overlay
+        case style, model, factors, rankBlue, rankRed, english, lang, onlyPower11, needs, onlyFavorites, favoriteBrawlerKeys, voiceCallouts, overlay
     }
 
     init() {}
@@ -332,7 +335,7 @@ struct SlengineSettings: Codable, Equatable {
         english = (try? c.decodeIfPresent(Bool.self, forKey: .english)) ?? false
         lang = try? c.decodeIfPresent(String.self, forKey: .lang)
         onlyPower11 = (try? c.decodeIfPresent(Bool.self, forKey: .onlyPower11)) ?? false
-        minBuffies = min(3, max(0, (try? c.decodeIfPresent(Int.self, forKey: .minBuffies)) ?? 0))
+        needs = (try? c.decodeIfPresent(BuildNeeds.self, forKey: .needs)) ?? BuildNeeds()
         onlyFavorites = (try? c.decodeIfPresent(Bool.self, forKey: .onlyFavorites)) ?? false
         favoriteBrawlerKeys = (try? c.decodeIfPresent([String].self, forKey: .favoriteBrawlerKeys)) ?? []
         voiceCallouts = (try? c.decodeIfPresent(Bool.self, forKey: .voiceCallouts)) ?? false

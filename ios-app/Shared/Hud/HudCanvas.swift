@@ -15,6 +15,8 @@ enum HudPath {
 enum HudImage: Hashable {
     case portrait(String)
     case figure(String)
+    /// Gadget, Star Power or Hypercharge by the address of its icon.
+    case part(String, grey: Bool)
 }
 
 protocol HudCanvas: AnyObject {

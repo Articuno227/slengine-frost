@@ -41,7 +41,7 @@ final class SVGCanvas: HudCanvas {
             + (dash.isEmpty ? "" : " stroke-dasharray=\"\(dash.map { "\($0)" }.joined(separator: " "))\"") + (round ? " stroke-linecap=\"round\" stroke-linejoin=\"round\"" : "")))
     }
     private func file(_ i: HudImage) -> String? {
-        switch i { case .portrait(let k): return pictures["p:" + k]; case .figure(let k): return pictures["f:" + k] }
+        switch i { case .portrait(let k): return pictures["p:" + k]; case .figure(let k): return pictures["f:" + k]; case .part(let u, let grey): return pictures[(grey ? "g:" : "b:") + (u as NSString).lastPathComponent] }
     }
     func has(_ image: HudImage) -> Bool { file(image) != nil }
     func draw(_ image: HudImage, in r: CGRect, alpha: CGFloat) {

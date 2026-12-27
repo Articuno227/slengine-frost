@@ -72,6 +72,7 @@ final class HudContext: HudCanvas {
             switch image {
             case .portrait(let key): return BrawlerPortraitCache.shared.cachedImage(for: key)
             case .figure(let key): return BrawlerPortraitCache.shared.cachedFigure(for: key)
+            case .part(let url, let grey): return BrawlerPortraitCache.shared.cachedPart(url, grey: grey)
             }
         }
     }
@@ -201,8 +202,10 @@ enum HudPicture {
         let keys = HudScenes.keys
         cache.prefetch(keys: keys)
         if look.figures || look.style == .broadcast { cache.prefetchFigures(keys: keys) }
+        let parts = look.build ? (HudScenes.all(english: english).first { $0.0 == scene }?.1.partURLs ?? []) : []
+        cache.prefetchParts(parts)
         // Drawn again only when a picture of a brawler has arrived since.
-        let loaded = keys.filter { cache.cachedImage(for: $0) != nil }.count + keys.filter { cache.cachedFigure(for: $0) != nil }.count
+        let loaded = keys.filter { cache.cachedImage(for: $0) != nil }.count + keys.filter { cache.cachedFigure(for: $0) != nil }.count + parts.filter { cache.cachedPart($0.url, grey: false) != nil }.count
         let name = "\(look)|\(scene)|\(english ? SlesLang.current : "de")|\(compact)|\(loaded)" as NSString
         if let known = memory.object(forKey: name) { return known }
         let image = draw(look, scene, english, compact)
@@ -213,7 +216,7 @@ enum HudPicture {
     private static func draw(_ look: OverlayLook, _ scene: String, _ english: Bool, _ compact: Bool) -> UIImage {
         if look.style == .classic {
             let message = HudScenes.all(english: english).first { $0.0 == scene }?.2
-            return FloatingPiPController.classicImage(HudScenes.payload(message == nil ? scene : "pick", english: english), compact: compact, fresh: message)
+            return FloatingPiPController.classicImage(HudScenes.payload(message == nil ? scene : "pick", english: english), compact: compact, build: look.build, fresh: message)
         }
         let entry = HudScenes.all(english: english).first { $0.0 == scene }!
         let format = UIGraphicsImageRendererFormat()

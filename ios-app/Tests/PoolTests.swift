@@ -62,16 +62,24 @@ func runPoolTests() {
         expect(PickPool.of(settings(fav: true), p11Keys: [], favoriteKeys: ["COLT", "BO"])?.askFor, ["BO", "COLT"])
         expect(PickPool(keys: Set((1...41).map { "B\($0)" }), power11: true, favorites: false).askFor, [])
     }
-    test("buffies") {
-        let own: Set<String> = ["EDGAR", "NITA", "BO", "HANK"], buffies = ["EDGAR": 3, "NITA": 1, "BO": 0]
-        expect(PickPool.ready(own, buffies: buffies, min: 0), own)
-        expect(PickPool.ready(own, buffies: buffies, min: 1), ["EDGAR", "NITA", "HANK"])
-        expect(PickPool.ready(own, buffies: buffies, min: 3), ["EDGAR", "HANK"])
-        expect(PickPool.ready(own, buffies: nil, min: 3), own)
-        var s = SlengineSettings()
-        s.minBuffies = 2
-        expect((try? JSONDecoder().decode(SlengineSettings.self, from: JSONEncoder().encode(s)))?.minBuffies, 2)
-        expect((try? JSONDecoder().decode(SlengineSettings.self, from: Data("{}".utf8)))?.minBuffies, 0)
+    test("must have") {
+        var s = settings()
+        s.needs = BuildNeeds(starPower: true)
+        let e = eval(draft(), s, ["COLT", "BO"])
+        expect(e.recommendations.map(\.key), ["COLT", "BO"])
+        func hud2(_ d: DraftSnapshot, _ e: SlengineEvaluation) -> HudModel { HudModel.from(LiveBridgePayload.from(draft: d, evaluation: e, english: false, mustHaveActive: true), english: false, expectedElo: nil) }
+        expect(hud2(draft(), e).tag, "Build")
+        expect(hud2(draft(), e).title, "Passt zu dir")
+        let none = eval(draft(), s, ["MORTIS"])
+        expect(none.poolMissed, true)
+        expect(none.topPick?.key, "NORI")
+        expect(none.pool?.missedText(english: false), "Keiner hat alles")
+        s.onlyPower11 = true
+        s.onlyFavorites = true
+        expect(eval(draft(), s, ["COLT", "BO"], ["BO"]).recommendations.map(\.key), ["BO"])
+        s.needs.buffies = 2
+        expect((try? JSONDecoder().decode(SlengineSettings.self, from: JSONEncoder().encode(s)))?.needs, s.needs)
+        expect((try? JSONDecoder().decode(SlengineSettings.self, from: Data("{\"minBuffies\":2}".utf8)))?.needs, BuildNeeds())
     }
     test("tags") {
         for s in ["2pp8y9qr", " #2PP8Y9QR ", "#2PP 8Y9QR", "Tag: #2PP8Y9QR (me)"] { expect(PlayerTag.clean(s), "2PP8Y9QR", s) }

@@ -241,7 +241,8 @@ final class LiveBridgeServer {
             lockedBluePicks: _lockedBluePicks,
             lockedRedPicks: _lockedRedPicks,
             lockedBans: _lockedBans,
-            lang: _syncedSettings.lang
+            lang: _syncedSettings.lang,
+            needs: _syncedSettings.needs
         )
         flagLock.unlock()
 

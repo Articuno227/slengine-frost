@@ -7,8 +7,8 @@ func runHudTests() {
     let folder = env["SLES_HUD"]
     var pictures: [String: String] = [:], tints: [String: UInt32] = [:]
     if let folder {
-        for kind in ["p", "f"] {
-            for f in (try? FileManager.default.contentsOfDirectory(atPath: folder + "/" + kind)) ?? [] { pictures[kind + ":" + f.replacingOccurrences(of: ".png", with: "")] = kind + "/" + f }
+        for kind in ["p", "f", "b", "g"] {
+            for f in (try? FileManager.default.contentsOfDirectory(atPath: folder + "/" + kind)) ?? [] { pictures[kind + ":" + f.replacingOccurrences(of: ".png", with: "") + (kind == "b" || kind == "g" ? (f.hasSuffix(".png") ? ".png" : "") : "")] = kind + "/" + f }
         }
         let colors = (try? String(contentsOfFile: folder + "/tints.txt", encoding: .utf8)) ?? ""
         for l in colors.split(separator: "\n") { let a = l.split(separator: " "); tints[String(a[0])] = UInt32(a[1], radix: 16) }
@@ -18,7 +18,7 @@ func runHudTests() {
         expect(FigureCatalog.of("NOBODY") == nil, true)
     }
     for en in [false, true] {
-        for (scene, m, fresh) in HudScenes.all(english: en) {
+        for (scene, m, fresh) in HudScenes.all(english: en) + endings(en) {
             for style in OverlayStyle.allCases where style != .classic {
                 for variant in 0..<4 {
                     var look = OverlayLook()
@@ -67,4 +67,18 @@ func runHudTests() {
         expect(try! JSONDecoder().decode(SlengineSettings.self, from: data).overlay.style, .cards)
         expect(try! JSONDecoder().decode(SlengineSettings.self, from: Data("{\"language\":\"en\"}".utf8)).overlay, OverlayLook())
     }
+}
+
+/// More ends of a draft: own place unknown, nothing clear, only a target; and a pick for which something is missing.
+private func endings(_ en: Bool) -> [(String, HudModel, HudFresh?)] {
+    let done = HudModel.from(HudScenes.payload("done", english: en), english: en, expectedElo: 12)
+    var unknown = done, calm = done, one = done
+    unknown.own = nil
+    unknown.ownKit = []
+    unknown.plan = DraftPlan.of(done.duels, own: nil)
+    calm.plan = nil
+    calm.expected = nil
+    one.plan = done.plan.map { DraftPlan(rows: [$0.rows[0]]) }
+    let gear = OwnedGear(powers: ["GUS": 11], buffies: ["GUS": 1], missing: ["GUS": "s"])
+    return [("done-unknown", unknown, nil), ("done-calm", calm, nil), ("done-one", one, nil), ("pick-missing", HudModel.from(HudScenes.payload("pick", english: en), english: en, expectedElo: nil, gear: gear), nil)]
 }

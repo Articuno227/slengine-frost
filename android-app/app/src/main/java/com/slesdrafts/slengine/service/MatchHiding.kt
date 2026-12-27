@@ -30,7 +30,7 @@ class MatchHiding {
         if (!on) hidden = false
         else if (seen && !hidden) {
             if (goneSince < 0L && !draft) goneSince = nowMs
-            if (goneSince >= 0L && nowMs - goneSince >= HIDE_MS) hidden = true
+            if (goneSince >= 0L && nowMs - goneSince >= if (complete) PREPARE_MS else HIDE_MS) hidden = true
         }
         return hidden != before
     }
@@ -45,7 +45,10 @@ class MatchHiding {
     }
 
     companion object {
-        /** Long enough to read the result, and to look at a profile in the middle of a draft. */
+        /** After a complete draft: "Final preparation" takes 17 s, the plan and the build are for exactly that. The fight
+         * begins about 27 s after the draft (measured in a recorded one), so nothing of ours lies over it. */
+        const val PREPARE_MS = 18_000L
+        /** Long enough to look at a profile in the middle of a draft. */
         const val HIDE_MS = 6_000L
         const val UNNAMED_MS = 12_000L
     }

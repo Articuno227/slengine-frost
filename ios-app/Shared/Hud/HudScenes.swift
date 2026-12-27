@@ -66,6 +66,7 @@ enum HudScenes {
             d["hoverBlueDeltaText"] = num("+2,8")
         case "done":
             d["phase"] = "finished"
+            d["myBlueSlot"] = 2
             for k in ["topPickKey", "topPickName", "topPickWinPercent", "topInstantDeltaText", "topReply", "openCounterKey"] { d[k] = nil }
             d["topPickReasons"] = [String]()
             d["alternatives"] = [[String: Any]]()
@@ -74,7 +75,7 @@ enum HudScenes {
             course += [["team": "blau", "key": "GUS", "chance": 0.56], ["team": "rot", "key": "PEARL", "chance": 0.55]]
             d["course"] = course
             d["blueWinChance"] = 0.55
-            d["duels"] = (d["duels"] as! [[String: Any]]) + [["own": "GUS", "enemy": "NAJIA", "points": 1.2], ["own": "GUS", "enemy": "BERRY", "points": 4.1], ["own": "GUS", "enemy": "PEARL", "points": -0.8], ["own": "MANDY", "enemy": "PEARL", "points": 2.2], ["own": "MAX", "enemy": "PEARL", "points": -3.1]]
+            d["duels"] = (d["duels"] as! [[String: Any]]) + [["own": "GUS", "enemy": "NAJIA", "points": 1.2], ["own": "GUS", "enemy": "BERRY", "points": 4.1], ["own": "GUS", "enemy": "PEARL", "points": -1.8], ["own": "MANDY", "enemy": "PEARL", "points": 2.2], ["own": "MAX", "enemy": "PEARL", "points": -3.1]]
         default: break
         }
         return decode(d)

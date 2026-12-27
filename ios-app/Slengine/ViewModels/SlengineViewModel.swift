@@ -202,9 +202,16 @@ final class SlengineViewModel: ObservableObject {
         return own.union(BoostCatalog.shared.boostedKeys)
     }
 
-    /// Power 11 with enough Buffies, what "Only Power 11" filters by.
+    /// What passes "Only Power 11" and "Must have".
     var readyKeys: Set<String> {
-        PickPool.ready(ownedP11Keys, buffies: accountService.activeAccount?.brawlerBuffies, min: settings.minBuffies)
+        PickPool.ready(accountService.activeAccount?.gear ?? OwnedGear(), onlyPower11: settings.onlyPower11, needs: settings.needs, boosted: BoostCatalog.shared.boostedKeys)
+    }
+
+    /// The settings for the engine: without an account nobody knows what the player owns, so "Must have" rests.
+    var engineSettings: SlengineSettings {
+        var s = settings
+        if accountService.activeAccount?.brawlerPowers.isEmpty ?? true { s.needs = BuildNeeds() }
+        return s
     }
 
     var favoriteBrawlerKeys: Set<String> {
@@ -213,7 +220,7 @@ final class SlengineViewModel: ObservableObject {
 
     func syncConfigToBroadcast() {
         liveBridgeServer.updateSyncedConfig(
-            settings: settings,
+            settings: engineSettings,
             comfortKeys: archiveStore.comfortBrawlerKeys,
             p11Keys: readyKeys,
             favoriteKeys: favoriteBrawlerKeys,
@@ -239,6 +246,7 @@ final class SlengineViewModel: ObservableObject {
         pipController.activeLobbyPlayers = accountService.lobbyPlayers
         pipController.refreshEloOverlay(est?.compactSummary, stakes: est?.values, expectedElo: expected)
         pipController.activeEnglish = settings.english
+        pipController.gear = accountService.activeAccount?.gear
         pipController.look = settings.overlay
     }
 
@@ -483,7 +491,7 @@ final class SlengineViewModel: ObservableObject {
                 // Enrich Matchup Matrix + Advantage Breakdown in the background (uses 5-min LRU cache)
                 let snapForEnrich = currentSnapshot
                 if snapForEnrich.phase != .ban {
-                    let activeSettings = settings
+                    let activeSettings = engineSettings
                     let p11Set = readyKeys
                     let favSet = favoriteBrawlerKeys
                     Task { [weak self] in
@@ -570,8 +578,8 @@ final class SlengineViewModel: ObservableObject {
         triggerEvaluation()
     }
 
-    func setMinBuffies(_ count: Int) {
-        settings.minBuffies = count
+    func setNeeds(_ edit: (inout BuildNeeds) -> Void) {
+        edit(&settings.needs)
         saveSettings()
         syncConfigToBroadcast()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -835,7 +843,7 @@ final class SlengineViewModel: ObservableObject {
     func triggerEvaluation(attempt: Int = 0) {
         evalTask?.cancel()
         let snapshot = currentSnapshot
-        let activeSettings = settings
+        let activeSettings = engineSettings
         isEvaluating = true
         errorMessage = nil
 
@@ -892,6 +900,7 @@ final class SlengineViewModel: ObservableObject {
                     expectedElo: expectedElo,
                     onlyP11Active: activeSettings.onlyPower11 && !p11Set.isEmpty,
                     onlyFavoritesActive: activeSettings.onlyFavorites && !favSet.isEmpty,
+                    mustHaveActive: activeSettings.needs.any,
                     p11Keys: p11Set,
                     diagnosticText: liveDiagnosticText
                 )

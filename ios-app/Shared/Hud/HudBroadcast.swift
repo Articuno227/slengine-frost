@@ -79,7 +79,6 @@ extension HudStyles {
         let top = m.top
         x = 110
         let pw: CGFloat = top.partner != nil ? 76 : 116
-        let foot: CGFloat = look.names ? 25 : 0
         for (i, k) in top.keys.enumerated() {
             let key = BrawlerCatalog.canonicalKey(k)
             if look.figures, p.c.has(.figure(key)), let f = FigureCatalog.of(key) {
@@ -90,10 +89,11 @@ extension HudStyles {
                 p.c.draw(.figure(key), in: CGRect(x: b.at(x + pw / 2, y0 + 45) - f.width * z / 2, y: y0 + 3, width: f.width * z, height: f.height * z), alpha: 1)
                 p.c.restore()
             } else { b.head(k, x, pw, y0, h, focus: 0.34) }
-            if look.names {
-                b.plate(x, pw, y0 + h - foot, foot, HudColor.white)
-                let ny = y0 + h - foot / 2
-                p.text(top.names[i], b.at(x + pw / 2, ny), ny, 15, HudColor.ink, .center, room: pw - 14, low: 0.6)
+            let kit = m.kit(k)
+            if look.names || !kit.isEmpty {
+                b.plate(x, pw, y0 + h - 25, 25, HudColor.white)
+                let ny = y0 + h - 12.5
+                p.called(look.names ? top.names[i] : "", kit, b.at(x + pw / 2, ny), ny, 15, 20, HudColor.ink, .center, room: pw - 12, low: 0.6, must: top.partner == nil)
             }
             x += pw + 2
         }
@@ -169,7 +169,9 @@ extension HudStyles {
         let foe = "\(100 - blue)"
         let fw = p.text(foe, s.width - 14, 36, 62, HudColor.red, .right)
         let x0 = 14 + a + 18
-        let room = s.width - 14 - fw - 18 - x0
+        let kit = p.width(of: m.ownKit, 32)
+        if kit > 0 { p.parts(m.ownKit, s.width - 14 - fw - 14 - kit, 36, 32) }
+        let room = s.width - 14 - fw - 18 - x0 - (kit > 0 ? kit + 6 : 0)
         p.text(m.title, x0, 26, 24, HudColor.white, room: room)
         p.text([m.tx("Chance auf den Satz", "Chance to win the set"), m.expected].compactMap { $0 }.joined(separator: " · "), x0, 52, 12.5, HudColor.muted, room: room, heavy: false)
         // How the set can end, the width is the chance.
@@ -193,6 +195,11 @@ extension HudStyles {
             let first = i == 0, last = i == list.count - 1
             b.head(e.0, first ? left - 30 : left, last ? w + 60 : first ? w + 28 : w - 2, 108, 68, focus: 0.34, seen: last ? w - 10 : nil)
             b.plate(first ? left - 30 : left, last ? w + 60 : first ? w + 28 : w - 2, 176, 24, e.1 ? HudColor.blue : HudColor.red)
+            if let row = m.plan?.rows.first(where: { BrawlerCatalog.canonicalKey($0.key) == BrawlerCatalog.canonicalKey(e.0) }) {
+                let word = m.word(row.kind), tw = min(w - 8, p.c.width(word, 11.5, heavy: true) + 12)
+                b.plate(left + 2, tw, 108, 18, HudPen.color(row))
+                p.text(word, b.at(left + 2 + tw / 2, 117), 117, 11.5, HudColor.ink, .center, room: tw - 8, low: 0.7)
+            }
             let t = e.2.map { "\($0)%" } ?? BrawlerCatalog.displayName(for: e.0)
             p.text(t, b.at(left + w / 2, 188), 188, 13.5, HudColor.ink, .center, room: w - 10, low: 0.6)
         }

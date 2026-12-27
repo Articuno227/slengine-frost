@@ -103,6 +103,7 @@ struct LiveBridgePayload: Codable, Equatable {
     var expectedElo: Int? = nil
     var myBlueSlot: Int? = nil
     var onlyFavoritesActive: Bool? = nil
+    var mustHaveActive: Bool? = nil
     var isMyTurnNow: Bool? = nil
     /// How much each pick was weaker than the best one (0…1).
     var pickLosses: [String: Double]? = nil
@@ -112,13 +113,13 @@ struct LiveBridgePayload: Codable, Equatable {
     var openCounterKey: String? = nil
     var duels: [LiveDuel]? = nil
     var course: [LiveCourseStep]? = nil
-    /// The player's own filter applies to this pick (which one: `onlyP11Active`, `onlyFavoritesActive`).
+    /// The player's own filter applies to this pick (which one: `onlyP11Active`, `onlyFavoritesActive`, `mustHaveActive`).
     var ownFilter: Bool? = nil
     /// Nobody from the own filter fits, so the suggestions are the best of all.
     var filterMissed: Bool? = nil
 
     var pool: PickPool? {
-        ownFilter == true ? PickPool(keys: [], power11: onlyP11Active, favorites: onlyFavoritesActive == true) : nil
+        ownFilter == true ? PickPool(keys: [], power11: onlyP11Active, favorites: onlyFavoritesActive == true, equipped: mustHaveActive == true) : nil
     }
 
     /// The number at a rated pick: a clearly weaker one shows what the better pick was worth, never a plus.
@@ -321,6 +322,7 @@ struct LiveBridgePayload: Codable, Equatable {
             dangerCostText: sameMap ? previous?.dangerCostText : nil,
             myBlueSlot: draft.myBlueSlot ?? (sameMap ? previous?.myBlueSlot : nil),
             onlyFavoritesActive: previous?.onlyFavoritesActive,
+            mustHaveActive: previous?.mustHaveActive,
             isMyTurnNow: draft.myBlueSlot != nil ? draft.isMyOwnPickTurn : nil,
             pickLosses: sameMap ? previous?.pickLosses : nil,
             topReply: nextReply.flatMap { usedKeys.contains(BrawlerCatalog.canonicalKey($0)) ? nil : $0 },
@@ -344,6 +346,7 @@ struct LiveBridgePayload: Codable, Equatable {
         expectedElo: Int? = nil,
         onlyP11Active: Bool = false,
         onlyFavoritesActive: Bool = false,
+        mustHaveActive: Bool = false,
         p11Keys: Set<String> = [],
         diagnosticText: String? = nil
     ) -> LiveBridgePayload {
@@ -463,6 +466,7 @@ struct LiveBridgePayload: Codable, Equatable {
                 expectedElo: expectedElo,
                 myBlueSlot: draft.myBlueSlot,
                 onlyFavoritesActive: onlyFavoritesActive,
+                mustHaveActive: mustHaveActive,
                 isMyTurnNow: false,
                 pickLosses: losses,
                 duels: duels,
@@ -591,6 +595,7 @@ struct LiveBridgePayload: Codable, Equatable {
             expectedElo: expectedElo,
             myBlueSlot: draft.myBlueSlot,
             onlyFavoritesActive: onlyFavoritesActive,
+            mustHaveActive: mustHaveActive,
             isMyTurnNow: draft.myBlueSlot != nil ? draft.isMyOwnPickTurn : nil,
             pickLosses: losses,
             topReply: top?.reply(to: evaluation.activeTeam),

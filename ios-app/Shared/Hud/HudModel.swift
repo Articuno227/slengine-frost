@@ -22,6 +22,8 @@ struct HudMove: Equatable {
     var chance: Int?
     var reply: String?
     var reason: String
+    /// "Star Power missing", takes the place of the reason while the build is shown.
+    var note: String?
 
     var keys: [String] { [key] + (partner.map { [$0] } ?? []) }
     var names: [String] { [name] + (partner.map { [partnerName ?? BrawlerCatalog.displayName(for: $0)] } ?? []) }
@@ -52,6 +54,13 @@ struct HudModel: Equatable {
     var duels: [LiveDuel] = []
     var course: [LiveCourseStep] = []
     var english = false
+    /// Gadget and Star Power of the player's own suggestions, by canonical key.
+    var kits: [String: [BuildPart]] = [:]
+    /// The player's own pick and its whole build, once the draft is complete and the game asks for it.
+    var own: String?
+    var ownKit: [BuildPart] = []
+    /// Whom to target, avoid and protect in the finished draft.
+    var plan: DraftPlan?
 
     var top: HudMove { moves[0] }
 
@@ -65,7 +74,27 @@ struct HudModel: Equatable {
         return english ? L("Clearly behind") : "Klar hinten"
     }
 
-    static func from(_ p: LiveBridgePayload, english: Bool, expectedElo: Int?) -> HudModel {
+    func kit(_ key: String) -> [BuildPart] { kits[BrawlerCatalog.canonicalKey(key)] ?? [] }
+
+    /// As the settings want it: with the build and what is missing for it, or without a trace of it.
+    func dressed(build: Bool) -> HudModel {
+        var m = self
+        if build { for i in m.moves.indices { if let n = m.moves[i].note { m.moves[i].reason = n } } } else { m.kits = [:]; m.ownKit = [] }
+        return m
+    }
+
+    /// Icons that have to be loaded.
+    var partURLs: [(url: String, plain: String)] { (kits.values.flatMap { $0 } + ownKit).map { ($0.url, $0.plain) } }
+
+    func word(_ k: DraftPlan.Kind) -> String {
+        switch k {
+        case .target: return tx("Ziel", "Target")
+        case .avoid: return tx("Meiden", "Avoid")
+        case .protect: return tx("Schützen", "Protect")
+        }
+    }
+
+    static func from(_ p: LiveBridgePayload, english: Bool, expectedElo: Int?, gear: OwnedGear? = nil) -> HudModel {
         func tx(_ de: String, _ en: String) -> String { english ? L(en) : de }
         let blue = min(99, max(1, Int((p.blueWinChance * 100).rounded())))
         var m = HudModel(mode: .wait, title: "", blue: blue, english: english)
@@ -85,6 +114,9 @@ struct HudModel: Equatable {
             if let v = p.expectedElo ?? expectedElo {
                 m.expected = tx("Erwartet", "Expected") + " " + (v > 0 ? "+\(v)" : v < 0 ? "−\(-v)" : "±0")
             }
+            if let i = p.myBlueSlot, p.bluePicks.indices.contains(i), !p.bluePicks[i].isEmpty { m.own = p.bluePicks[i] }
+            m.ownKit = m.own.map { BuildAdvice.of($0, map: p.mapKey, gear: gear) } ?? []
+            m.plan = DraftPlan.of(m.duels, own: m.own)
             return m
         }
         let ban = p.phase == "ban"
@@ -142,6 +174,15 @@ struct HudModel: Equatable {
                 key: a.key, name: a.name, partner: a.partnerKey, partnerName: a.partnerName, gain: g,
                 color: g.hasPrefix("−") && v >= 3 ? HudColor.red : HudColor.white, chance: ofBlue(a.winPercent), reply: a.reply, reason: a.reason
             )
+        }
+        // The build only for the player's own turn; what is missing only where it is clear whom it is about.
+        if !enemy, !mate {
+            for i in m.moves.indices {
+                for k in m.moves[i].keys { m.kits[BrawlerCatalog.canonicalKey(k)] = BuildAdvice.of(k, map: p.mapKey, gear: gear) }
+                if m.moves[i].partner == nil { m.moves[i].note = BuildAdvice.note(m.kit(m.moves[i].key), english: english) }
+            }
+            if let looked = p.hoveringBlue { m.kits[BrawlerCatalog.canonicalKey(looked)] = BuildAdvice.of(looked, map: p.mapKey, gear: gear) }
+            m.kits = m.kits.mapValues { $0.filter { $0.kind != .hypercharge } }
         }
         if let looked = enemy ? p.hoveringRed : p.hoveringBlue, let grade = enemy ? p.hoverRedGrade : p.hoverBlueGrade {
             m.hoverGrade = grade

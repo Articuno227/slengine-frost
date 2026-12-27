@@ -16,7 +16,7 @@ final class HudStyles {
     init(_ canvas: HudCanvas, _ look: OverlayLook, _ m: HudModel, fresh: HudFresh? = nil, enter: CGFloat = 1, roll: @escaping (String, Double) -> Double = { _, v in v }) {
         p = HudPen(canvas, look, roll: roll)
         self.look = look
-        raw = m
+        raw = m.dressed(build: look.build)
         self.fresh = look.pickMessage && m.mode != .done ? fresh : nil
         self.enter = enter
     }
@@ -64,10 +64,11 @@ final class HudStyles {
         let m = raw.shown
         let dock = look.style == .dock
         let two = m.moves.first?.partner != nil && fresh == nil
-        let b: CGFloat = m.mode == .done ? 112 : two ? (dock ? 138 : 128) : dock ? 82 : 92
+        let built = !dock && fresh == nil && m.mode == .pick && m.top.keys.contains { !m.kit($0).isEmpty }
+        let b: CGFloat = m.mode == .done ? 112 : two ? (dock ? 138 : 128) : dock ? 82 : built ? 102 : 92
         let bar = CGRect(b, 0, s.width - 6, s.height)
         let cy = s.height / 2
-        let label = !dock && look.names
+        let label = !dock && (look.names || built)
 
         if let h = fresh {
             p.icon(h.key, .square(b / 2, cy, min(62, s.height - 14)), ring: h.team == .blue ? HudColor.blue : HudColor.red)
@@ -81,6 +82,7 @@ final class HudStyles {
         case .done:
             p.percent("blue", m.blue, b / 2 + 2, cy - 7, 40, HudColor.blue, .center)
             p.text(m.tx("Satz", "Set"), b / 2 + 2, cy + 22, 12, HudColor.muted, .center, heavy: false)
+            if m.plan != nil || !m.ownKit.isEmpty { ending(m, bar, dock); return }
             let w: CGFloat = dock ? 56 : 0
             if dock {
                 let start = columns(outcomes(m, w), bar, room: w * 4)
@@ -103,11 +105,41 @@ final class HudStyles {
                 let cx = b / 2 + 2 + (CGFloat(i) - CGFloat(keys.count - 1) / 2) * step
                 let field = CGRect(cx - size / 2 - 5, 4, cx + size / 2 + 5, label ? 76 : s.height - 4)
                 if !p.figure(k, field) { p.icon(k, .square(cx, iy, size)) }
-                if label { p.text(m.top.names[i], cx, 87, 12, HudColor.white, .center, room: keys.count == 1 ? b - 6 : size + 2) }
+                if label { p.called(look.names ? m.top.names[i] : "", m.kit(k), cx, 87, 12, look.names ? 15 : 18, HudColor.white, .center, room: keys.count == 1 ? b - 4 : size + 2, must: keys.count == 1) }
             }
             p.tag(m, 5, 4, room: b - 8)
             m.mode == .ban ? bans(m, bar, dock) : pick(m, bar, dock)
         }
+    }
+
+    /// The finished draft: the own build and whom to target, avoid and protect. How the set can end stands back for it.
+    private func ending(_ m: HudModel, _ bar: CGRect, _ dock: Bool) {
+        let rows = m.plan?.rows ?? []
+        let s: CGFloat = 25, kit = p.width(of: m.ownKit, s)
+        if dock {
+            var cols: [Col] = []
+            if kit > 0 { cols.append(Col(w: kit + 18) { [p, look] r in
+                p.parts(m.ownKit, r.minX + 9, r.midY - 9, s)
+                p.text(look.names ? BrawlerCatalog.displayName(for: m.own ?? "") : m.tx("Dein Build", "Your build"), r.midX, r.midY + 17, 11, HudColor.muted, .center, room: r.width - 6, heavy: false)
+            }) }
+            cols += rows.map { row in Col(w: 57) { [p] r in p.planCol(m, row, r.midX, r.midY, r.width, 28) } }
+            let start = columns(cols, bar, room: bar.width - 70)
+            verdict(m, CGRect(bar.minX + 4, 0, start - 6, bar.maxY))
+            return
+        }
+        if kit > 0 { p.parts(m.ownKit, bar.maxX - kit - 2, 17, s) }
+        p.text(m.title, bar.minX + 4, 17, 16, HudColor.white, room: bar.width - 8 - (kit > 0 ? kit + 10 : 0), low: 0.6)
+        guard !rows.isEmpty else {
+            for (i, v) in m.outcomes.enumerated() {
+                let cx = bar.minX + 4 + (bar.width - 8) / 4 * (CGFloat(i) + 0.5)
+                p.text(Bo3SetDistribution.labels[i], cx, 57, 12, HudPen.outcomeColors[i], .center)
+                p.text("\(v)%", cx, 76, 13, HudColor.white, .center, room: 48)
+            }
+            return
+        }
+        p.ruler(34, bar.minX + 4, bar.maxX - 2)
+        let w = (bar.width - 6) / CGFloat(rows.count)
+        for (i, row) in rows.enumerated() { p.planCol(m, row, bar.minX + 4 + w * (CGFloat(i) + 0.5), 66, w, 33, 12) }
     }
 
     private func verdict(_ m: HudModel, _ r: CGRect) {
@@ -136,7 +168,8 @@ final class HudStyles {
     private func pick(_ m: HudModel, _ bar: CGRect, _ dock: Bool) {
         let top = m.top
         let cy = bar.midY
-        let gw: CGFloat = dock ? 78 : 82
+        let built = !dock && !m.kits.isEmpty
+        let gw: CGFloat = dock ? 78 : built ? 76 : 82
         let mid = bar.minX + gw / 2
         if dock { p.text(top.gain, mid, cy, 34, top.color, .center, room: gw - 8) } else {
             p.text(top.gain, mid, top.chance == nil ? cy : cy - 9, 34, top.color, .center, room: gw - 6)
@@ -161,7 +194,7 @@ final class HudStyles {
         let foe = m.enemy ? HudColor.blue : HudColor.red
         let gap: CGFloat = 15
         func small(_ key: String, _ label: String, _ color: UInt32) -> Col {
-            Col(w: 52) { [p] r in
+            Col(w: 51) { [p] r in
                 p.round(key, r.midX, r.midY - 10, 28, foe)
                 p.text(label, r.midX, r.midY + gap + 2, 11, color, .center, room: r.width - 4, heavy: false)
             }
@@ -235,6 +268,30 @@ final class HudStyles {
             p.percent("blue", m.blue, cx, 42, 48, HudColor.blue, .center)
             p.text(m.title, cx, 78, 17, HudColor.white, .center, room: room)
             if let e = m.expected { p.text(e, cx, 98, 12.5, HudColor.muted, .center, room: room, heavy: false) }
+            if m.plan != nil || !m.ownKit.isEmpty {
+                let kit = p.width(of: m.ownKit, 28)
+                p.parts(m.ownKit, cx - kit / 2, 126, 28)
+                let top: CGFloat = kit > 0 ? 148 : 114
+                if let plan = m.plan {
+                    let h = min(60, (s.height - 4 - top) / CGFloat(plan.rows.count)), d = min(30, h - 7)
+                    for (i, row) in plan.rows.enumerated() {
+                        let y = top + (CGFloat(i) + 0.5) * h
+                        p.ruler(y - h / 2, 8, s.width - 8)
+                        p.text(m.word(row.kind), 10, y, 13, HudPen.color(row), room: 53, low: 0.7)
+                        p.icon(row.key, .square(s.width - 10 - d * 0.8 - 6 - d / 2, y, d))
+                        if let o = row.other { p.round(o, s.width - 10 - d * 0.4, y, d * 0.8, HudPen.ring(row)) } else {
+                            p.text(SlengineAnalytics.formatPoints(row.points / 100, english: m.english), s.width - 8, y, 12, HudPen.color(row), .right, room: d * 0.8 + 3, low: 0.6)
+                        }
+                    }
+                } else {
+                    for (i, v) in m.outcomes.enumerated() {
+                        let y = 164 + CGFloat(i) * 25
+                        p.text(Bo3SetDistribution.labels[i], 14, y, 14, HudPen.outcomeColors[i])
+                        p.text("\(v)%", s.width - 14, y, 14, HudColor.white, .right)
+                    }
+                }
+                return
+            }
             for (i, v) in m.outcomes.enumerated() {
                 let y = 132 + CGFloat(i) * 34
                 p.ruler(y - 17, 10, s.width - 10)
@@ -252,7 +309,20 @@ final class HudStyles {
             }
             p.tag(m, 6, 6, room: s.width - 60)
             if let v = top.chance { p.percent("chance", v, s.width - 7, 13, 14, HudColor.white, .right) } else if ban { p.text(m.sub, s.width - 7, 13, 14, HudColor.white, .right) }
-            if look.names {
+            let kits = keys.map(m.kit)
+            if look.names, keys.count == 1 {
+                p.called(top.name, kits[0], cx, 116, 17, 19, HudColor.white, .center, room: room, low: 0.6)
+                p.text(top.reason, cx, 135, 12, top.chance == nil && !ban ? top.color : HudColor.muted, .center, room: room, heavy: false)
+            } else if keys.count > 1, !kits[0].isEmpty || !kits[1].isEmpty {
+                for (i, k) in kits.enumerated() {
+                    let x = cx + (CGFloat(i) - 0.5) * 64
+                    if look.names { p.text(top.names[i], x, 113, 12, HudColor.white, .center, room: 60, low: 0.6) }
+                    p.parts(k, x - p.width(of: k, 20) / 2, look.names ? 133 : 122, 20)
+                }
+            } else if !look.names, let kit = kits.first, !kit.isEmpty {
+                p.parts(kit, cx - p.width(of: kit, 22) / 2, 116, 22)
+                p.text(top.reason, cx, 136, 12, HudColor.muted, .center, room: room, heavy: false)
+            } else if look.names {
                 p.text(top.names.joined(separator: " + "), cx, 116, 17, HudColor.white, .center, room: room, low: 0.6)
                 p.text(top.reason, cx, 135, 12, top.chance == nil && !ban ? top.color : HudColor.muted, .center, room: room, heavy: false)
             } else {

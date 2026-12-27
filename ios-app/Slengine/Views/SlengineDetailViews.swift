@@ -266,19 +266,14 @@ struct MePage: View {
     private var poolCard: some View {
         let p11 = viewModel.readyKeys
         let favs = viewModel.favoriteBrawlerKeys
-        let pool = PickPool.of(viewModel.settings, p11Keys: p11, favoriteKeys: favs)
+        let pool = PickPool.of(viewModel.engineSettings, p11Keys: p11, favoriteKeys: favs)
         let cups = accountService.activeAccount?.brawlerTrophies ?? [:]
         let first = (pool?.keys ?? []).sorted { (cups[$0] ?? 0) != (cups[$1] ?? 0) ? (cups[$0] ?? 0) > (cups[$1] ?? 0) : $0 < $1 }.prefix(5)
         return VStack(alignment: .leading, spacing: 14) {
             GroupTitle(text: english ? L("Suggestions for your pick") : "Vorschläge für deinen Pick")
-            if !p11.isEmpty {
+            if let gear = accountService.activeAccount?.gear, !gear.powers.isEmpty {
                 SwitchLine(title: english ? L("Only Power 11") : "Nur Power 11", isOn: Binding(get: { viewModel.settings.onlyPower11 }, set: { _ in viewModel.toggleOnlyPower11() }))
-                if viewModel.settings.onlyPower11, accountService.activeAccount?.brawlerBuffies?.isEmpty == false {
-                    HStack(spacing: 12) {
-                        Text(verbatim: "Buffies").font(.sles(14)).foregroundStyle(SlesdraftsTheme.textSecondary)
-                        SlesSegmented(options: [english ? L("Any") : "Egal", "1+", "2+", english ? L("All 3") : "Alle 3"], selected: viewModel.settings.minBuffies, height: 40) { viewModel.setMinBuffies($0) }
-                    }
-                }
+                mustHave(gear)
             }
             SwitchLine(title: english ? L("Only favorites") : "Nur Favoriten", isOn: Binding(get: { viewModel.settings.onlyFavorites && !favs.isEmpty }, set: { on in
                 if viewModel.settings.onlyFavorites != on { viewModel.toggleOnlyFavorites() }
@@ -301,9 +296,63 @@ struct MePage: View {
         .slesCard(cornerRadius: 20, padding: 14)
     }
 
+    /// Only brawlers on which the player owns all of this are suggested. Each tile is on or off, the Buffies are counted.
+    @ViewBuilder private func mustHave(_ gear: OwnedGear) -> some View {
+        let needs = viewModel.settings.needs
+        if !gear.missing.isEmpty || !gear.buffies.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(english ? L("Must have") : "Muss haben").font(.sles(15, .bold)).foregroundStyle(SlesdraftsTheme.textPrimary)
+                    Spacer(minLength: 8)
+                    if needs.any {
+                        Button { viewModel.setNeeds { $0 = BuildNeeds() } } label: {
+                            Text(english ? L("Any") : "Egal").font(.sles(14)).foregroundStyle(SlesdraftsTheme.textSecondary).padding(.horizontal, 10).padding(.vertical, 6).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .frame(minHeight: 32)
+                if !gear.missing.isEmpty {
+                    HStack(spacing: 8) {
+                        needTile("gadget", "Gadget", needs.gadget) { viewModel.setNeeds { $0.gadget.toggle() } }
+                        needTile("starpower", "Star Power", needs.starPower) { viewModel.setNeeds { $0.starPower.toggle() } }
+                        needTile("hypercharge", "Hypercharge", needs.hypercharge) { viewModel.setNeeds { $0.hypercharge.toggle() } }
+                    }
+                }
+                if !gear.buffies.isEmpty {
+                    HStack(spacing: 12) {
+                        Text(verbatim: "Buffies").font(.sles(14)).foregroundStyle(SlesdraftsTheme.textSecondary)
+                        SlesSegmented(options: ["0+", "1+", "2+", english ? L("All 3") : "Alle 3"], selected: needs.buffies, height: 40) { n in viewModel.setNeeds { $0.buffies = n } }
+                    }
+                }
+            }
+        }
+    }
+
+    private func needTile(_ picture: String, _ label: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return Button(action: action) {
+            VStack(spacing: 5) {
+                AsyncImage(url: URL(string: "https://slesdrafts.com/img/icons/\(picture).png")) { $0.resizable().scaledToFit() } placeholder: { Color.clear }
+                    .frame(width: 26, height: 26)
+                Text(verbatim: label).font(.sles(12.5, .bold)).foregroundStyle(on ? SlesdraftsTheme.background : SlesdraftsTheme.textPrimary).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .padding(.horizontal, 4)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity)
+            .background(shape.fill(on ? SlesdraftsTheme.textPrimary : SlesdraftsTheme.surfaceElevated))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
     private func poolText(_ pool: PickPool?) -> String {
         guard let pool else { return english ? L("All brawlers to choose from. Teammates and enemies always use all of them.") : "Alle Brawler zur Wahl. Bei Mates und Gegnern zählen immer alle." }
-        if pool.keys.isEmpty { return english ? L("None of your favorites fits these filters.") : "Keiner deiner Favoriten passt zu diesen Filtern." }
+        if pool.keys.isEmpty {
+            if pool.favorites { return english ? L("None of your favorites fits these filters.") : "Keiner deiner Favoriten passt zu diesen Filtern." }
+            return english ? L("None of your brawlers has all of this.") : "Keiner deiner Brawler hat das alles."
+        }
         if pool.keys.count == 1 { return english ? L("One brawler to choose from") : "1 Brawler zur Wahl" }
         return english ? L("\(pool.keys.count) brawlers to choose from") : "\(pool.keys.count) Brawler zur Wahl"
     }

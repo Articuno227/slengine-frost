@@ -49,6 +49,8 @@ targets:
         buildPhase: resources
       - path: Resources/figuren.json
         buildPhase: resources
+      - path: Resources/builds.json
+        buildPhase: resources
       - path: Resources/OfficialAssets
         type: group
         buildPhase: resources

@@ -1,4 +1,5 @@
 import Foundation
+import CoreImage
 import UIKit
 
 /// Fast memory + disk cache for Brawlify brawler portraits AND Brawl Stars map thumbnails.
@@ -86,6 +87,44 @@ final class BrawlerPortraitCache: ObservableObject {
             let cacheId = "f:\(key)"
             guard !inFlightKeys.contains(cacheId), cachedFigure(for: key) == nil, let figure = FigureCatalog.of(key) else { continue }
             download(url: figure.url, cacheId: cacheId, diskURL: figureDir?.appendingPathComponent("\(key).png"), onLoaded: onLoaded)
+        }
+    }
+
+    // MARK: - Gadget, Star Power and Hypercharge icons
+
+    private func partFile(_ url: String) -> URL? { figureDir?.appendingPathComponent("part-" + (url as NSString).lastPathComponent) }
+
+    /// `grey` = the player does not own it.
+    func cachedPart(_ url: String, grey: Bool) -> UIImage? {
+        let cacheId = "t:\(url)"
+        if grey, let img = memoryCache.object(forKey: "g\(cacheId)" as NSString) { return img }
+        var found = memoryCache.object(forKey: cacheId as NSString)
+        if found == nil, !missingDiskKeys.contains(cacheId) {
+            if let file = partFile(url), let data = try? Data(contentsOf: file), let img = UIImage(data: data) {
+                memoryCache.setObject(img, forKey: cacheId as NSString)
+                found = img
+            } else { missingDiskKeys.insert(cacheId) }
+        }
+        guard grey, let img = found else { return found }
+        let plain = Self.withoutColor(img) ?? img
+        memoryCache.setObject(plain, forKey: "g\(cacheId)" as NSString)
+        return plain
+    }
+
+    private static func withoutColor(_ img: UIImage) -> UIImage? {
+        guard let input = CIImage(image: img), let filter = CIFilter(name: "CIColorControls") else { return nil }
+        filter.setValue(input, forKey: kCIInputImageKey)
+        filter.setValue(0, forKey: kCIInputSaturationKey)
+        guard let out = filter.outputImage, let cg = CIContext().createCGImage(out, from: input.extent) else { return nil }
+        return UIImage(cgImage: cg)
+    }
+
+    /// The icon with the rainbow edge comes from our server; if it is not there the plain one is loaded.
+    func prefetchParts(_ parts: [(url: String, plain: String)], onLoaded: (() -> Void)? = nil) {
+        for address in Set(parts.flatMap { [$0.url, $0.plain] }) {
+            let cacheId = "t:\(address)"
+            guard !inFlightKeys.contains(cacheId), cachedPart(address, grey: false) == nil, let url = URL(string: address) else { continue }
+            download(url: url, cacheId: cacheId, diskURL: partFile(address), onLoaded: onLoaded)
         }
     }
 

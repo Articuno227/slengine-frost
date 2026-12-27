@@ -31,6 +31,7 @@ struct LiveBridgeControlReply: Codable, Equatable {
     var lockedRedPicks: [String]? = nil
     var lockedBans: [String]? = nil
     var lang: String? = nil
+    var needs: BuildNeeds? = nil
 }
 
 /// Extension-safe loopback client used by `SlengineBroadcast` to push live updates
@@ -215,6 +216,7 @@ final class LiveBridgeClient {
             SlesLang.current = next.language
             next.onlyPower11 = reply.onlyPower11
             next.onlyFavorites = reply.onlyFavorites ?? false
+            next.needs = reply.needs ?? BuildNeeds()
             _syncedSettings = next
             _comfortKeys = Set(reply.comfortKeys.map { BrawlerCatalog.canonicalKey($0) })
             _p11Keys = Set(reply.p11Keys.map { BrawlerCatalog.canonicalKey($0) })

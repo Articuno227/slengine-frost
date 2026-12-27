@@ -197,6 +197,56 @@ final class HudPen {
         text(m.tag, x + w / 2, y + 7, 10, HudColor.ink, .center, room: w - 4, low: 0.6)
     }
 
+    // The build and the plan
+
+    static let partGap: CGFloat = 2
+    func width(of kit: [BuildPart], _ s: CGFloat) -> CGFloat { kit.isEmpty ? 0 : CGFloat(kit.count) * (s + Self.partGap) - Self.partGap }
+
+    /// Icons side by side from `x`, centred on `cy`; grey = not owned.
+    func parts(_ kit: [BuildPart], _ x: CGFloat, _ cy: CGFloat, _ s: CGFloat) {
+        for (i, p) in kit.enumerated() {
+            let r = CGRect(x: x + CGFloat(i) * (s + Self.partGap), y: cy - s / 2, width: s, height: s)
+            let first = HudImage.part(p.url, grey: !p.owned)
+            c.draw(c.has(first) ? first : .part(p.plain, grey: !p.owned), in: r, alpha: p.owned ? 1 : 0.47)
+        }
+    }
+
+    /// The name with the build beside it, without a name the build in its place. `x` is the left end or the middle.
+    /// With `must` off the brawler's picture is right above it: a name for which there is no room then gives way to the build.
+    func called(_ name: String, _ kit: [BuildPart], _ x: CGFloat, _ cy: CGFloat, _ size: CGFloat, _ s: CGFloat, _ color: UInt32, _ align: Align = .left, room: CGFloat, low: CGFloat = 0.72, must: Bool = true) {
+        let full = width(of: kit, s), gap: CGFloat = 4
+        if name.isEmpty { parts(kit, align == .center ? x - full / 2 : x, cy, s); return }
+        let named = c.width(name, size, heavy: true)
+        if kit.isEmpty { text(name, x, cy, size, color, align, room: room, low: low); return }
+        if !must, named * low > room - full - gap { called("", kit, x, cy, size, s, color, align, room: room); return }
+        let nw = min(named, room - full - gap)
+        let left = align == .center ? x - (nw + gap + full) / 2 : x
+        let drawn = text(name, left, cy, size, color, room: nw, low: low)
+        parts(kit, left + drawn + gap, cy, s)
+    }
+
+    static func color(_ row: DraftPlan.Row) -> UInt32 { row.kind == .target ? HudColor.green : row.kind == .avoid ? HudColor.red : HudColor.white }
+    /// Colour of the team that `other` belongs to.
+    static func ring(_ row: DraftPlan.Row) -> UInt32 { row.kind == .protect ? HudColor.red : HudColor.blue }
+
+    /// One line of the plan: word, picture, name, whom it is about, and the points of the duel.
+    func planLine(_ m: HudModel, _ row: DraftPlan.Row, _ r: CGRect, wordW: CGFloat, _ s: CGFloat, _ size: CGFloat) {
+        let cy = r.midY
+        text(m.word(row.kind), r.minX, cy, size, Self.color(row), room: wordW - 6, low: 0.7)
+        icon(row.key, CGRect(x: r.minX + wordW, y: cy - s / 2, width: s, height: s))
+        var right = r.maxX - text(SlengineAnalytics.formatPoints(row.points / 100, english: m.english), r.maxX, cy, size, row.points > 0 ? HudColor.green : HudColor.red, .right) - 8
+        if let o = row.other { round(o, right - s * 0.4, cy, s * 0.8, Self.ring(row)); right -= s * 0.8 + 6 }
+        if look.names { text(BrawlerCatalog.displayName(for: row.key), r.minX + wordW + s + 7, cy, size, HudColor.white, room: right - r.minX - wordW - s - 7) }
+    }
+
+    /// The same as a column: pictures above, the word below.
+    func planCol(_ m: HudModel, _ row: DraftPlan.Row, _ cx: CGFloat, _ cy: CGFloat, _ w: CGFloat, _ s: CGFloat, _ size: CGFloat = 11) {
+        let small = s * 0.72, all = s + (row.other == nil ? 0 : small + 2)
+        icon(row.key, CGRect(x: cx - all / 2, y: cy - s / 2 - size * 0.7, width: s, height: s))
+        if let o = row.other { round(o, cx + all / 2 - small / 2, cy - size * 0.7, small, Self.ring(row)) }
+        text(m.word(row.kind), cx, cy + s / 2 + 3, size, Self.color(row), .center, room: w - 4)
+    }
+
     // Shared contents
 
     /// Name and reason of the suggestion, or the rating of the brawler that is looked at.
@@ -205,15 +255,21 @@ final class HudPen {
         let second = top.chance == nil && m.mode == .pick ? top.color : HudColor.muted
         if !look.names {
             let why = m.mode == .ban ? m.tx("Bester Ban", "Best ban") : top.reason
-            if !why.isEmpty { lines(why, r.minX, r.midY, size, room: r.width, second == HudColor.muted ? HudColor.white : second, limit: 2) }
+            let kit = m.top.keys.flatMap(m.kit)
+            if !kit.isEmpty, top.names.count == 1 {
+                parts(kit, r.minX, r.midY - size * 0.72, 22)
+                text(why, r.minX, r.midY + size * 0.95, size * 0.88, second, room: r.width, heavy: false)
+            } else if !kit.isEmpty {
+                for (i, k) in top.keys.enumerated() { icon(k, CGRect(x: r.minX, y: r.midY + (i == 0 ? -24 : 2), width: 22, height: 22)); parts(m.kit(k), r.minX + 28, r.midY + (i == 0 ? -13 : 13), 22) }
+            } else if !why.isEmpty { lines(why, r.minX, r.midY, size, room: r.width, second == HudColor.muted ? HudColor.white : second, limit: 2) }
         } else if top.names.count > 1 {
-            text(top.names[0], r.minX, r.midY - size * 0.62, size, HudColor.white, room: r.width)
-            text(top.names[1], r.minX, r.midY + size * 0.66, size, HudColor.white, room: r.width)
+            called(top.names[0], m.kit(top.keys[0]), r.minX, r.midY - size * 0.72, size, 17, HudColor.white, room: r.width, low: 0.66)
+            called(top.names[1], m.kit(top.keys[1]), r.minX, r.midY + size * 0.76, size, 17, HudColor.white, room: r.width, low: 0.66)
         } else if !top.reason.isEmpty {
-            text(top.name, r.minX, r.midY - size * 0.66, size * 1.15, HudColor.white, room: r.width)
+            called(top.name, m.kit(top.key), r.minX, r.midY - size * 0.66, size * 1.15, 19, HudColor.white, room: r.width)
             text(top.reason, r.minX, r.midY + size * 0.74, size * 0.88, second, room: r.width, heavy: false)
         } else {
-            text(top.name, r.minX, r.midY, size * 1.2, HudColor.white, room: r.width)
+            called(top.name, m.kit(top.key), r.minX, r.midY, size * 1.2, 20, HudColor.white, room: r.width)
         }
     }
 

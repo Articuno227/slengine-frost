@@ -16,11 +16,11 @@ class MatchHidingTest {
         run(draft = true, complete = false, from = 60, until = 70)
         run(draft = true, complete = true, from = 70, until = 90)
         assertFalse("still on the draft screen", m.hidden)
-        run(draft = false, complete = true, from = 90, until = 95)
-        assertFalse(m.hidden)
-        run(draft = false, complete = true, from = 95, until = 98)
+        run(draft = false, complete = true, from = 90, until = 107)
+        assertFalse("the final preparation takes 17 s", m.hidden)
+        run(draft = false, complete = true, from = 107, until = 110)
         assertTrue(m.hidden)
-        assertTrue("the next draft", !m.picture(true, false, 98_000, true) && m.picture(true, false, 98_200, true))
+        assertTrue("the next draft", !m.picture(true, false, 110_000, true) && m.picture(true, false, 110_200, true))
         assertFalse(m.hidden)
     }
 
@@ -28,7 +28,7 @@ class MatchHidingTest {
     @Test fun finalPreparationDoesNotBringItBack() {
         run(draft = true, complete = false, from = 0, until = 5)
         var changes = 0
-        for (i in 0 until 100) if (m.picture(draft = i % 7 > 3, complete = true, nowMs = 5_000L + i * 200L, on = true)) changes++
+        for (i in 0 until 150) if (m.picture(draft = i % 7 > 3, complete = true, nowMs = 5_000L + i * 200L, on = true)) changes++
         assertTrue(m.hidden)
         assertTrue("$changes", changes == 1)
     }
@@ -43,14 +43,14 @@ class MatchHidingTest {
 
     @Test fun byHandAndSwitchedOff() {
         run(draft = true, complete = false, from = 0, until = 5)
-        run(draft = false, complete = true, from = 5, until = 15)
+        run(draft = false, complete = true, from = 5, until = 25)
         assertTrue(m.show())
-        run(draft = false, complete = true, from = 15, until = 90)
+        run(draft = false, complete = true, from = 25, until = 90)
         assertFalse("asked back: stays", m.hidden)
         run(draft = true, complete = false, from = 90, until = 95)
-        run(draft = false, complete = true, from = 95, until = 105)
+        run(draft = false, complete = true, from = 95, until = 115)
         assertTrue(m.hidden)
-        assertTrue("switched off while hidden", m.picture(false, true, 105_000, false))
+        assertTrue("switched off while hidden", m.picture(false, true, 115_000, false))
         assertFalse(m.hidden)
     }
 

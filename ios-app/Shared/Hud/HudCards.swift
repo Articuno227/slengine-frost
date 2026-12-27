@@ -82,13 +82,16 @@ extension HudStyles {
                 p.picture(k, f, focus: 0.32)
             }
             c.restore()
-            if look.names, first {
-                let nw = min(c.width(v.names[j], 12, heavy: true), r.width - 14) + 12
+            let kit = first ? m.kit(k) : []
+            if first, look.names || !kit.isEmpty {
+                let name = look.names ? v.names[j] : "", s: CGFloat = 15
+                let kw = kit.isEmpty ? 0 : p.width(of: kit, s) + (name.isEmpty ? 0 : 4)
+                let nw = min((name.isEmpty ? 0 : c.width(name, 12, heavy: true)) + kw, r.width - 14) + 12
                 c.save()
                 c.clip(.round(f, 0))
                 p.box(CGRect(f.minX - 8, f.maxY - 18, f.minX + nw, f.maxY + 8), 7, HudColor.bg)
                 c.restore()
-                p.text(v.names[j], f.minX + 5, f.maxY - 8.5, 12, HudColor.white, room: r.width - 14)
+                p.called(name, kit, f.minX + 5, f.maxY - 8.5, 12, s, HudColor.white, room: r.width - 14)
             }
         }
         c.restore()
@@ -174,6 +177,34 @@ extension HudStyles {
 
     private func result(_ m: HudModel) {
         let v = p.roll("blue", Double(m.blue))
+        if m.plan != nil || !m.ownKit.isEmpty {
+            p.text("\(Int(v.rounded()))%", 14, 24, 30, HudColor.blue)
+            p.text("\(100 - Int(v.rounded()))%", 247, 24, 30, HudColor.red, .right)
+            p.text(m.title, 130, m.expected == nil ? 24 : 17, 14, HudColor.white, .center, room: 108, low: 0.6)
+            if let e = m.expected { p.text(e, 130, 34, 11, HudColor.muted, .center, room: 108, heavy: false) }
+            if let own = m.own, !m.ownKit.isEmpty {
+                let kit = p.width(of: m.ownKit, 27)
+                p.icon(own, CGRect(x: 14, y: 50, width: 30, height: 30))
+                if look.names { p.text(BrawlerCatalog.displayName(for: own), 51, 65, 14, HudColor.white, room: 246 - kit - 8 - 51) }
+                p.parts(m.ownKit, 246 - kit, 65, 27)
+            } else {
+                strip(m, 66)
+            }
+            p.ruler(87, 14, 246)
+            if let plan = m.plan {
+                let built = !m.ownKit.isEmpty, n = CGFloat(plan.rows.count)
+                let h = min(built ? 36 : 48, 106 / n)
+                if built, n < 3 { strip(m, 143 + 18 * n) }
+                for (i, row) in plan.rows.enumerated() { p.planLine(m, row, CGRect(x: 14, y: 89 + CGFloat(i) * h, width: 232, height: h), wordW: 58, h - 6, 14) }
+            } else {
+                for (i, o) in m.outcomes.enumerated() {
+                    let y = 103 + CGFloat(i) * 24
+                    p.text(Bo3SetDistribution.labels[i], 14, y, 13, HudPen.outcomeColors[i])
+                    p.text("\(o)%", 246, y, 13, HudColor.white, .right)
+                }
+            }
+            return
+        }
         p.text("\(Int(v.rounded()))%", 14, 36, 42, HudColor.blue)
         p.text("\(100 - Int(v.rounded()))%", 247, 36, 42, HudColor.red, .right)
         p.text(m.title, 14, 73, 17, HudColor.white, room: 140)
@@ -185,6 +216,15 @@ extension HudStyles {
             p.text(Bo3SetDistribution.labels[i], 14, y, 13, HudColor.white)
             p.box(CGRect(x: 42, y: y - 8, width: w, height: 16), 3, HudPen.outcomeColors[i])
             p.text("\(o)%", 50 + w, y, 13, HudColor.white)
+        }
+    }
+
+    /// How the set can end, side by side.
+    private func strip(_ m: HudModel, _ y: CGFloat) {
+        for (i, o) in m.outcomes.enumerated() {
+            let x = 14 + 58 * (CGFloat(i) + 0.5)
+            p.text(Bo3SetDistribution.labels[i], x, y - 8, 12, HudPen.outcomeColors[i], .center)
+            p.text("\(o)%", x, y + 8, 12, HudColor.white, .center)
         }
     }
 

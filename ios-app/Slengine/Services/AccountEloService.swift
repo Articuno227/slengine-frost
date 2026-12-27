@@ -27,6 +27,10 @@ struct ConnectedAccount: Codable, Identifiable, Equatable {
     var brawlerTrophies: [String: Int]? = nil
     /// Own Buffies (0–3) of the brawlers that can have them, nil or empty = the server does not say.
     var brawlerBuffies: [String: Int]? = nil
+    /// What the server says is missing, see `BuildAdvice`.
+    var brawlerMissing: [String: String]? = nil
+
+    var gear: OwnedGear { OwnedGear(powers: brawlerPowers, buffies: brawlerBuffies ?? [:], missing: brawlerMissing ?? [:]) }
 
     /// The most played brawlers by trophies, a good start for the favourites.
     func mostPlayed(_ count: Int) -> [String] {
@@ -400,6 +404,7 @@ final class AccountEloService: ObservableObject {
             var hcKeys: [String] = []
             var cups: [String: Int] = [:]
             var buffies: [String: Int] = [:]
+            var missing: [String: String] = [:]
             if let brawlers = json["brawlers"] as? [[String: Any]] {
                 for b in brawlers {
                     if let bName = b["name"] as? String {
@@ -408,6 +413,7 @@ final class AccountEloService: ObservableObject {
                         powers[key] = pw
                         cups[key] = (b["trophies"] as? Int) ?? 0
                         if let own = b["buf"] as? Int { buffies[key] = own }
+                        if let gaps = b["fe"] as? String, !gaps.isEmpty { missing[key] = gaps }
                         let hasHC = ((b["hyperCharges"] as? [[String: Any]])?.isEmpty == false)
                             || ((b["hypercharges"] as? [[String: Any]])?.isEmpty == false)
                             || ((b["hypercharge"] as? Bool) == true)
@@ -430,7 +436,8 @@ final class AccountEloService: ObservableObject {
                 brawlerHypercharges: hcKeys.isEmpty ? nil : hcKeys,
                 updatedAt: Date().timeIntervalSince1970,
                 brawlerTrophies: cups,
-                brawlerBuffies: buffies
+                brawlerBuffies: buffies,
+                brawlerMissing: missing
             )
 
             if let previous = activeAccount, previous.tag != account.tag { clearLobby() }

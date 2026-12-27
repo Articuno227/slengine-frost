@@ -57,7 +57,8 @@ enum DemoShots {
 
     private static let account = ConnectedAccount(
         tag: "TEST", name: "Testspieler", trophies: 61234, rankedElo: 9400, rankedRank: nil,
-        brawlerPowers: ["MANDY": 11, "MAX": 11], updatedAt: 1_766_480_000
+        brawlerPowers: ["MANDY": 11, "MAX": 11], updatedAt: 1_766_480_000,
+        brawlerBuffies: ["MANDY": 1], brawlerMissing: ["MAX": "s"]
     )
 
     static func run() async {
@@ -133,6 +134,7 @@ enum DemoShots {
         let folder = env["SLES_SHOTS"] ?? "/tmp"
         BrawlerPortraitCache.shared.prefetch(keys: HudScenes.keys)
         BrawlerPortraitCache.shared.prefetchFigures(keys: HudScenes.keys)
+        BrawlerPortraitCache.shared.prefetchParts(HudScenes.all(english: false).flatMap(\.1.partURLs))
         try? await Task.sleep(nanoseconds: 6_000_000_000)
         for english in [false, true] {
             try? HudPicture.strip(english: english).pngData()?.write(to: URL(fileURLWithPath: "\(folder)/streifen-\(english ? "en" : "de").png"))
