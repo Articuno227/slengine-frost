@@ -1748,7 +1748,16 @@ class FloatingHudView(
         strokePaint.strokeCap = Paint.Cap.BUTT
     }
 
-    /** iOS d92625d `drawFinishedDraftEndscreen`: set chance, verdict, Elo per result, "Erwartet ±X"; card as tall as its content. */
+    /** The rows of the plan come in one after the other, from the side. */
+    internal inline fun coming(canvas: Canvas, r: RectF, i: Int, way: Float, draw: () -> Unit) {
+        val up = motion.rise("outcomes", i)
+        if (up == 1f) { draw(); return }
+        val n = canvas.saveLayerAlpha(RectF(r.left - way, r.top, r.right + way, r.bottom), (255 * up.coerceIn(0f, 1f)).toInt())
+        canvas.translate(way * (1 - up), 0f)
+        draw()
+        canvas.restoreToCount(n)
+    }
+
     /** The four results in one line, below them whom to target, avoid and protect. */
     private fun drawPlan(canvas: Canvas, r: RectF, plan: DraftPlan, labels: List<String>, probs: List<Int>, stakes: List<Int>?) {
         val step = r.width() / 4f
@@ -1777,7 +1786,7 @@ class FloatingHudView(
         val s = min(u(48f), rowH - u(6f))
         textPaint.textSize = u(17f)
         val wordW = min(u(88f), plan.rows.maxOf { textPaint.measureText(planWord(it.kind)) }) + u(12f)
-        plan.rows.forEachIndexed { i, row ->
+        plan.rows.forEachIndexed { i, row -> coming(canvas, RectF(r.left, top + u(4f) + rowH * i, r.right, top + u(4f) + rowH * (i + 1)), i, u(24f)) {
             val cy = top + u(4f) + rowH * (i + .5f)
             textPaint.textAlign = Paint.Align.LEFT
             textPaint.color = if (row.kind == DraftPlan.Kind.TARGET) cGreen else if (row.kind == DraftPlan.Kind.AVOID) cRed else cWhite
@@ -1808,9 +1817,10 @@ class FloatingHudView(
                 fitTextSize(name, room, u(20f), u(13f))
                 say(canvas, ellipsize(name, room), face.right + u(10f), cy + textPaint.textSize * .36f, textPaint)
             }
-        }
+        } }
     }
 
+    /** iOS d92625d `drawFinishedDraftEndscreen`: set chance, verdict, Elo per result, "Erwartet ±X"; card as tall as its content. */
     private fun drawFinishedSummaryPanel(
         canvas: Canvas,
         rect: RectF,

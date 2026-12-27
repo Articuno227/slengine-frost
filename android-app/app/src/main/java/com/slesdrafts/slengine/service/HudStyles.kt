@@ -1461,7 +1461,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
                 val w = text(l, x, 78f, 11f, outcomeColor(i))
                 text("$p%", x + w + 4f, 78f, 11f, white, face = bold)
             }
-            plan.rows.forEachIndexed { i, row -> val lh = min(36f, 75f / plan.rows.size); planLine(row, RectF(14f, 88f + i * lh, 246f, 88f + (i + 1) * lh), 54f, lh - 4f, if (lh > 30f) 14f else 12.5f) }
+            plan.rows.forEachIndexed { i, row -> val lh = min(36f, 75f / plan.rows.size); val at = RectF(14f, 88f + i * lh, 246f, 88f + (i + 1) * lh); hud.coming(c, at, i, 12f) { planLine(row, at, 54f, lh - 4f, if (lh > 30f) 14f else 12.5f) } }
             if (hud.ownBuild() != null) build(RectF(14f, 165f, 224f, 193f), 24f)
             return
         }
