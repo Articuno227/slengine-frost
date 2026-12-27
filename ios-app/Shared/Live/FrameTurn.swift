@@ -45,6 +45,13 @@ final class FrameTurn {
         return others.isEmpty ? good : others[(misses / 4) % others.count]
     }
 
+    /// The turn for people who watch (the picture in the browser): never one that is only tried out, and it changes nothing here.
+    func shown(isTall: Bool, note: UInt32) -> UInt32 {
+        lock.lock()
+        defer { lock.unlock() }
+        return known[Kind(isTall: isTall, note: note)] ?? Self.ways(isTall: isTall, note: note)[0]
+    }
+
     func report(isDraft: Bool, turn: UInt32) {
         lock.lock()
         defer { lock.unlock() }

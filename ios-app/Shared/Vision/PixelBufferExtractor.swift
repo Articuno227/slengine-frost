@@ -170,7 +170,7 @@ final class PixelBufferExtractor {
         let rawH = CVPixelBufferGetHeight(pixelBuffer)
         guard rawW > 64, rawH > 64 else { return nil }
 
-        let orientation = uprightTurn(of: sampleBuffer, isTall: rawH >= rawW)
+        let orientation = uprightTurn(of: sampleBuffer, isTall: rawH >= rawW, watched: true)
         var ciImage = CIImage(cvPixelBuffer: pixelBuffer)
 
         if orientation != .up { ciImage = ciImage.oriented(orientation) }
@@ -298,8 +298,10 @@ final class PixelBufferExtractor {
 
     func resetTurn() { frameTurn.reset() }
 
-    private func uprightTurn(of sampleBuffer: CMSampleBuffer, isTall: Bool) -> CGImagePropertyOrientation {
+    private func uprightTurn(of sampleBuffer: CMSampleBuffer, isTall: Bool, watched: Bool = false) -> CGImagePropertyOrientation {
         let note = CMGetAttachment(sampleBuffer, key: RPVideoSampleOrientationKey as CFString, attachmentModeOut: nil) as? NSNumber
-        return CGImagePropertyOrientation(rawValue: frameTurn.turn(isTall: isTall, note: note?.uint32Value ?? 1)) ?? .up
+        let value = note?.uint32Value ?? 1
+        let turn = watched ? frameTurn.shown(isTall: isTall, note: value) : frameTurn.turn(isTall: isTall, note: value)
+        return CGImagePropertyOrientation(rawValue: turn) ?? .up
     }
 }

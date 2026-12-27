@@ -40,4 +40,24 @@ func runTurnTests() {
         for _ in 0..<200 { turn.report(isDraft: false, turn: turn.turn(isTall: true, note: 8)) }
         expect(picturesUntilSeen(turn, isTall: true, note: 8, right: 6) <= 4, true, "held the other way")
     }
+    test("the picture in the browser stands still while other ways are tried") {
+        for (isTall, note, right) in [(true, 8, 6), (true, 6, 8), (true, 8, 8), (true, 1, 6), (true, 1, 1), (false, 1, 1), (false, 1, 3), (false, 3, 3)] as [(Bool, UInt32, UInt32)] {
+            let turn = FrameTurn()
+            var tried = Set<UInt32>()
+            func menu() -> Set<UInt32> {
+                var seen = Set<UInt32>()
+                for _ in 0..<300 {
+                    let t = turn.turn(isTall: isTall, note: note)
+                    tried.insert(t)
+                    seen.insert(turn.shown(isTall: isTall, note: note))
+                    turn.report(isDraft: false, turn: t)
+                }
+                return seen
+            }
+            expect(menu().count, 1, "before the first draft")
+            expect(tried.count > 1, true, "the search goes on")
+            _ = picturesUntilSeen(turn, isTall: isTall, note: note, right: right)
+            expect(menu(), [right], "after a draft it stays as the draft was")
+        }
+    }
 }
