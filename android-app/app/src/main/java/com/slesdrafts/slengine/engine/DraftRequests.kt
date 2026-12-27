@@ -45,3 +45,24 @@ internal class DraftResponses(private val clock: () -> Long = System::nanoTime) 
         }
     }
 }
+
+/** When it is worth asking ahead: at once for a pick that is made; for a selected brawler only when it stays, and not for
+ * everyone who is tried out. */
+internal class EarlyAsk {
+    private var board = ""
+    private var last = ""
+    private val asked = HashSet<String>()
+    private var tried = 0
+
+    fun worth(now: String, coming: String, sure: Boolean): Boolean {
+        if (now != board) { board = now; asked.clear(); tried = 0; last = "" }
+        val stays = coming == last
+        last = coming
+        if (coming == now || coming in asked || !sure && (!stays || tried >= MAX_TRIED)) return false
+        if (!sure) tried++
+        asked.add(coming)
+        return true
+    }
+
+    companion object { const val MAX_TRIED = 4 }
+}

@@ -176,9 +176,24 @@ object SlengineApiClient {
             loadBanPlansIfNeeded()
         }
 
-        val activeSide = if (activeTeam == TeamColor.RED) "b" else "a"
-        val root = fetchGet(getUrl(draft, activeSide, settings, pool?.askFor.orEmpty()))
+        val root = fetchGet(url(draft, settings, pool))
         parseGetResponse(root, draft, activeTeam, settings, readyKeys, favoriteKeys)
+    }
+
+    private fun url(draft: DraftSnapshot, settings: SlengineSettings, pool: PickPool?) =
+        getUrl(draft, if (draft.currentTurnTeam == TeamColor.RED) "b" else "a", settings, pool?.askFor.orEmpty())
+
+    /** Loads what [evaluate] will ask for the same draft. A failure is no news: then it asks itself. */
+    suspend fun prepare(draft: DraftSnapshot, settings: SlengineSettings, readyKeys: Set<String>?, favoriteKeys: Set<String>) {
+        withContext(Dispatchers.IO) {
+            val pool = PickPool.of(settings, readyKeys, favoriteKeys)?.takeIf { PickPool.appliesTo(draft, draft.currentTurnTeam) }
+            try {
+                fetchGet(url(draft, settings, pool))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
     }
 
     /**

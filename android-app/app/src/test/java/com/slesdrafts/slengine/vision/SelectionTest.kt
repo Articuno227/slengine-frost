@@ -128,4 +128,21 @@ class SelectionTest {
             assertEquals(listOf("GROM"), sees(0 to locked("GROM")).bluePicks)
         }
     }
+
+    /** The answer is asked for before it is needed; the draft on the screen does not change by it. */
+    @Test fun knowsWhatComesNext() {
+        assertNull(sees().let { tracker.coming })
+        sees(0 to selected("COLT"))
+        assertEquals(listOf("COLT"), tracker.coming!!.draft.bluePicks)
+        assertEquals(false, tracker.coming!!.sure)
+        assertEquals(emptyList<String>(), sees(0 to locked("MAX")).bluePicks)
+        val coming = tracker.coming!!
+        assertEquals(true, coming.sure)
+        assertEquals(setOf("p0"), tracker.waitsForSecondLook)
+        val then = sees(0 to locked("MAX"))
+        assertEquals(coming.draft.changeSignature, then.changeSignature)
+        assertEquals(coming.draft.currentTurnTeam, then.currentTurnTeam)
+        assertNull(tracker.coming)
+        assertEquals(emptySet<String>(), tracker.waitsForSecondLook)
+    }
 }

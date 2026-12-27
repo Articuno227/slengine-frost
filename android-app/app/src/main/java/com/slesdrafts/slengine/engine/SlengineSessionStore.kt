@@ -601,6 +601,19 @@ object SlengineSessionStore {
         }
     }
 
+    private val early = EarlyAsk()
+
+    /** Asks for the answer to a draft that is about to be true, so that it is there when the pick counts. Changes nothing on the screen. */
+    fun prepare(coming: DraftSnapshot, sure: Boolean) {
+        val now = _state.value.snapshot ?: return
+        if (coming.mapKey != now.mapKey || SlesdraftsApp.isPaused || !early.worth(now.changeSignature, coming.changeSignature, sure)) return
+        val s = _state.value
+        val draft = manualMyBlueSlot?.let { coming.copy(myBlueSlot = it) } ?: coming
+        scope.launch {
+            SlengineApiClient.prepare(draft, s.settings, s.account?.readyKeys(s.settings), s.settings.favoriteBrawlerKeys.map { BrawlerCatalog.canonicalKey(it) }.toSet())
+        }
+    }
+
     private fun triggerEvaluate(snapshot: DraftSnapshot, force: Boolean, attempt: Int = 0) {
         val curSettings = _state.value.settings
         val ready = _state.value.account?.readyKeys(curSettings)

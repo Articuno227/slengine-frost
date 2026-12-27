@@ -368,6 +368,34 @@ class DraftStateTracker {
         return buildSnapshotIfMapReady()
     }
 
+    /** The draft as it will most likely be in a moment. [sure]: the pick is made, only the second look at it is missing. */
+    class Coming(val draft: DraftSnapshot, val sure: Boolean)
+
+    /** To ask for the answer before it is needed; never shown, never a reason to change the draft itself. */
+    val coming: Coming?
+        get() {
+            if (phase != DraftPhase.PICK) return null
+            val made = (0 until 6).firstNotNullOfOrNull { i ->
+                pickVotes["p$i"]?.lastOrNull()?.takeIf { slots[i].status != SlotStatus.LOCKED }?.let { i to it.key }
+            }
+            val now = buildSnapshotIfMapReady() ?: return null
+            val next = made ?: run {
+                val team = now.currentTurnTeam ?: return null
+                val places = if (team == TeamColor.BLUE) 0 until 3 else 3 until 6
+                val key = selected(places) ?: return null
+                places.first { slots[it].status == SlotStatus.HOVERING && slots[it].brawlerKey == key } to key
+            }
+            if (next.second in now.bluePicks || next.second in now.redPicks || next.second in now.bans) return null
+            fun picks(places: IntRange) = places.mapNotNull { if (it == next.first) next.second else slots[it].brawlerKey?.takeIf { _ -> slots[it].status == SlotStatus.LOCKED } }
+            val blue = picks(0 until 3)
+            val red = picks(3 until 6)
+            return Coming(now.copy(bluePicks = blue, redPicks = red, hoveringBlue = null, hoveringRed = null,
+                phase = if (blue.size + red.size == 6) DraftPhase.FINISHED else DraftPhase.PICK), made != null)
+        }
+
+    /** Something was seen once and waits for the second look: the next picture is worth more than usual. */
+    val waitsForSecondLook: Set<String> get() = pickVotes.filterValues { it.isNotEmpty() }.keys + banVotes.filterValues { it.isNotEmpty() }.keys
+
     private fun buildSnapshotIfMapReady(): DraftSnapshot? {
         val map = currentMap ?: return null
         // Never with the map of the last draft: a wrong map means wrong suggestions. See [nameMissing].

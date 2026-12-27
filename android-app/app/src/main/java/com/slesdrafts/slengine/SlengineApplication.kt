@@ -3,7 +3,9 @@ package com.slesdrafts.slengine
 import android.app.Application
 import com.slesdrafts.slengine.engine.SlengineSessionStore
 
-class SlengineApplication : Application() {
+class SlengineApplication : Application(), coil.ImageLoaderFactory {
+    override fun newImageLoader() = com.slesdrafts.slengine.service.PictureStore.loader(this)
+
     override fun onCreate() {
         super.onCreate()
         SlengineSessionStore.init(this)

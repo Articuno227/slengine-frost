@@ -9,6 +9,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -67,5 +68,19 @@ class DraftEngineTest {
         now += 300_000_000_000L
         assertTrue(runCatching { cache.get("board") { error("offline") } }.isFailure)
         assertEquals("online", cache.get("board") { "online" })
+    }
+
+    @Test fun asksAheadOnlyWhenItIsWorthIt() {
+        val ask = EarlyAsk()
+        assertFalse("tapped through", ask.worth("0", "colt", sure = false))
+        assertTrue("stays", ask.worth("0", "colt", sure = false))
+        assertFalse("asked already", ask.worth("0", "colt", sure = false))
+        assertTrue("made", ask.worth("0", "max", sure = true))
+        for (k in listOf("a", "b", "c")) { ask.worth("0", k, false); assertTrue(k, ask.worth("0", k, false)) }
+        ask.worth("0", "d", false)
+        assertFalse("enough tried out", ask.worth("0", "d", false))
+        assertTrue("a pick that is made always counts", ask.worth("0", "d", true))
+        ask.worth("1", "a", false)
+        assertTrue("next turn", ask.worth("1", "a", false))
     }
 }
