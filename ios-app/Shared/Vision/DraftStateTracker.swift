@@ -20,6 +20,8 @@ final class DraftStateTracker {
     private var slots: [DraftSlotState] = Array(repeating: .empty, count: 6)
     private var pickVotes: [String: [(key: String, score: Float)]] = [:]
     private var unlockMissCounts: [Int] = Array(repeating: 0, count: 6)
+    /// Another brawler read on a locked pick, and how often in a row (the locked one never in between).
+    private var otherReads: [(key: String, count: Int)?] = Array(repeating: nil, count: 6)
 
     // 6 ban slots (0..2 = Blue, 3..5 = Red) + score-weighted 4-frame sliding vote history
     private var banSlots: [DraftSlotState] = Array(repeating: .empty, count: 6)
@@ -76,6 +78,7 @@ final class DraftStateTracker {
         slots = Array(repeating: .empty, count: 6)
         pickVotes.removeAll()
         unlockMissCounts = Array(repeating: 0, count: 6)
+        otherReads = Array(repeating: nil, count: 6)
         staleSelection = Array(repeating: 0, count: 6)
         banSlots = Array(repeating: .empty, count: 6)
         banVotes.removeAll()
@@ -464,6 +467,7 @@ final class DraftStateTracker {
                         unlockMissCounts[i] += 1
                         if unlockMissCounts[i] >= 3 {
                             unlockMissCounts[i] = 0
+                            otherReads[i] = nil
                             pickVotes.removeValue(forKey: id)
                             slots[i] = .empty
                             if !r.isEmpty, let hoverKey = r.matchedKey, r.matchScore >= 0.60 {
@@ -476,6 +480,11 @@ final class DraftStateTracker {
                 unlockMissCounts[i] = 0
 
                 if let freshKey = r.matchedKey {
+                    var streak = 0
+                    if freshKey != prevKey {
+                        if let o = otherReads[i], o.key == freshKey { streak = o.count + 1 } else { streak = 1 }
+                    }
+                    otherReads[i] = streak == 0 ? nil : (key: freshKey, count: streak)
                     if freshKey == prevKey {
                         if r.matchScore > prev.confidence {
                             slots[i] = DraftSlotState(status: .locked, brawlerKey: prevKey, confidence: r.matchScore)
@@ -495,7 +504,10 @@ final class DraftStateTracker {
                             let matching = hist.filter { $0.key == freshKey }
                             let bestFresh = matching.map(\.score).max() ?? r.matchScore
                             let needed = bestFresh >= 0.80 ? 2 : 3
-                            if matching.count >= needed && (bestFresh >= 0.72 || bestFresh >= prev.confidence + 0.06) {
+                            // A locked portrait does not change any more: what it shows five times in a row is right, even
+                            // if it scores low. A moment read wrongly with a high score used to stay for the whole draft.
+                            if streak >= 5 || (matching.count >= needed && (bestFresh >= 0.72 || bestFresh >= prev.confidence + 0.06)) {
+                                otherReads[i] = nil
                                 slots[i] = DraftSlotState(status: .locked, brawlerKey: freshKey, confidence: bestFresh)
                                 pickVotes.removeValue(forKey: id)
                             }

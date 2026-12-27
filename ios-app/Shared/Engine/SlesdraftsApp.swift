@@ -22,6 +22,10 @@ enum SlesdraftsApp {
         english ? L("Slengine paused · retrying in 5 min.") : "Slengine pausiert · neuer Versuch in 5 Min."
     }
 
+    static func noAnswerText(english: Bool) -> String {
+        english ? L("No connection to the Slengine") : "Keine Verbindung zur Slengine"
+    }
+
     /// Adds the app header to requests for slesdrafts.com (no other hosts).
     static func tag(_ request: inout URLRequest) {
         guard let host = request.url?.host?.lowercased(), host == "slesdrafts.com" || host.hasSuffix(".slesdrafts.com") else { return }

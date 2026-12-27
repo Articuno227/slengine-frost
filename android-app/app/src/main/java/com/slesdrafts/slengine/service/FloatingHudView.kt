@@ -265,16 +265,11 @@ class FloatingHudView(
     private val partPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val grey = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(0f) })
 
-    /** Icons of [parts] side by side from [x], centred on [cy], [s] large; grey = not owned. [back]: a dark ground, for icons on a picture. */
-    internal fun drawBuild(canvas: Canvas, parts: List<BuildPart>, x: Float, cy: Float, s: Float, gap: Float, unit: Float, back: Boolean = false) = parts.forEachIndexed { i, p ->
+    /** Icons of [parts] side by side from [x], centred on [cy], [s] large; grey = not owned. */
+    internal fun drawBuild(canvas: Canvas, parts: List<BuildPart>, x: Float, cy: Float, s: Float, gap: Float, unit: Float) = parts.forEachIndexed { i, p ->
         val bmp = bitmapCache.get(p.url) ?: bitmapCache.get(p.plain) ?: return@forEachIndexed
         val r = RectF(x + i * (s + gap), cy - s / 2, x + i * (s + gap) + s, cy + s / 2)
         motion.figure(bmp to p.owned, r.centerX(), r.bottom, unit) { (b, owned), a ->
-            if (back) {
-                partPaint.colorFilter = null
-                partPaint.color = Color.argb((225 * a).toInt(), 10, 10, 10)
-                canvas.drawCircle(r.centerX(), cy, s / 2 + s * .07f, partPaint)
-            }
             partPaint.color = Color.BLACK
             partPaint.colorFilter = if (owned) null else grey
             partPaint.alpha = ((if (owned) 255 else 120) * a).toInt()
@@ -285,13 +280,8 @@ class FloatingHudView(
         }
     }
 
-    /** Gadget and Star Power on the lower edge of a picture. */
-    internal fun drawKit(canvas: Canvas, key: String, picture: RectF, s: Float, unit: Float) {
-        val parts = kit(key).filter { it.kind != BuildPart.Kind.HYPERCHARGE }
-        if (parts.isEmpty()) return
-        val gap = s * .16f
-        drawBuild(canvas, parts, picture.centerX() - (parts.size * (s + gap) - gap) / 2, picture.bottom - s * .42f, s, gap, unit, back = true)
-    }
+    /** Gadget and Star Power for a suggestion; they stand beside its name, or in its place when names are off. */
+    internal fun duo(key: String) = kit(key).filter { it.kind != BuildPart.Kind.HYPERCHARGE }
 
     /** Title, second line and "is calculating" while there is no suggestion. */
     internal fun waiting(): Triple<String, String, Boolean> {
@@ -1350,13 +1340,7 @@ class FloatingHudView(
                 val second = RectF(icon.right + u(6f), icon.top, icon.right + u(6f) + size, icon.bottom)
                 movePortrait(canvas, "$id second", top!!.partnerKey!!, top.partnerName ?: "?", second, u(18f), below)
                 textX = second.right + u(12f)
-                moving.add { drawKit(canvas, top.partnerKey, second, u(30f), dp(1f)) }
             }
-            if (hasPartner) moving.add { drawKit(canvas, topKey, icon, u(30f), dp(1f)) }
-        }
-        if (hasPartner && state.settings.overlayFigures) for ((i, key) in listOf(topKey, top!!.partnerKey!!).withIndex()) {
-            val x = hero.left + u(4f + 76f * i)
-            moving.add { drawKit(canvas, key, RectF(x, hero.top, x + u(88f), footerTop - u(6f)), u(30f), dp(1f)) }
         }
         val right = hero.right - u(14f)
 
@@ -1380,20 +1364,29 @@ class FloatingHudView(
         val room = right - textX
         val named = state.settings.overlayNames
         var y: Float
-        if (!named) y = hero.top + u(80f)
+        val pair = if (hasPartner && !isBanPhase) listOf(topKey, top!!.partnerKey!!).map { duo(it) } else emptyList()
+        val pairW = (pair.maxOfOrNull { it.size } ?: 0) * u(29f)
+        if (!named && pairW == 0f) y = hero.top + u(80f)
         else if (hasPartner) {
-            val names = listOf(topName, "+ ${top!!.partnerName}")
-            fitTextSize(names.maxByOrNull { textPaint.measureText(it) }!!, room, u(23f), u(15f))
-            moveText(canvas, "$id name", ellipsize(names[0], room), textX, hero.top + u(78f), below)
-            moveText(canvas, "$id name2", ellipsize(names[1], room), textX, hero.top + u(102f), below)
-            y = hero.top + u(122f)
+            // Two names, each with its build behind it.
+            val names = if (named) listOf(topName, "+ ${top!!.partnerName}") else listOf("", "")
+            val free = room - if (pairW > 0f) pairW + u(8f) else 0f
+            fitTextSize(names.maxByOrNull { textPaint.measureText(it) }!!, free, u(23f), u(13f))
+            for (i in 0..1) {
+                val base = hero.top + u(if (pairW > 0f) 74f + 31f * i else 78f + 24f * i)
+                val shown = ellipsize(names[i], free)
+                val at = textX + if (named) textPaint.measureText(shown) + u(8f) else 0f
+                if (named) moveText(canvas, if (i == 0) "$id name" else "$id name2", shown, textX, base, below)
+                pair.getOrNull(i)?.takeIf { it.isNotEmpty() }?.let { drawBuild(canvas, it, at, base - u(8f), u(26f), u(3f), dp(1f)) }
+            }
+            y = hero.top + u(if (pairW > 0f) 128f else 122f)
         } else {
             fitTextSize(topName, room, u(36f), u(19f))
             moveText(canvas, "$id name", ellipsize(topName, room), textX, hero.top + u(86f), below)
             y = hero.top + u(108f)
         }
 
-        // Which build to take, in icons and words; two brawlers have it on their pictures.
+        // Which build to take, in icons and words; two brawlers have it behind their names.
         val parts = if (isBanPhase || hasPartner) emptyList() else kit(topKey)
         if (parts.isNotEmpty()) {
             drawBuildLine(canvas, parts, textX, y - u(1f), room)
@@ -2114,9 +2107,7 @@ class FloatingHudView(
             val p2 = RectF(p1.right + dp(3f), cy, p1.right + dp(3f) + pSize, cy + pSize)
             drawRoundedBitmap(canvas, portrait(best!!.partnerKey!!), p2, dp(9f), cSurface, (best.partnerName ?: "?").take(2))
             lx = p2.right + dp(8f)
-            drawKit(canvas, best.partnerKey, p2, dp(17f), dp(1f))
         }
-        if (best != null) drawKit(canvas, topKey, p1, dp(17f), dp(1f))
         // Alternatives on the right side
         var rx = w - pad
         for ((key, name) in (if (best != null) picks.drop(1).take(3).map { it.key to it.displayName } else bans.drop(1).take(3).map { it.key to it.displayName }).reversed()) {
@@ -2131,14 +2122,28 @@ class FloatingHudView(
         val title = if (!best?.partnerName.isNullOrEmpty()) "$topName + ${best!!.partnerName}" else topName
         // Without the name, the number moves to the middle.
         val base = cy + dp(if (state.settings.overlayNames) 37f else 27f)
-        if (state.settings.overlayNames) say(canvas, ellipsize(title, rx - lx - dp(4f)), lx, cy + dp(19f), textPaint)
+        // The build stands behind the name; two brawlers have theirs behind the number, in the same order.
+        val kits = listOfNotNull(best?.key, best?.partnerKey?.ifEmpty { null }).map { duo(it) }.filter { it.isNotEmpty() }
+        val ks = dp(17f)
+        fun kitW(l: List<List<BuildPart>>) = l.sumOf { (it.size * (ks + dp(2f)) + dp(4f)).toDouble() }.toFloat()
+        val beside = if (kits.size == 1 && state.settings.overlayNames) kitW(kits) + dp(2f) else 0f
+        if (state.settings.overlayNames) {
+            fitTextSize(title, rx - lx - dp(4f) - beside, dp(14f), dp(10f))
+            val shown = ellipsize(title, rx - lx - dp(4f) - beside)
+            say(canvas, shown, lx, cy + dp(19f), textPaint)
+            if (beside > 0f) drawBuild(canvas, kits[0], lx + textPaint.measureText(shown) + dp(5f), cy + dp(14f), ks, dp(2f), dp(1f))
+        }
         textPaint.textSize = dp(13f)
         if (best != null) {
             val before = if (eval!!.activeTeam == TeamColor.RED) 1.0 - eval.blueWinChance else eval.blueWinChance
             val g = formatPoints(best.shownChance - before)
             textPaint.color = if (g.startsWith("\u2212")) cRed else cGreen
             say(canvas, g, lx, base, textPaint)
-            val gw = textPaint.measureText(g)
+            var gw = textPaint.measureText(g)
+            if (beside == 0f) for (l in kits) if (lx + gw + dp(6f) + kitW(listOf(l)) <= rx) {
+                drawBuild(canvas, l, lx + gw + dp(6f), base - dp(5f), ks, dp(2f), dp(1f))
+                gw += kitW(listOf(l)) + dp(2f)
+            }
             textPaint.color = cLightMuted
             textPaint.textSize = dp(10.5f)
             var nx = lx + gw + dp(8f)

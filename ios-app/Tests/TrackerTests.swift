@@ -122,6 +122,23 @@ func runTrackerTests() {
         g.sees([0: locked("MINA")])
         for _ in 0..<3 { expect(g.sees([0: locked(nil, 0)])?.bluePicks, []) }
     }
+    test("a wrong lock heals even with a low score") {
+        for k in ["GROM", "SPIKE"] {
+            let g = Game()
+            for _ in 0..<4 { g.sees([0: locked("FRANK", 0.93)]) }
+            expect(g.sees([0: locked("FRANK", 0.93)])?.bluePicks, ["FRANK"])
+            for _ in 0..<4 { g.sees([0: locked(k, 0.55)]) }
+            expect(g.sees([0: locked(k, 0.55)])?.bluePicks, [k])
+        }
+    }
+    test("a right lock survives single wrong readings") {
+        let g = Game()
+        for _ in 0..<3 { g.sees([0: locked("GROM")]) }
+        for _ in 0..<6 {
+            for _ in 0..<2 { g.sees([0: locked("FRANK", 0.6)]) }
+            expect(g.sees([0: locked("GROM")])?.bluePicks, ["GROM"])
+        }
+    }
     test("the final preparation keeps the result") {
         let g = Game()
         g.finish()

@@ -44,6 +44,8 @@ class DraftStateTracker {
     private val slots = Array(6) { SlotState() }
     private val pickVotes = HashMap<String, MutableList<Vote>>()
     private val unlockMissCounts = IntArray(6)
+    /** Another brawler read on a locked pick, and how often in a row (the locked one never in between). */
+    private val otherReads = arrayOfNulls<Pair<String, Int>>(6)
 
     // 6 ban slots (0..2 = Blue, 3..5 = Red) + score-weighted 4-frame sliding vote history
     private val banSlots = Array(6) { SlotState() }
@@ -179,6 +181,7 @@ class DraftStateTracker {
             unlockMissCounts[i] = 0
             unreadStreak[i] = 0
             staleSelection[i] = 0
+            otherReads[i] = null
         }
         pickVotes.clear()
         banVotes.clear()
@@ -457,6 +460,7 @@ class DraftStateTracker {
                         unlockMissCounts[i]++
                         if (unlockMissCounts[i] >= 3) {
                             unlockMissCounts[i] = 0
+                            otherReads[i] = null
                             pickVotes.remove(id)
                             val hoverKey = r.matchedKey
                             slots[i] = SlotState()
@@ -469,6 +473,8 @@ class DraftStateTracker {
 
                 val freshKey = r.matchedKey
                 if (freshKey != null) {
+                    val streak = if (freshKey == prevKey) 0 else (otherReads[i]?.takeIf { it.first == freshKey }?.second ?: 0) + 1
+                    otherReads[i] = if (streak == 0) null else freshKey to streak
                     if (freshKey == prevKey) {
                         if (r.matchScore > prev.confidence) slots[i] = SlotState(SlotStatus.LOCKED, prevKey, r.matchScore)
                         pickVotes.remove(id)
@@ -482,8 +488,11 @@ class DraftStateTracker {
                             val matching = hist.filter { it.key == freshKey }
                             val bestFresh = matching.maxOfOrNull { it.score } ?: r.matchScore
                             val needed = if (bestFresh >= 0.80f) 2 else 3
-                            if (matching.size >= needed && (bestFresh >= 0.72f || bestFresh >= prev.confidence + 0.06f)) {
+                            // A locked portrait does not change any more: what it shows five times in a row is right, even if
+                            // it scores low. A moment read wrongly with a high score used to stay for the whole draft.
+                            if (streak >= 5 || matching.size >= needed && (bestFresh >= 0.72f || bestFresh >= prev.confidence + 0.06f)) {
                                 slots[i] = SlotState(SlotStatus.LOCKED, freshKey, bestFresh)
+                                otherReads[i] = null
                                 pickVotes.remove(id)
                             }
                         }

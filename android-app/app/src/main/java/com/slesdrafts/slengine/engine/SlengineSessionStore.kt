@@ -50,7 +50,7 @@ object SlengineSessionStore {
     private var evalJob: Job? = null
     private var lastEvalKey: EvaluationKey? = null
     private var lastEvalFailMs = 0L
-    private const val EVAL_RETRY_MS = 8_000L
+    private const val EVAL_RETRY_MS = 3_000L
     private const val EVAL_RETRIES = 20
     private var draftRun = 0
     /** Picks known when the lobby search of this draft started (0 = not started). */
@@ -606,7 +606,7 @@ object SlengineSessionStore {
         val ready = _state.value.account?.readyKeys(curSettings)
         val favKeys = curSettings.favoriteBrawlerKeys.map { BrawlerCatalog.canonicalKey(it) }.toSet()
         val key = EvaluationKey.of(snapshot, curSettings, ready, favKeys)
-        // Same draft: skip, unless the last request failed more than 8 s ago (retry without hammering).
+        // Same draft: skip, unless the last request failed more than 3 s ago (retry without hammering).
         val retryFailed = _state.value.evaluationError != null && System.currentTimeMillis() - lastEvalFailMs > EVAL_RETRY_MS
         if (!force && key == lastEvalKey && !retryFailed) return
         val changed = key != lastEvalKey
@@ -634,7 +634,7 @@ object SlengineSessionStore {
                 }
                 _state.update { it.copy(isEvaluating = false, evaluationError = text) }
                 // By hand nothing asks again on its own, so the message would stay until the next tap.
-                if (attempt < EVAL_RETRIES && e is java.io.IOException && !SlesdraftsApp.isPaused && "403" !in msg) {
+                if (attempt < EVAL_RETRIES && (e is java.io.IOException || msg.startsWith("HTTP 5")) && !SlesdraftsApp.isPaused && "403" !in msg) {
                     delay(EVAL_RETRY_MS)
                     if (key == lastEvalKey && _state.value.snapshot?.changeSignature == snapshot.changeSignature)
                         triggerEvaluate(snapshot, force = true, attempt = attempt + 1)

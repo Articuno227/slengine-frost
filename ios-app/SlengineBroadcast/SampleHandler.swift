@@ -59,6 +59,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var gradeBasis: [String: String] = [:]
     private var lastSentPayload: LiveBridgePayload?
     private var activeEvalTask: Task<Void, Never>?
+    /// Failed requests in a row; every one waits a little longer.
+    private var failedEvaluations = 0
     private var bootstrapTask: Task<Void, Never>?
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
@@ -749,7 +751,20 @@ final class SampleHandler: RPBroadcastSampleHandler {
                     .pendingEvaluation(from: snapshot, previous: prev, pausedText: SlesdraftsApp.pausedText(english: syncedSettings.english))
                 )
             } catch {
-                self?.clearSignatureIfMatching(snapshot.changeSignature)
+                // Say it instead of "Calculating" for ever, and wait before asking again: retrying at once with every
+                // frame kept a struggling server busy.
+                guard let self, !Task.isCancelled else { return }
+                self.stateLock.lock()
+                self.failedEvaluations += 1
+                let wait = min(6, 1.5 * Double(self.failedEvaluations))
+                let prev = self.lastSentPayload
+                self.stateLock.unlock()
+                LiveBridgeClient.shared.send(
+                    .pendingEvaluation(from: snapshot, previous: prev, pausedText: SlesdraftsApp.noAnswerText(english: syncedSettings.english))
+                )
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                self.clearSignatureIfMatching(snapshot.changeSignature)
             }
         }
     }
@@ -960,6 +975,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private func commitEvaluationState(snapshot: DraftSnapshot, evaluation: SlengineEvaluation, payload: LiveBridgePayload) {
         stateLock.lock()
         previousEvaluatedDraft = snapshot
+        failedEvaluations = 0
         lastEvaluation = evaluation
         lastSentPayload = payload
         stateLock.unlock()

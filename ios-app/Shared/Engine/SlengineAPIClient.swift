@@ -50,8 +50,10 @@ final class SlengineAPIClient {
 
     private init() {
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 6
-        config.timeoutIntervalForResource = 10
+        // A server that just woke up needs a few seconds. Hanging up early made it start over each time (users saw
+        // "Calculating" until their pick timer was over), so give it time to answer once.
+        config.timeoutIntervalForRequest = 10
+        config.timeoutIntervalForResource = 12
         config.httpMaximumConnectionsPerHost = 4
         config.httpShouldUsePipelining = true
         #if !os(Linux)
@@ -457,6 +459,8 @@ final class SlengineAPIClient {
                 throw SlengineAPIError.httpError(code)
             } catch {
                 lastError = error
+                // Ten seconds without an answer are long enough: say so and ask again later.
+                if (error as? URLError)?.code == .timedOut { break }
                 if attempt == 0 { try? await Task.sleep(nanoseconds: 300_000_000) }
             }
         }

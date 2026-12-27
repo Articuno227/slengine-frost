@@ -353,6 +353,8 @@ fun SettingsPage(
                 Hairline()
                 LinkRow(t("Overlay", "Overlay"), t(settings.overlayStyle.labelDe, settings.overlayStyle.labelEn), onOverlay)
                 Hairline()
+                SwitchRow(t("Build anzeigen", "Show the build"), t("Gadget und Star Power neben dem Namen.", "Gadget and Star Power beside the name."), settings.showBuild) { v -> onUpdate { it.copy(showBuild = v) } }
+                Hairline()
                 LinkRow(t("Sprache", "Language"), SlesLang.all.firstOrNull { it.first == settings.language }?.second ?: "English", onLanguage)
                 Hairline()
             }

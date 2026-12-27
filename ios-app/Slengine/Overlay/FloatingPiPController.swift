@@ -954,6 +954,8 @@ final class FloatingPiPController: NSObject, ObservableObject {
                 title = eng ? L("Slengine paused") : "Slengine pausiert"
             } else if payload.isEvaluating, let mn = payload.mapName {
                 title = eng ? L("\(mn) · Calculating …") : "\(mn) · Rechne …"
+            } else if payload.isDraftScreen, payload.statusText == SlesdraftsApp.noAnswerText(english: eng), let mn = payload.mapName {
+                title = mn
             } else if payload.isDraftScreen {
                 title = eng ? L("Draft detected · Reading map …") : "Draft erkannt · Lese Map …"
             } else {
@@ -972,7 +974,7 @@ final class FloatingPiPController: NSObject, ObservableObject {
                 ? (eng ? L("Paused on the server · next try in 5 min") : "Vom Server pausiert · neuer Versuch in 5 Min.")
                 : payload.isBroadcastActive && !payload.isDraftScreen
                 ? (eng ? L("Live is on. Open the game.") : "Live läuft. Öffne das Spiel.")
-                : (eng && payload.isDraftScreen ? "" : payload.statusText)
+                : (eng && payload.isDraftScreen && payload.statusText != SlesdraftsApp.noAnswerText(english: eng) ? "" : payload.statusText)
             (subText as NSString).draw(
                 in: CGRect(x: heroCard.minX + 16, y: heroCard.minY + 72, width: heroCard.width - 32, height: 42),
                 withAttributes: [.font: OverlayFont.ui(14, .medium), .foregroundColor: cLightMuted]

@@ -66,6 +66,8 @@ internal fun LivePage(
         if (wide) SectionTitle(t("Im Spiel", "In game"), Modifier.padding(vertical = 12.dp))
         MarkRows(settings, onUpdate, compact = true)
         Hairline()
+        SwitchRow(t("Build anzeigen", "Show the build"), "", settings.showBuild) { v -> onUpdate { it.copy(showBuild = v) } }
+        Hairline()
         SwitchRow(t("Durchtippen", "Tap through"), "", settings.tapThrough) { v -> onUpdate { it.copy(tapThrough = v) } }
         Hairline()
         SwitchRow(t("Im Match ausblenden", "Hide during the match"), "", settings.hideInMatch) { v -> onUpdate { it.copy(hideInMatch = v) } }

@@ -53,5 +53,28 @@ class LockFlashTest {
             assertEquals(k, assertNotNullAnd(e.matchPick(listOf(v), true)).key)
     }
 
+    /** Fading in and out, the flash is mixed with the portrait: half a flash was Starr Nova, Tick or Frank. */
+    @Test fun halfAFlashNamesNobodyElse() {
+        val e = engine()
+        val dec = java.util.Base64.getDecoder()
+        val root = org.json.JSONObject(File("src/main/assets/sle-ref.json").readText())
+        var wrong = 0; var right = 0; var all = 0
+        for ((side, blue) in listOf("p" to false, "pb" to true)) {
+            val list = root.getJSONArray(side)
+            for (i in 0 until list.length()) {
+                val key = com.slesdrafts.slengine.model.BrawlerCatalog.canonicalKey(list.getJSONObject(i).getString("k"))
+                val own = unit(dec.decode(list.getJSONObject(i).getString("v")).map { it.toFloat() })
+                for (f in flashes) for (part in listOf(.3f, .5f, .6f, .7f, .8f, .9f)) {
+                    val got = e.matchPick(listOf(unit(List(300) { part * f[it] + (1 - part) * own[it] })), blue)?.key
+                    if (got == null) continue
+                    if (got == key) right++ else { wrong++; assertFalse("$key at $part read as $got", key == "GROM" || key == "SPIKE" || got == "FRANK") }
+                }
+                all++
+                assertEquals(key, e.matchPick(listOf(own), blue)?.key ?: key)
+            }
+        }
+        assertTrue("$wrong wrong, $right right of $all", wrong <= 5 && right > 1500)
+    }
+
     private fun assertNotNullAnd(m: ReferenceMatch?): ReferenceMatch { assertNotNull(m); return m!! }
 }

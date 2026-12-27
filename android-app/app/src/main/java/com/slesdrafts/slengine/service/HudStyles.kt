@@ -300,7 +300,8 @@ internal class HudStyles(private val hud: FloatingHudView) {
             return
         }
         val label = guide.choice?.label(guide.found) ?: m.title
-        val bubble = RectF(2f, 29f, 85f, 59f)
+        val built = guide.choice?.takeIf { !it.ban && kitWidth(it.key, 20f) > 0f }
+        val bubble = if (built != null) RectF(2f, 23f, 85f, 67f) else RectF(2f, 29f, 85f, 59f)
         val tail = shape("M80 37 L92 44 L80 51 Z")
         stroke.strokeJoin = Paint.Join.ROUND
         stroke.strokeWidth = 4f
@@ -310,9 +311,9 @@ internal class HudStyles(private val hud: FloatingHudView) {
         fill.color = white
         c.drawPath(tail, fill)
         c.drawRoundRect(bubble, 8f, 8f, fill)
-        text(label, bubble.centerX(), 44f, 15f, ink, Paint.Align.CENTER, 76f, .63f, arcade)
-        dots(43f, 15f)
-        guide.choice?.takeIf { !it.ban }?.let { kit(it.key, RectF(2f, 29f, 85f, 72f), 22f) }
+        text(label, bubble.centerX(), if (built != null) 34.5f else 44f, 15f, ink, Paint.Align.CENTER, 76f, .63f, arcade)
+        built?.let { kit(it.key, bubble.centerX(), 54f, 20f, true) }
+        dots(43f, if (built != null) 12f else 15f)
         guide.draw(c)
     }
 
@@ -439,8 +440,28 @@ internal class HudStyles(private val hud: FloatingHudView) {
         }
     }
 
-    /** Gadget and Star Power on the lower edge of [r], each [s] large. */
-    private fun kit(key: String, r: RectF, s: Float) = hud.drawKit(c, key, r, s, 1f)
+    /** Gadget and Star Power of [key], each [s] large, from [x] or centred on it. Returns their width. */
+    private fun kit(key: String, x: Float, cy: Float, s: Float, centred: Boolean = false): Float {
+        val w = kitWidth(key, s)
+        if (w > 0f) hud.drawBuild(c, hud.duo(key), if (centred) x - w / 2 else x, cy, s, 2f, 1f)
+        return w
+    }
+
+    private fun kitWidth(key: String, s: Float) = hud.duo(key).size.let { if (it == 0) 0f else it * (s + 2f) - 2f }
+
+    /** A name with its build right behind it; the name gives way first. An empty [name] leaves the build in its place. */
+    private fun nameKit(name: String, key: String, x: Float, cy: Float, size: Float, color: Int, room: Float, s: Float, centred: Boolean = false, low: Float = .6f) {
+        val kw = kitWidth(key, s)
+        if (kw == 0f) { if (name.isNotEmpty()) text(name, x, cy, size, color, if (centred) Paint.Align.CENTER else Paint.Align.LEFT, room, low); return }
+        if (name.isEmpty()) { kit(key, x, cy, s, centred); return }
+        val gap = s * .28f
+        val free = room - kw - gap
+        val w = width(name, size)
+        val nw = min(w * (free / w).coerceIn(low, 1f), free)
+        val left = if (centred) x - (nw + gap + kw) / 2 else x
+        text(name, left, cy, size, color, room = free, low = low)
+        kit(key, left + nw + gap, cy, s)
+    }
 
     /** "Your build" with its icons from the right edge, after a pick that was not the first suggestion. */
     private fun build(r: RectF, s: Float, words: Boolean = true) {
@@ -653,6 +674,15 @@ internal class HudStyles(private val hud: FloatingHudView) {
     /** Names of the suggestion, or the rating of the brawler that is being looked at. */
     private fun names(r: RectF, m: HudModel, size: Float) {
         val top = m.top
+        val s = size * 1.3f
+        if (kitWidth(top.keys[0], s) > 0f || top.partner != null && kitWidth(top.keys[1], s) > 0f) {
+            val up = r.centerY() - size * .66f
+            val down = r.centerY() + size * .72f
+            nameKit(if (named) top.name else "", top.keys[0], r.left, if (top.partner == null && top.reason.isEmpty()) r.centerY() else up, if (top.partner == null) size * 1.12f else size, white, r.width(), s)
+            if (top.partner != null) nameKit(if (named) top.partnerName.orEmpty() else "", top.keys[1], r.left, down, size, white, r.width(), s)
+            else if (top.reason.isNotEmpty()) text(top.reason, r.left, down, size * .86f, if (top.chance == null && m.mode == HudModel.Mode.PICK) top.color else muted, room = r.width(), face = bold)
+            return
+        }
         if (!named) {
             val why = if (m.mode == HudModel.Mode.BAN) tx("Bester Ban", "Best ban") else top.reason
             if (why.isNotEmpty()) text(why, r.left, r.centerY(), size, if (top.chance == null && m.mode == HudModel.Mode.PICK) top.color else white, room = r.width(), face = bold)
@@ -735,18 +765,23 @@ internal class HudStyles(private val hud: FloatingHudView) {
         c.drawPath(body, stroke)
 
         val msg = fresh?.takeIf { m.mode == HudModel.Mode.WAIT }
-        val label = !dock && (named || msg != null)
+        // The island has its name below the picture, the build in a line of its own under it.
+        val built = !dock && msg == null && m.mode == HudModel.Mode.PICK && m.moves.firstOrNull()?.keys.orEmpty().any { kitWidth(it, 17f) > 0f }
+        val label = !dock && (named || msg != null || built)
+        val rows = built && named
         val paired = m.moves.firstOrNull()?.partner != null
         val s = when {
             dock -> 60f
+            rows -> if (paired) 46f else 51f
             paired || msg != null -> 51f
             label -> 61f
             else -> 66f
         }
-        val iy = (if (label) h / 2 - 13f else h / 2) + lift / 2
+        val iy = (if (rows) h / 2 - 18f else if (label) h / 2 - 13f else h / 2) + lift / 2
         fun label(t: String, cx: Float, room: Float) {
             val size = if (paired) 13f else 15f
-            if (' ' in t && width(t, size) > room) {
+            if (rows) text(t, cx, h - 32f, size, white, Paint.Align.CENTER, room, .55f)
+            else if (' ' in t && width(t, size) > room) {
                 t.split(" ", limit = 2).forEachIndexed { j, part ->
                     text(part, cx, h - 21f + j * 13f, 12.5f, white, Paint.Align.CENTER, room)
                 }
@@ -767,10 +802,10 @@ internal class HudStyles(private val hud: FloatingHudView) {
                 val step = s + 5f
                 keys.forEachIndexed { i, k ->
                     val cx = b / 2 + (i - (keys.size - 1) / 2f) * step
-                    val stands = figures && figure(k, if (label) RectF(cx - s / 2 - 5f, 1f, cx + s / 2 + 5f, h - 30f) else RectF(cx - s / 2 - 7f, 1f, cx + s / 2 + 7f, h - 2f), if (label) 1f else 1.15f, out = OUT)
+                    val stands = figures && figure(k, if (label) RectF(cx - s / 2 - 5f, 1f, cx + s / 2 + 5f, h - if (rows) 41f else 30f) else RectF(cx - s / 2 - 7f, 1f, cx + s / 2 + 7f, h - 2f), if (label) 1f else 1.15f, out = OUT)
                     if (!stands) icon(k, square(cx, iy, s))
-                    kit(k, RectF(cx - s / 2, 1f, cx + s / 2, if (!stands) iy + s / 2 else if (label) h - 30f else h - 6f), if (paired) 19f else 22f)
-                    if (label) label(m.top.names[i], cx, if (paired) s + 2f else b - 8f)
+                    if (label && named) label(m.top.names[i], cx, if (paired) s + 2f else b - 8f)
+                    if (built) kit(k, cx, if (rows) h - 14f else h - 16f, if (rows) 18f else 21f, true)
                 }
                 // The long label of the ban phase would cut through the head: it lies over the feet.
                 if (figures && m.mode == HudModel.Mode.BAN) tag(m, b / 2 - min(b - 8f, width(m.tag, 10f) + 9f) / 2, if (label) h - 45f else h - 19f, b - 8f)
@@ -886,7 +921,6 @@ internal class HudStyles(private val hud: FloatingHudView) {
                         RectF(r.left, if (m.mode == HudModel.Mode.BAN) 47f else 62f, r.right, 129f)
                     } else r
                     if (!figures || !figure(k, standing, if (top.partner != null) 1.25f else 1f, ground = true)) icon(k, r)
-                    if (widePortrait || top.partner != null) kit(k, if (widePortrait) r else RectF(r.left, r.top, r.right, r.bottom + 3f), if (widePortrait) 21f else 16f)
                 }
                 if (m.mode != HudModel.Mode.BAN && widePortrait) tag(m, 4f, 47f, 58f)
                 // Reserve the flag for the live pick; keep the previous grade below it.
@@ -937,7 +971,10 @@ internal class HudStyles(private val hud: FloatingHudView) {
                 val x = if (widePortrait) 69f else 49f
                 val top = m.top
                 if (named && top.partner == null) {
-                    lines(top.name, x, 69f, 19f, 171f - x, white, 2)
+                    val kw = kitWidth(top.keys[0], 20f)
+                    if (kw == 0f) lines(top.name, x, 69f, 19f, 171f - x, white, 2)
+                    else if (width(top.name, 19f) * .8f <= 171f - x - kw - 6f || ' ' !in top.name) nameKit(top.name, top.keys[0], x, 69f, 19f, white, 171f - x, 20f)
+                    else { lines(top.name, x, 69f, 16f, 171f - x - kw - 6f, white, 2); kit(top.keys[0], 171f - kw, 69f, 20f) }
                     text(top.reason, x, 96f, 11.5f, muted, room = 171f - x, face = bold)
                 } else names(RectF(x, 46f, 171f, 103f), m, 17f)
                 text(top.gain, x, 115f, 18f, top.color, room = 62f)
@@ -990,7 +1027,6 @@ internal class HudStyles(private val hud: FloatingHudView) {
                 val x = 12f + 60f * i
                 val r = RectF(x, 26f, x + 56f, 82f)
                 if (!figures || !figure(key, r)) icon(key, r, 12f)
-                kit(key, r, 21f)
             }
             return 78f + 60f * (move.keys.size - 1)
         }
@@ -1232,14 +1268,24 @@ internal class HudStyles(private val hud: FloatingHudView) {
                 c.restore()
                 c.clipPath(Path().apply { addRoundRect(r, 12f, 12f, Path.Direction.CW) })
             } else picture(k, Path().apply { addRect(p, Path.Direction.CW) }, p, .32f)
-            if (rank < 2) kit(k, RectF(p.left, p.top, p.right, p.bottom - if (named && first > .5f) 24f else 4f), w * if (v.keys.size > 1) .2f else .25f)
-            if (named && first > .02f) {
-                val nw = min(width(v.names[j], 11.5f), w - 14f) + 11f
-                box(RectF(p.left - 6f, p.bottom - 17f, p.left + nw, p.bottom + 6f), 6f, ColorUtils.setAlphaComponent(bg, (first * 255).toInt()))
+            // The tab at the lower edge: the name (first card), and right behind it the build (first two cards).
+            val ks = if (v.keys.size > 1) 15f else 18f
+            // Of two cards on top of each other the first one hides the build: only when there is one picture.
+            val kw = if (rank == 0 || rank == 1 && v.keys.size == 1) kitWidth(k, ks) else 0f
+            val inset = if (rank == 1) 5f + 6f * (1f - first) else 5f
+            val called = named && first > .02f
+            if (called || kw > 0f) {
+                val tab = if (kw > 0f) 21f else 17f
+                val free = w - 14f - if (kw > 0f) kw + 5f else 0f
+                val nw = if (called) min(width(v.names[j], 11.5f), free) * (if (kw > 0f) first else 1f) else 0f
+                val shade = if (kw > 0f) bg else ColorUtils.setAlphaComponent(bg, (first * 255).toInt())
+                box(RectF(p.left - 6f, p.bottom - tab, p.left + inset + nw + (if (kw > 0f) kw + (if (called) 5f else 0f) + 5f else 6f), p.bottom + 6f), 6f, shade)
                 if (j == v.keys.size - 1) { fill.color = ColorUtils.blendARGB(el, light, first); c.drawRect(p.left, p.bottom, p.right, p.bottom + 7f, fill) }
                 else if (!stands) { part("edge $j"); picture(v.keys[j + 1], Path().apply { addRect(RectF(r.left, p.bottom + 1.5f, r.right, p.bottom + 7f), Path.Direction.CW) }, RectF(r.left, p.bottom + 1.5f, r.right, p.bottom + ph), .32f) }
                 part("name $j")
-                text(v.names[j], p.left + 5f, p.bottom - 8f, 11.5f, ColorUtils.setAlphaComponent(white, (first * 255).toInt()), room = w - 14f)
+                if (called) text(v.names[j], p.left + 5f, p.bottom - tab / 2 + .5f, 11.5f, ColorUtils.setAlphaComponent(white, (first * 255).toInt()), room = free, low = .6f)
+                part("build $j")
+                if (kw > 0f) kit(k, p.left + inset + nw + if (called) 5f else 0f, p.bottom - tab / 2 + .5f, ks)
             }
         }
         val fy = r.bottom - foot / 2
@@ -1481,21 +1527,20 @@ internal class HudStyles(private val hud: FloatingHudView) {
         x = 120f
         val pw = if (top.partner != null) 106f else 132f
         top.keys.forEachIndexed { i, k ->
-            val foot = if (named) 24f else 0f
+            val foot = if (named || kitWidth(k, 21f) > 0f) 26f else 0f
             if (figures && hud.bitmap("f:" + BrawlerCatalog.canonicalKey(k)) != null) {
                 plate(x, pw, y0, h, if (mix || colors) hud.iconColor(BrawlerCatalog.canonicalKey(k)) else el)
                 c.save()
                 c.clipPath(slanted(x, pw, y0 - 5f, h + 5f))
                 val mid = at(x + pw / 2, y0 + (h - foot) / 2)
-                figure(k, RectF(mid - pw / 2, y0 - 4f, mid + pw / 2, y0 + h - foot), if (named) 1.7f else 1.45f, tile = false)
+                figure(k, RectF(mid - pw / 2, y0 - 4f, mid + pw / 2, y0 + h - foot), if (foot > 0f) 1.7f else 1.45f, tile = false)
                 c.restore()
             } else head(k, x, pw, y0, h, .34f)
-            if (named) {
-                plate(x, pw, y0 + h - 24f, 24f, white)
-                val ny = y0 + h - 12f
-                text(top.names[i], at(x + pw / 2, ny), ny, 14f, ink, Paint.Align.CENTER, pw - 14f, .6f)
+            if (foot > 0f) {
+                plate(x, pw, y0 + h - foot, foot, white)
+                val ny = y0 + h - foot / 2
+                nameKit(if (named) top.names[i] else "", k, at(x + pw / 2, ny), ny, 14f, ink, pw - 14f, 21f, true)
             }
-            kit(k, RectF(at(x, y0 + h - 34f), y0, at(x + pw, y0 + h - 34f), y0 + h - if (named) 32f else 6f), 25f)
             x += pw + 2f
         }
         val altX = 441f
@@ -1709,13 +1754,16 @@ internal class HudStyles(private val hud: FloatingHudView) {
             panel(p)
             val s = p.height()
             if (!(figures && figure(key, RectF(p.left + 2f, it.top + 1f, p.left + s + 4f, p.bottom - 1f)))) icon(key, RectF(p.left, p.top, p.left + s, p.bottom), 8f)
-            kit(key, RectF(p.left, p.top, p.left + s, p.bottom - 5f), 18f)
             val x = p.left + s + 7f
-            if (big != null) text(big, x, if (named) p.top + s * .33f else p.centerY(), if (named) 19f else 21f, color, room = p.right - x - 4f)
-            if (named && big != null) text(name, x, p.top + s * .76f, 12f, white, room = p.right - x - 4f)
+            val built = kitWidth(key, 17f) > 0f
+            if (big != null) text(big, x, if (named || built) p.top + s * .33f else p.centerY(), if (named || built) 19f else 21f, color, room = p.right - x - 4f)
+            // The partner has no number: a full line for the name, the build below it.
+            if (built && named && big == null) { text(name, x, p.top + s * .3f, 13f, white, room = p.right - x - 5f, low = .75f); kit(key, x, p.top + s * .7f, 17f) }
+            else if (built) nameKit(if (named) name else "", key, x, if (big != null) p.top + s * .74f else p.centerY(), 12f, white, p.right - x - 5f, 17f)
+            else if (named && big != null) text(name, x, p.top + s * .76f, 12f, white, room = p.right - x - 4f)
             else if (named) lines(name, x, p.centerY(), 12.5f, p.right - x - 4f, white, 2)
         }
-        val chipW = if (named) 118f else 96f
+        val chipW = if (named) (if (m.mode == HudModel.Mode.PICK && m.top.keys.any { kitWidth(it, 17f) > 0f }) 144f else 118f) else 96f
         val hover = hud.hovered()
         if (m.mode == HudModel.Mode.PICK) {
             val top = m.top
@@ -1732,7 +1780,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
                     // The game writes the name of the player at the lower edge of the place.
                     r.offset(0f, -min(10f, p.height() * .2f))
                     // The partner without a name is only a picture.
-                    if (gain == null && !named) r.right = r.left + ch + if (figures) 6f else 0f
+                    if (gain == null && !named) r.right = r.left + ch + (if (figures) 6f else 0f) + kitWidth(shown, 17f).let { if (it > 0f) it + 14f else 0f }
                     chip(if (free(r)) r else RectF(r.left, r.top, min(r.right, gx(596f)), r.bottom), shown, BrawlerCatalog.displayName(shown), gain, if (hover != null) hover.second.first.colorHex.toInt() else top.color, rise * 2)
                 }
             } else {

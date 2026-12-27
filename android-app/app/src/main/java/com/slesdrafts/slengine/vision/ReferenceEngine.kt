@@ -238,6 +238,12 @@ class ReferenceEngine {
         featureVectors: List<FloatArray>,
         isBlue: Boolean,
         excludedKeys: Set<String> = emptySet(),
+    ): ReferenceMatch? = nearestPick(featureVectors, isBlue, excludedKeys)?.takeUnless { LockFlash.explains(featureVectors, it.score) }
+
+    private fun nearestPick(
+        featureVectors: List<FloatArray>,
+        isBlue: Boolean,
+        excludedKeys: Set<String>,
     ): ReferenceMatch? {
         val first = featureVectors.firstOrNull()
         if (first != null && (!hasRealPortraitChannels(first, isBlue) || isFlash(first))) return null

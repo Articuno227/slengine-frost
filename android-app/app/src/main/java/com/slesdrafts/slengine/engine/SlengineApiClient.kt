@@ -230,6 +230,8 @@ object SlengineApiClient {
                 throw e
             } catch (e: Exception) {
                 lastError = e
+                // Ten seconds without an answer are long enough: say so and ask again a little later.
+                if (e is java.net.SocketTimeoutException) break
                 if (e.message == "HTTP 429" || e.message == "HTTP 403" || SlesdraftsApp.isPaused) break
                 if (attempt == 0) delay(250L)
             }
