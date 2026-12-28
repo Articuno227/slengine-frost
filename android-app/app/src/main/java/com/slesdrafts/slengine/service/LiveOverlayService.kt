@@ -56,6 +56,7 @@ import com.slesdrafts.slengine.vision.MapOcrRecognizer
 import com.slesdrafts.slengine.vision.MapRecognitionResult
 import com.slesdrafts.slengine.vision.ReferenceMatcher
 import com.slesdrafts.slengine.vision.core.DraftAreas
+import com.slesdrafts.slengine.vision.core.NamePlace
 import com.slesdrafts.slengine.vision.core.NormRect
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -174,6 +175,9 @@ class LiveOverlayService : Service() {
     /** What the last picture gave, for the state line in the log. */
     @Volatile private var lastReading = ""
     private var detectedMyBlueSlot: Int? = null
+    /** Sees when the player swaps places within the team. */
+    private val namePlace = NamePlace()
+    private var lastNameLookMs = 0L
     private var detectedSlotForMap: String? = null
     private var captureW = 0
     private var captureH = 0
@@ -779,10 +783,15 @@ class LiveOverlayService : Service() {
             if (detectedSlotForMap != snap.mapKey || started) {
                 detectedSlotForMap = snap.mapKey
                 detectedMyBlueSlot = null
+                namePlace.reset()
                 lastPlayerOcrMs = 0L
                 playerTries = 0
             }
             if (detectedMyBlueSlot != null) {
+                if (nowMs - lastNameLookMs >= 600L) {
+                    lastNameLookMs = nowMs
+                    namePlace.moved(nameShapes(analysis))?.let { detectedMyBlueSlot = it }
+                }
                 finalSnap = snap.copy(myBlueSlot = detectedMyBlueSlot)
             } else if (playerTries < PLAYER_TRIES && nowMs - lastPlayerOcrMs >= (if (playerTries < 3) 1_400L else 5_000L) && analysis.blueNameNormalizedRects.size == 3) {
                 lastPlayerOcrMs = nowMs
@@ -792,6 +801,7 @@ class LiveOverlayService : Service() {
                     if (strips.size == 3) {
                         ocrRecognizer.recognizePlayerSlot(strips, accountName)?.let { slot ->
                             detectedMyBlueSlot = slot
+                            namePlace.learn(nameShapes(analysis), slot)
                             finalSnap = snap.copy(myBlueSlot = slot)
                         }
                     }
@@ -805,6 +815,15 @@ class LiveOverlayService : Service() {
         whileLive {
             SlengineSessionStore.onLiveSnapshot(finalSnap, analysis.diagnosticSummary, resumedAtPicks)
             coming?.let { SlengineSessionStore.prepare(it.draft.copy(myBlueSlot = finalSnap.myBlueSlot), it.sure) }
+        }
+    }
+
+    private fun nameShapes(analysis: FrameAnalysisResult) = analysis.blueNameNormalizedRects.map { r ->
+        val px = frameBuffer.pixels
+        val w = frameBuffer.width
+        NamePlace.shape(w, frameBuffer.height, NormRect(r.left.toDouble(), r.top.toDouble(), r.width().toDouble(), r.height().toDouble())) { x, y ->
+            val c = px[y * w + x]
+            minOf(c shr 16 and 255, c shr 8 and 255, c and 255)
         }
     }
 
