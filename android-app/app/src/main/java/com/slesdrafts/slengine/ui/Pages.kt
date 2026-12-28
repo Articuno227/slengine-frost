@@ -451,9 +451,9 @@ fun SettingsPage(
 /** Off until the player wants it. What was shared can be deleted here, also after switching it off. */
 @Composable
 private fun ShareDrafts(on: Boolean, onChange: (Boolean) -> Unit) {
-    val share = com.slesdrafts.slengine.engine.SlengineSessionStore.draftShare
+    val store = com.slesdrafts.slengine.engine.SlengineSessionStore
     val scope = rememberCoroutineScope()
-    var count by remember { mutableStateOf(share.count) }
+    var count by remember { mutableStateOf(store.sharedDrafts) }
     var text by remember { mutableStateOf<String?>(null) }
     SwitchRow(
         t("Slengine verbessern", "Help improve Slengine"),
@@ -466,7 +466,7 @@ private fun ShareDrafts(on: Boolean, onChange: (Boolean) -> Unit) {
         Text(
             text ?: t("Geteilte Drafts löschen", "Delete shared drafts"), color = SlesColors.TextSecondary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium,
             modifier = Modifier.fillMaxWidth().clickable(enabled = count > 0, role = Role.Button) {
-                scope.launch { if (share.deleteAll()) { count = 0; text = done } else text = failed }
+                scope.launch { if (store.deleteSharedDrafts()) { count = 0; text = done } else text = failed }
             }.padding(bottom = 17.dp)
         )
     }

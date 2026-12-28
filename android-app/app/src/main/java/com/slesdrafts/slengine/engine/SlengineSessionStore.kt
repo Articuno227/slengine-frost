@@ -43,8 +43,9 @@ object SlengineSessionStore {
     private lateinit var appContext: Context
     lateinit var accountService: AccountEloService
         private set
-    lateinit var draftShare: DraftShare
-        private set
+    private lateinit var draftShare: DraftShare
+    val sharedDrafts: Int get() = if (::draftShare.isInitialized) draftShare.count else 0
+    suspend fun deleteSharedDrafts(): Boolean = draftShare.deleteAll()
 
     private val _state = MutableStateFlow(OverlayHudState())
     val state: StateFlow<OverlayHudState> = _state.asStateFlow()
