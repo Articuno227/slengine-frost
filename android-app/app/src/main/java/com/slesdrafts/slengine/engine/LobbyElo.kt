@@ -15,7 +15,9 @@ object LobbyElo {
     const val MASTERS = 8250
 
     /** [setScore] e.g. "1:0", null while no game was found. [stakes] = 2:0, 2:1, 1:2, 0:2. */
-    class Answer(val stakes: List<Int>?, val ourAverage: Int, val enemyAverage: Int, val setScore: String?, val setFinished: Boolean, val inexact: Boolean = false)
+    class Answer(val stakes: List<Int>?, val ourAverage: Int, val enemyAverage: Int, val setScore: String?, val setFinished: Boolean, val inexact: Boolean = false,
+        /** Of the finished set, only if map and all six brawlers of the draft are those of the battle log. */
+        val won: Boolean? = null)
 
     fun url(tag: String, draft: DraftSnapshot, sinceMs: Long, includePicks: Boolean): String {
         fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
@@ -47,6 +49,7 @@ object LobbyElo {
             enemyAverage = if (known) enemies.average().roundToInt() else 0,
             setScore = root.optString("stand").takeIf { it.isNotEmpty() && it != "null" && it != "0:0" },
             setFinished = root.optBoolean("fertig", false),
+            won = if (root.optBoolean("fertig") && root.optBoolean("geprueft") && !root.isNull("sieg")) root.optBoolean("sieg") else null,
             inexact = known && (mine ?: ours.average().roundToInt()) < MASTERS,
         )
     }

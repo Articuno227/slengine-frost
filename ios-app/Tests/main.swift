@@ -19,6 +19,7 @@ func test(_ name: String, _ body: () -> Void) {
 }
 
 runTrackerTests()
+runProofTests()
 runBuildTests()
 runHudTests()
 runMotionTests()

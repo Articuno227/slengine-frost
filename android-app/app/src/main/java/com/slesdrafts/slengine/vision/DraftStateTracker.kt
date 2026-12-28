@@ -70,6 +70,7 @@ class DraftStateTracker {
     /** When the selection in a place last changed (a running number). */
     private val selectedAt = IntArray(6)
     private var selections = 0
+    private val proof = PickProof()
 
     private fun select(i: Int, key: String, score: Float) {
         if (slots[i].status != SlotStatus.HOVERING || slots[i].brawlerKey != key) selectedAt[i] = ++selections
@@ -191,6 +192,7 @@ class DraftStateTracker {
         banVotes.clear()
         lastPick = null
         reopened = null
+        proof.reset()
     }
 
     /**
@@ -346,6 +348,7 @@ class DraftStateTracker {
                 emptyBoardStreak = 0
             }
             updateBans(analysis.bans, immediate)
+            if (immediate) proof.giveUp() else proof.see(analysis.picks)
             updatePicks(analysis.picks, immediate)
 
             val blueLocked = (0 until 3).count { slots[it].status == SlotStatus.LOCKED && slots[it].brawlerKey != null }
@@ -434,6 +437,7 @@ class DraftStateTracker {
             redBans = redBans,
             hoveringBlue = hoveringBlue,
             hoveringRed = hoveringRed,
+            order = if (phase == DraftPhase.FINISHED) proof.order(slots.map { it.brawlerKey.takeIf { _ -> it.status == SlotStatus.LOCKED } })?.takeIf { it.first == firstPick } else null,
         )
     }
 
@@ -536,6 +540,7 @@ class DraftStateTracker {
                             // it scores low. A moment read wrongly with a high score used to stay for the whole draft.
                             if (streak >= 5 || matching.size >= needed && (bestFresh >= 0.72f || bestFresh >= prev.confidence + 0.06f)) {
                                 slots[i] = SlotState(SlotStatus.LOCKED, freshKey, bestFresh)
+                                proof.giveUp()
                                 otherReads[i] = null
                                 pickVotes.remove(id)
                             }
@@ -625,6 +630,7 @@ class DraftStateTracker {
         pickVotes.remove("p$i")
         otherReads[i] = null
         slots[i] = SlotState()
+        proof.forget(i)
         phase = DraftPhase.PICK
         select(i, key, r.matchScore)
         return true

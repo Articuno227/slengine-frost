@@ -18,6 +18,9 @@ enum class DraftPhase(val rawValue: String) {
     }
 }
 
+/** All six picks in the order they were made, [exact] = also within the double picks. Only if it was seen (`PickProof`). */
+data class PickOrder(val picks: List<String>, val first: TeamColor, val exact: Boolean)
+
 data class DraftSnapshot(
     val mapKey: String,
     val mapName: String,
@@ -33,7 +36,9 @@ data class DraftSnapshot(
     val hoveringRed: String? = null,
     val myBlueSlot: Int? = null,
     /** Map header read in this frame (iOS `mapRecognized`); a held draft is never released without it. */
-    val mapRecognized: Boolean = true
+    val mapRecognized: Boolean = true,
+    /** Only on a finished draft read live. */
+    val order: PickOrder? = null
 ) {
     val totalPicks: Int get() = bluePicks.size + redPicks.size
 
@@ -418,6 +423,8 @@ data class SlengineSettings(
     val reduceMotion: Boolean = false,
     /** New versions install themselves while the phone is not used (`update/AppUpdater`). */
     val autoUpdate: Boolean = true,
+    /** Finished drafts help to improve Slengine (`engine/DraftShare`). Off until the player wants it. */
+    val shareDrafts: Boolean = false,
     val overlayStyle: OverlayStyle = OverlayStyle.KLASSISCH
 ) {
     val mustHave: Boolean get() = needGadget || needStarPower || needHypercharge || minBuffies > 0

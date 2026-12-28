@@ -43,6 +43,8 @@ object SlengineSessionStore {
     private lateinit var appContext: Context
     lateinit var accountService: AccountEloService
         private set
+    lateinit var draftShare: DraftShare
+        private set
 
     private val _state = MutableStateFlow(OverlayHudState())
     val state: StateFlow<OverlayHudState> = _state.asStateFlow()
@@ -127,6 +129,7 @@ object SlengineSessionStore {
         BuildAdvice.init(appContext)
         ReferenceMatcher.loadBundledIfNeeded(appContext)
         accountService = AccountEloService(appContext)
+        draftShare = DraftShare(appContext, scope) { _state.value.settings.shareDrafts }
         archive = DraftArchive(appContext.getSharedPreferences("slengine_archive", Context.MODE_PRIVATE))
         refreshBoost(appContext)
 
@@ -270,12 +273,14 @@ object SlengineSessionStore {
             )
         }
 
+        draftShare.finished(effectiveSnap, accountService.activeAccount?.rankedRank)
+
         // iOS: from 4 picks on (a late pick may be missed), once more when the draft is complete. Not on every
         // frame: that restarted the search again and again while the finished board was visible.
         val picks = effectiveSnap.totalPicks
         if (accountService.activeAccount != null && ((picks >= 4 && polledPickCount == 0) || (picks == 6 && polledPickCount < 6))) {
             polledPickCount = picks
-            accountService.startPostMatchPolling(scope, effectiveSnap) { est, status ->
+            accountService.startPostMatchPolling(scope, effectiveSnap, onResult = { won, score -> draftShare.result(effectiveSnap, won, score) }) { est, status ->
                 _state.update { it.copy(eloEstimate = est?.takeIf { e -> e.isExactLobby }, statusText = status ?: it.statusText) }
             }
         }
@@ -601,6 +606,7 @@ object SlengineSessionStore {
         gradesInFlight.clear()
         gradeBasis.clear()
         polledPickCount = 0
+        if (::draftShare.isInitialized) draftShare.newDraft()
     }
 
     fun retryEvaluation() {
@@ -695,6 +701,7 @@ object SlengineSessionStore {
             put("liveReminder", s.liveReminder)
             put("reduceMotion", s.reduceMotion)
             put("autoUpdate", s.autoUpdate)
+            put("shareDrafts", s.shareDrafts)
             put("overlayStyle", s.overlayStyle.id)
         }
         prefs.edit().putString("json", obj.toString()).apply()
@@ -739,6 +746,7 @@ object SlengineSessionStore {
                 liveReminder = o.optBoolean("liveReminder", false),
                 reduceMotion = o.optBoolean("reduceMotion", false),
                 autoUpdate = o.optBoolean("autoUpdate", true),
+                shareDrafts = o.optBoolean("shareDrafts", false),
                 overlayStyle = com.slesdrafts.slengine.model.OverlayStyle.of(o.optString("overlayStyle", ""))
             )
         } catch (_: Exception) {

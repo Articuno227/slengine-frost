@@ -111,6 +111,39 @@ struct FoldCard<Content: View>: View {
     }
 }
 
+/// Off until the player wants it. What was shared can be deleted here, also after switching it off.
+struct ShareDraftsRow: View {
+    @ObservedObject var share: DraftShare
+    @Binding var isOn: Bool
+    @Environment(\.slesEnglish) private var en
+    @State private var note: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SwitchLine(
+                title: en ? L("Help improve Slengine") : "Slengine verbessern",
+                text: en ? L("Shares your finished drafts: map, bans, picks, rank and result. Without your name, your tag or pictures.")
+                    : "Teilt deine fertigen Drafts: Map, Bans, Picks, Rang und Ergebnis. Ohne deinen Namen, deinen Tag oder Bilder.",
+                isOn: $isOn
+            )
+            if !share.ids.isEmpty || note != nil {
+                Button {
+                    Task {
+                        note = await share.deleteAll()
+                            ? (en ? L("Deleted") : "Gelöscht")
+                            : (en ? L("That did not work. Try again in a moment.") : "Hat nicht geklappt. Versuch es gleich nochmal.")
+                    }
+                } label: {
+                    Text(note ?? (en ? L("Delete shared drafts") : "Geteilte Drafts löschen")).font(.sles(13, .bold)).foregroundStyle(SlesdraftsTheme.textSecondary)
+                }
+                .buttonStyle(.plain)
+                .disabled(share.ids.isEmpty)
+            }
+        }
+        .padding(14)
+    }
+}
+
 // MARK: - Settings
 
 struct SettingsPage: View {
@@ -159,6 +192,8 @@ struct SettingsPage: View {
                 Link(destination: URL(string: "https://slesdrafts.com")!) {
                     LinkRow(glyph: .link, title: "slesdrafts.com", sub: en ? L("Meta, plans and your ranked stats") : "Meta, Pläne und deine Ranked-Auswertung")
                 }
+                Hairline()
+                ShareDraftsRow(share: viewModel.draftShare, isOn: setting(\.shareDrafts))
                 Hairline()
                 HStack(spacing: 12) {
                     Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")").font(.sles(13)).foregroundStyle(SlesdraftsTheme.textSecondary)

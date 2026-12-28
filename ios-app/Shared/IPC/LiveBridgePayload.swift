@@ -116,6 +116,8 @@ struct LiveBridgePayload: Codable, Equatable {
     var ownFilter: Bool? = nil
     /// Nobody from the own filter fits, so the suggestions are the best of all.
     var filterMissed: Bool? = nil
+    /// Of a finished draft whose picks were all seen, for `DraftShare`.
+    var order: PickOrder? = nil
 
     var pool: PickPool? {
         ownFilter == true ? PickPool(keys: [], power11: onlyP11Active, favorites: onlyFavoritesActive == true, equipped: mustHaveActive == true) : nil

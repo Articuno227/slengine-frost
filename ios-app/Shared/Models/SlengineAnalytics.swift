@@ -355,9 +355,11 @@ struct SlengineSettings: Codable, Equatable {
     var favoriteBrawlerKeys: [String] = []
     var voiceCallouts: Bool = false
     var overlay = OverlayLook()
+    /// Finished drafts help to improve Slengine (`DraftShare`). Off until the player wants it.
+    var shareDrafts: Bool = false
 
     private enum CodingKeys: String, CodingKey {
-        case style, model, factors, rankBlue, rankRed, english, lang, onlyPower11, needs, onlyFavorites, favoriteBrawlerKeys, voiceCallouts, overlay
+        case style, model, factors, rankBlue, rankRed, english, lang, onlyPower11, needs, onlyFavorites, favoriteBrawlerKeys, voiceCallouts, overlay, shareDrafts
     }
 
     init() {}
@@ -388,6 +390,7 @@ struct SlengineSettings: Codable, Equatable {
         favoriteBrawlerKeys = (try? c.decodeIfPresent([String].self, forKey: .favoriteBrawlerKeys)) ?? []
         voiceCallouts = (try? c.decodeIfPresent(Bool.self, forKey: .voiceCallouts)) ?? false
         overlay = (try? c.decodeIfPresent(OverlayLook.self, forKey: .overlay)) ?? OverlayLook()
+        shareDrafts = (try? c.decodeIfPresent(Bool.self, forKey: .shareDrafts)) ?? false
     }
 }
 

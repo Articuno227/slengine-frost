@@ -40,6 +40,13 @@ struct DraftSlotState: Equatable, Hashable, Codable {
 }
 
 /// Complete recognized or manually edited draft state.
+/// All six picks in the order they were made, `exact` = also within the double picks. Only if it was seen (`PickProof`).
+struct PickOrder: Codable, Hashable {
+    let picks: [String]
+    let first: TeamColor
+    let exact: Bool
+}
+
 struct DraftSnapshot: Equatable, Hashable {
     var mapKey: String
     var mapName: String
@@ -55,6 +62,8 @@ struct DraftSnapshot: Equatable, Hashable {
     var hoveringRed: String? = nil
     /// Detected (or manually selected) Blue team row (`0`, `1`, or `2`) belonging to the connected account!
     var myBlueSlot: Int? = nil
+    /// Only on a finished draft read live.
+    var order: PickOrder? = nil
 
     /// 1-2-2-1 draft pick order expressed in team colors.
     var pickOrder: [TeamColor] {

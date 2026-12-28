@@ -393,6 +393,8 @@ fun SettingsPage(
                     Toggle(settings.autoUpdate)
                 }
                 Hairline()
+                ShareDrafts(settings.shareDrafts) { v -> onUpdate { it.copy(shareDrafts = v) } }
+                Hairline()
                 // The button for it is on the start page.
                 val new = state.update != null && !state.isLiveActive
                 LinkRow("Version ${SlesdraftsApp.versionName}", if (new) t("Neue Version da", "New version available") else "GitHub") { if (new) onStart() else onOpenUrl(AppUpdater.PAGE) }
@@ -443,6 +445,30 @@ fun SettingsPage(
                 TermsOfUse()
             }
         }
+    }
+}
+
+/** Off until the player wants it. What was shared can be deleted here, also after switching it off. */
+@Composable
+private fun ShareDrafts(on: Boolean, onChange: (Boolean) -> Unit) {
+    val share = com.slesdrafts.slengine.engine.SlengineSessionStore.draftShare
+    val scope = rememberCoroutineScope()
+    var count by remember { mutableStateOf(share.count) }
+    var text by remember { mutableStateOf<String?>(null) }
+    SwitchRow(
+        t("Slengine verbessern", "Help improve Slengine"),
+        t("Teilt deine fertigen Drafts: Map, Bans, Picks, Rang und Ergebnis. Ohne deinen Namen, deinen Tag oder Bilder.", "Shares your finished drafts: map, bans, picks, rank and result. Without your name, your tag or pictures."),
+        on, onChange = onChange
+    )
+    if (count > 0 || text != null) {
+        val done = t("Gelöscht", "Deleted")
+        val failed = t("Hat nicht geklappt. Versuch es gleich nochmal.", "That did not work. Try again in a moment.")
+        Text(
+            text ?: t("Geteilte Drafts löschen", "Delete shared drafts"), color = SlesColors.TextSecondary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium,
+            modifier = Modifier.fillMaxWidth().clickable(enabled = count > 0, role = Role.Button) {
+                scope.launch { if (share.deleteAll()) { count = 0; text = done } else text = failed }
+            }.padding(bottom = 17.dp)
+        )
     }
 }
 

@@ -132,6 +132,7 @@ class AccountEloService(private val context: Context) {
     fun startPostMatchPolling(
         scope: CoroutineScope,
         draft: DraftSnapshot,
+        onResult: (won: Boolean, score: String?) -> Unit = { _, _ -> },
         onUpdated: (EloEstimate?, String?) -> Unit
     ) {
         val acc = activeAccount ?: return
@@ -150,6 +151,7 @@ class AccountEloService(private val context: Context) {
                 withContext(Dispatchers.Main) {
                     apply(answer)
                     onUpdated(eloEstimate, matchStatusText)
+                    answer.won?.let { onResult(it, answer.setScore) }
                 }
                 if (answer.setFinished) break
             }

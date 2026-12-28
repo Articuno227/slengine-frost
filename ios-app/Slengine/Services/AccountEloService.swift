@@ -267,6 +267,8 @@ final class AccountEloService: ObservableObject {
 
     private let session: URLSession
     private var pollTask: Task<Void, Never>?
+    /// The set of this draft is over and surely the one of the battle log.
+    var onResult: ((DraftSnapshot, Bool, String?) -> Void)?
     private var draftStartedAtMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     /// Rank-tier midpoint ELO fallback (used immediately before Game 1 if Supercell's API omits `rankedElo`).
     private var fallbackRankElo: Int = 9000
@@ -642,6 +644,7 @@ final class AccountEloService: ObservableObject {
                 activeAccount?.rankedElo = after
                 persistAccounts()
             }
+            if includePicks, !Task.isCancelled, let won = SharedDraft.won(json) { onResult?(draft, won, stand) }
             if finished {
                 lastFinishedStand = stand
                 lastFinishedEloDelta = actualDelta

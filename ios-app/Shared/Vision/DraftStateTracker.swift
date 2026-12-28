@@ -78,7 +78,10 @@ final class DraftStateTracker {
         return place.flatMap { slots[$0].brawlerKey }
     }
 
+    private var proof = PickProof()
+
     private func clearSlots() {
+        proof = PickProof()
         slots = Array(repeating: .empty, count: 6)
         pickVotes.removeAll()
         unlockMissCounts = Array(repeating: 0, count: 6)
@@ -268,6 +271,7 @@ final class DraftStateTracker {
                 emptyBoardStreak = 0
             }
             updateBans(from: analysis.bans, immediate: immediate)
+            if immediate { proof.giveUp() } else { proof.see(analysis.picks) }
             updatePicks(from: analysis.picks, immediate: immediate)
             applyManualOverrides(blueOverrides: blueOverrides, redOverrides: redOverrides, banOverrides: banOverrides)
 
@@ -357,8 +361,14 @@ final class DraftStateTracker {
             blueBans: blueBans,
             redBans: redBans,
             hoveringBlue: hoveringBlue,
-            hoveringRed: hoveringRed
+            hoveringRed: hoveringRed,
+            order: provenOrder
         )
+    }
+
+    private var provenOrder: PickOrder? {
+        guard phase == .finished, let o = proof.order(slots.map { $0.status == .locked ? $0.brawlerKey : nil }), o.first == firstPick else { return nil }
+        return o
     }
 
     /// The draft as it will most likely be in a moment, to ask for the answer before it is needed. Never shown, never a reason
@@ -469,12 +479,14 @@ final class DraftStateTracker {
         for i in 0..<min(3, blueOverrides.count) {
             if let key = blueOverrides[i], !key.isEmpty {
                 slots[i] = DraftSlotState(status: .locked, brawlerKey: key, confidence: 1.0)
+                proof.giveUp()
                 pickVotes.removeValue(forKey: "p\(i)")
             }
         }
         for i in 0..<min(3, redOverrides.count) {
             if let key = redOverrides[i], !key.isEmpty {
                 slots[3 + i] = DraftSlotState(status: .locked, brawlerKey: key, confidence: 1.0)
+                proof.giveUp()
                 pickVotes.removeValue(forKey: "p\(3 + i)")
             }
         }
@@ -554,6 +566,7 @@ final class DraftStateTracker {
                             if streak >= 5 || (matching.count >= needed && (bestFresh >= 0.72 || bestFresh >= prev.confidence + 0.06)) {
                                 otherReads[i] = nil
                                 slots[i] = DraftSlotState(status: .locked, brawlerKey: freshKey, confidence: bestFresh)
+                                proof.giveUp()
                                 pickVotes.removeValue(forKey: id)
                             }
                         }
@@ -646,6 +659,7 @@ final class DraftStateTracker {
         pickVotes.removeValue(forKey: "p\(i)")
         otherReads[i] = nil
         slots[i] = .empty
+        proof.forget(i)
         phase = .pick
         select(i, key, readings[i].matchScore)
         return true

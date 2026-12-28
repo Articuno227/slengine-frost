@@ -705,7 +705,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
             stateLock.lock()
             let prev = lastSentPayload
             stateLock.unlock()
-            LiveBridgeClient.shared.send(.pendingEvaluation(from: snapshot, previous: prev))
+            var pending = LiveBridgePayload.pendingEvaluation(from: snapshot, previous: prev)
+            // Only what was read, never a map chosen by hand.
+            if LiveBridgeClient.shared.syncedLockedMapKey == nil { pending.order = snapshot.order }
+            LiveBridgeClient.shared.send(pending)
             triggerSlengineEvaluation(for: snapshot)
         }
     }
