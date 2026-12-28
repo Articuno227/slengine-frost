@@ -36,6 +36,9 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var isMapCurrentlyKnown: Bool = false
     private var lastPlayerOCRTimestamp: CFTimeInterval = 0
     private var detectedMyBlueSlot: Int? = nil
+    /// Sees when the player swaps places within the team.
+    private var namePlace = NamePlace()
+    private var lastNameLookTimestamp: TimeInterval = 0
     private var detectedSlotForMapKey: String? = nil
     private var lastStatusPushTimestamp: CFTimeInterval = 0
     private var lastLiveResyncTimestamp: CFTimeInterval = 0
@@ -72,6 +75,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         isMapCurrentlyKnown = false
         lastPlayerOCRTimestamp = 0
         detectedMyBlueSlot = nil
+        namePlace.reset()
         detectedSlotForMapKey = nil
         lastStatusPushTimestamp = 0
         lastLiveResyncTimestamp = 0
@@ -153,6 +157,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         unresolvedMapStreak = 0
         holdingMatchEndscreen = false
         detectedMyBlueSlot = nil
+        namePlace.reset()
         detectedSlotForMapKey = nil
         lastPlayerOCRTimestamp = 0
         stateLock.unlock()
@@ -283,6 +288,13 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
     }
 
+    private func nameShapes(_ analysis: FrameAnalysisResult, _ frame: RGBAFrameBuffer) -> [NamePlace.Shape?] {
+        analysis.blueNameNormalizedRects.map { r in
+            NamePlace.shape(pixels: frame.pixels, width: frame.width, height: frame.height,
+                            strip: .init(x: Double(r.minX), y: Double(r.minY), width: Double(r.width), height: Double(r.height)))
+        }
+    }
+
     private func processVisionSnapshot(
         frameBuf: RGBAFrameBuffer,
         mapHeaderCrop: CGImage?,
@@ -344,6 +356,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                     isMapCurrentlyKnown = false
                     lastPlayerOCRTimestamp = 0
                     detectedMyBlueSlot = nil
+                    namePlace.reset()
                     detectedSlotForMapKey = nil
                     unresolvedMapStreak = 0
                 } else if nonDraftFrameStreak == 48 && !keepFinishedEndscreen {
@@ -359,6 +372,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                     isMapCurrentlyKnown = false
                     lastPlayerOCRTimestamp = 0
                     detectedMyBlueSlot = nil
+                    namePlace.reset()
                     detectedSlotForMapKey = nil
                     unresolvedMapStreak = 0
                 }
@@ -484,6 +498,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                     if detectedSlotForMapKey != snapshot.mapKey {
                         detectedSlotForMapKey = snapshot.mapKey
                         detectedMyBlueSlot = nil
+                        namePlace.reset()
                         lastPlayerOCRTimestamp = 0
                     }
                     let knownSlot = detectedMyBlueSlot
@@ -492,15 +507,28 @@ final class SampleHandler: RPBroadcastSampleHandler {
                     stateLock.unlock()
 
                     if let known = knownSlot {
-                        snapshot.myBlueSlot = known
+                        var current = known
+                        if now - lastNameLookTimestamp >= 0.6 {
+                            lastNameLookTimestamp = now
+                            let shapes = nameShapes(analysis, frameBuf)
+                            stateLock.lock()
+                            if detectedMyBlueSlot == known, let moved = namePlace.moved(shapes) {
+                                detectedMyBlueSlot = moved
+                                current = moved
+                            }
+                            stateLock.unlock()
+                        }
+                        snapshot.myBlueSlot = current
                     } else if canRunOCR, analysis.blueNameNormalizedRects.count == 3 {
                         let nameImages = analysis.blueNameNormalizedRects.compactMap {
                             frameBuf.cropCGImage(normalizedTopLeftRect: $0)
                         }
                         if nameImages.count == 3,
                            let matchedSlot = ocrRecognizer.recognizePlayerSlot(in: nameImages, targetPlayerName: targetName) {
+                            let shapes = nameShapes(analysis, frameBuf)
                             stateLock.lock()
                             detectedMyBlueSlot = matchedSlot
+                            namePlace.learn(shapes, slot: matchedSlot)
                             stateLock.unlock()
                             snapshot.myBlueSlot = matchedSlot
                         }
