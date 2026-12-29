@@ -41,11 +41,13 @@ import com.slesdrafts.slengine.model.PickHistoryEntry
 import com.slesdrafts.slengine.model.SlengineSettings
 import com.slesdrafts.slengine.model.SlesLang
 import com.slesdrafts.slengine.model.TeamColor
+import com.slesdrafts.slengine.service.CardArt
 import com.slesdrafts.slengine.service.FloatingHudView
 import com.slesdrafts.slengine.service.HudDeparture
 import com.slesdrafts.slengine.service.HudLock
 import com.slesdrafts.slengine.service.HudNotice
 import com.slesdrafts.slengine.service.HudPart
+import com.slesdrafts.slengine.service.HudTilt
 import com.slesdrafts.slengine.vision.TestAssets
 import com.slesdrafts.slengine.vision.core.DraftFrameAnalyzer
 import com.slesdrafts.slengine.vision.core.NormRect
@@ -85,6 +87,7 @@ class HudStylesTest {
     private var screen = "phone-wide-pick-brawlball-centerstage.jpg"
 
     @Before fun images() {
+        CardArt.direct = true
         fun dir(url: String) = System.getenv(if ("/model/" in url || "/figur-" in url) "SLES_FIGURES" else if ("/maps/" in url) "SLES_MAPS" else "SLES_PORTRAITS") ?: "/nirgends"
         FigureCatalog.load(File("src/main/assets/figuren.json").readText())
         BuildAdvice.load(File("src/main/assets/builds.json").readText())
@@ -488,6 +491,45 @@ class HudStylesTest {
 
     private fun List<Triple<String, OverlayHudState, OverlayHudState?>>.toMap3(name: String) = first { it.first == name }.second
 
+    /** The trading cards in every state of a draft, and turned with the phone. */
+    @Test fun tradingCards() {
+        for ((name, s, before) in states) for ((kind, tilt) in listOf("sammel" to 0f, "sammel-links" to -.7f, "sammel-rechts" to .7f)) {
+            if (tilt != 0f && name !in listOf("solo", "duo")) continue
+            fun of(o: OverlayHudState) = o.copy(settings = o.settings.copy(overlayTrading = true))
+            shot("$kind-$name", view(OverlayStyle.KARTEN, of(s), before?.let(::of)) {
+                if (tilt != 0f) {
+                    fun hold(a: Float) = this.tilt.update(kotlin.math.sin(a), -kotlin.math.cos(a), 0f)
+                    hold(0f)
+                    repeat(9) { hold(tilt * .33f) }
+                    assertTrue("${this.tilt.x}", this.tilt.x * tilt > 0f)
+                }
+            })
+        }
+        val solo = states.first { it.first == "solo" }.second
+        shot("sammel-ohne", view(OverlayStyle.KARTEN, solo.copy(settings = solo.settings.copy(overlayTrading = true, overlayNames = false, showBuild = false))))
+    }
+
+    /** Held still in a new way, the cards come back to the middle and nothing is drawn any more. */
+    @Test fun tiltComesBack() {
+        val t = HudTilt()
+        repeat(5) { t.update(0f, -1f, 0f) }
+        assertEquals(0f, t.x)
+        repeat(12) { t.update(.25f, -.97f, 0f) }
+        assertTrue(t.x > .4f)
+        repeat(400) { t.update(.25f, -.97f, 0f) }
+        assertEquals(0f, t.x)
+        assertTrue((1..50).none { t.update(.25f, -.97f, 0f) })
+        // Turned to landscape: no jump.
+        t.update(-1f, 0f, 0f)
+        assertEquals(0f, t.x)
+    }
+
+    /** Every brawler has a place for its head. */
+    @Test fun heads() {
+        val k = JSONObject(File("src/main/assets/karten/koepfe.json").readText()).getJSONObject("k")
+        assertTrue(k.length() >= 111)
+    }
+
     /** Every look with figures and without names, and what the ban phase looks like. */
     @Test fun figuresAndNames() {
         for (style in OverlayStyle.entries) for ((name, s, before) in states) {
@@ -496,8 +538,6 @@ class HudStylesTest {
             if (name == "ban") shots("flach") { it }
             if (name in listOf("solo", "duo", "ban")) shots("figur") { it.copy(overlayFigures = true) }
             if (name in listOf("solo", "duo", "ban", "gegner", "auswahl", "meldung")) shots("ohne") { it.copy(overlayNames = false) }
-            if (style == OverlayStyle.KARTEN && name in listOf("solo", "duo", "ban", "gegner")) shots("sammel") { it.copy(overlayTrading = true) }
-            if (style == OverlayStyle.KARTEN && name in listOf("solo", "duo")) shots("sammel3d") { it.copy(overlayTrading = true, overlayFigures = true) }
             if (name in listOf("solo", "duo", "ban")) shots("mix") { it.copy(overlayFigures = true, overlayMix = true) }
             if (name in listOf("solo", "ban")) shots("farbe") { it.copy(overlayColors = true) }
             if (name in listOf("solo", "duo")) shots("farbe3d") { it.copy(overlayColors = true, overlayFigures = true) }

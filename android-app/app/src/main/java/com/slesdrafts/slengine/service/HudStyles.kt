@@ -5,9 +5,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
@@ -1441,6 +1443,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
 
     /** The better a suggestion, the bigger its card. A card keeps its identity: it moves up, new ones are dealt from below. */
     private fun hand(m: HudModel) {
+        if (trading) hud.followTilt = true
         val best = max(.1, m.top.value)
         // The cards lie side by side: every face stays free. Two brawlers share a wide one, the others then wait in a column.
         val xs = floatArrayOf(8f, 121f, 200f)
@@ -1460,6 +1463,13 @@ internal class HudStyles(private val hud: FloatingHudView) {
             val room = if (i == 0) (if (v.replies.isNotEmpty()) 54f else w - 12f) else w - 6f
             var at = floatArrayOf(x, 192f - h, w, h, 0f, if (i == 0) 1f else 0f, if (i == 0) 36f else h * .2f, size, mid, room)
             if (pair || trading) {
+                // The trading cards are fanned out, the best one in front.
+                if (trading) return@mapIndexed (if (taken.add(v.keys[0])) v.keys[0] else v.keys.joinToString("+")) to Triple(v, i, when {
+                    i == 0 -> floatArrayOf(8f, 8f, if (pair) 176f else 122f, 184f, 0f, 1f)
+                    pair -> { val p = v.partner != null; val tw = if (p) 66f else 40f; val th = if (p) 61f else 62f; if (i == 1) floatArrayOf(181f, 190f - th, tw, th, 3.5f, 0f) else floatArrayOf(180f, 131f - th, tw - 2f, th - 2f, 7f, 0f) }
+                    v.partner != null -> if (i == 1) floatArrayOf(116f, 119f, 76f, 70.4f, 4f, 0f) else floatArrayOf(181f, 130f, 62f, 57.4f, 9f, 0f)
+                    else -> if (i == 1) floatArrayOf(116f, 73f, 74f, 114.2f, 4f, 0f) else floatArrayOf(180f, 94f, 62f, 95.7f, 9f, 0f)
+                }.copyOf(10))
                 val r = if (i == 0) RectF(8f, 8f, if (pair) 174f else 122f, 192f) else if (pair) RectF(182f, if (i == 1) 72f else 135f, 249f, if (i == 1) 129f else 192f) else RectF(if (i == 1) 132f else 192f, 104f, if (i == 1) 188f else 248f, 192f)
                 val answered = i == 0 && v.replies.isNotEmpty()
                 at = floatArrayOf(r.left, r.top, r.width(), r.height(), 0f, if (i == 0) 1f else 0f, if (i == 0) 38f else 20f, if (i == 0) 27f else 14f, r.width() / 2 - if (answered) 28f else 0f, r.width() - if (answered) 62f else 8f)
@@ -1482,7 +1492,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
             dealt[k] = d
             card(k, v, i, hud.motion.glide("card $k", at, at.copyOf().also { it[1] += 8f }), m)
         }
-        if (m.mode != HudModel.Mode.BAN) tag(m, if (trading) 17f else 12f, if (trading) (if (named) 34f else 17f) else 16f)
+        if (m.mode != HudModel.Mode.BAN) tag(m, if (trading) 14f else 12f, if (trading) 14f else 16f)
         val hover = hud.hovered()
         if (m.mode == HudModel.Mode.BAN) banned(193f, 10f, 17f, 2f, true)
         else if (hover != null) {
@@ -1500,13 +1510,21 @@ internal class HudStyles(private val hud: FloatingHudView) {
     private fun card(key: String, v: HudMove, rank: Int, g: FloatArray, m: HudModel) {
         val r = RectF(g[0], g[1], g[0] + g[2], g[1] + g[3])
         val w = r.width()
+        if (trading) {
+            c.save()
+            c.rotate(g[4], r.centerX(), r.bottom)
+            trade(r, v, rank, m) { hud.motion.part = "$key $it" }
+            c.restore()
+            hud.motion.part = null
+            return
+        }
         val first = g[5]
         val foot = g[6]
         // In the ban phase the foot of the first card is its red label.
         val light = if (m.mode == HudModel.Mode.BAN) m.tagColor else white
         fun part(name: String) { hud.motion.part = "$key $name" }
-        if (trading || v.keys.size > 1) {
-            if (trading) trade(r, v, rank, m, ::part) else two(r, g, v, rank, m, ::part)
+        if (v.keys.size > 1) {
+            two(r, g, v, rank, m, ::part)
             hud.motion.part = null
             return
         }
@@ -1632,95 +1650,170 @@ internal class HudStyles(private val hud: FloatingHudView) {
         c.restore()
     }
 
-    /** The rays behind the figure, once for all cards. */
-    private val rays by lazy {
-        Path().apply {
-            for (a in 0..11) {
-                val from = a * Math.PI / 6
-                moveTo(0f, 0f)
-                lineTo((300 * Math.cos(from)).toFloat(), (300 * Math.sin(from)).toFloat())
-                lineTo((300 * Math.cos(from + .26)).toFloat(), (300 * Math.sin(from + .26)).toFloat())
-                close()
-            }
-        }
+    private val lens by lazy { android.graphics.Camera().apply { setLocation(0f, 0f, -520f / 72f) } }
+    private val bend = android.graphics.Matrix()
+    private val laid = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val screen = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SCREEN)
+
+    private fun lay(b: android.graphics.Bitmap, f: RectF, alpha: Float, light: Boolean = false) {
+        if (alpha <= .01f) return
+        laid.alpha = (alpha.coerceAtMost(1f) * 255).toInt()
+        laid.xfermode = if (light) screen else null
+        c.drawBitmap(b, null, f, laid)
     }
 
-    /** A trading card: frame in the colour of the brawler, name, picture, reason, build, number, reply. */
+    /**
+     * A trading card: black glass, behind it the class of the brawler as splinters of foil, before it the figure.
+     * It turns with the phone; the light on foil, figure and edge wanders with it.
+     */
     private fun trade(r: RectF, v: HudMove, rank: Int, m: HudModel, part: (String) -> Unit) {
         val big = rank == 0
-        val n = v.keys.size
-        val pw = r.width() / n
-        val tints = v.keys.map { hud.iconColor(BrawlerCatalog.canonicalKey(it)) }
+        val two = v.keys.size > 1
+        val kind = if (big) (if (two) CardArt.Kind.BIG_DUO else CardArt.Kind.BIG) else if (two) CardArt.Kind.SMALL_DUO else CardArt.Kind.SMALL
+        val w = kind.w
+        val h = kind.h
+        val hz = kind.horizon
         val ban = m.mode == HudModel.Mode.BAN
-        val reply = if (big && !ban) v.replies.firstOrNull() else null
-        fun frame(f: RectF, radius: Float, alpha: Int, width: Float) {
-            stroke.color = ColorUtils.setAlphaComponent(white, alpha)
-            stroke.strokeWidth = width
-            c.drawRoundRect(f, radius, radius, stroke)
-        }
-        box(RectF(r.left - 2f, r.top - 2f, r.right + 2f, r.bottom + 2f), 13f, bg)
+        val swing = hud.motion.swing("card " + v.keys.joinToString())
+        val x = (hud.tilt.x + swing).coerceIn(-1f, 1f)
+        val y = (hud.tilt.y + swing * .35f).coerceIn(-1f, 1f)
         c.save()
-        c.clipPath(rounded(r, 11f))
-        tints.forEachIndexed { j, t -> fill.color = t; c.drawRect(r.left + j * pw, r.top, r.left + (j + 1) * pw + .5f, r.bottom, fill) }
-        frame(RectF(r.left + 1f, r.top + 1f, r.right - 1f, r.bottom - 1f), 10f, 153, 1.4f)
-        val edge = if (big) 5f else 3.5f
-        val i = RectF(r.left + edge, r.top + edge, r.right - edge, r.bottom - edge)
+        c.translate(r.left, r.top)
+        c.scale(r.width() / w, r.height() / h)
+        if (x != 0f || y != 0f) {
+            lens.save()
+            lens.rotateY(x * 11f)
+            lens.rotateX(y * 9f)
+            lens.getMatrix(bend)
+            lens.restore()
+            bend.preTranslate(-w / 2, -h / 2)
+            bend.postTranslate(w / 2, h / 2)
+            c.concat(bend)
+        }
+        // The thickness of the glass: its back lies a little deeper.
+        val thick = if (big) 6f else 3.2f
+        val bx = -x * thick * .42f
+        val by = .9f * kind.e - y * thick * .36f
+        box(RectF(-2f, -2f, w + 2f, h + 2f), kind.radius + 2f, bg)
+        for (k in 3 downTo 1) box(RectF(bx * k / 3, by * k / 3, bx * k / 3 + w, by * k / 3 + h), kind.radius, 0xFF0D0D10.toInt())
+        // Its edge catches the colour of the brawler.
+        stroke.color = CardArt.lch(hud.iconColor(BrawlerCatalog.canonicalKey(v.keys.last()))).let { (_, a, b) -> if (a < .09f) 0x90CFCFD6.toInt() else CardArt.color(.72f, a, b) }
+        stroke.strokeWidth = .5f
+        c.drawRoundRect(RectF(bx + .22f, by + .22f, bx + w - .22f, by + h - .22f), kind.radius, kind.radius, stroke)
+
         c.save()
-        c.clipPath(rounded(i, if (big) 7f else 6f))
-        tints.forEachIndexed { j, t -> fill.color = ColorUtils.blendARGB(t, bg, .72f); c.drawRect(r.left + j * pw, i.top, r.left + (j + 1) * pw + .5f, i.bottom, fill) }
-        val head = if (big && named) 19f else 3f
-        val why = if (big && v.reason.isNotEmpty()) 17f else 0f
-        // Alone the build stands on the picture, for two under each picture.
-        val row = if (big && n > 1 && v.keys.any { kitWidth(it, 21f) > 0f }) 25f else 0f
-        val foot = if (big) 34f else if (n > 1) 18f else 23f
-        val art = RectF(i.left + 3f, i.top + head, i.right - 3f, i.bottom - foot - row - why)
-        // One ground under what counts for both.
-        if (n > 1) { fill.color = bg; c.drawRect(i.left, art.bottom + 3f, i.right, i.bottom, fill) }
-        v.keys.forEachIndexed { j, k ->
-            val w = art.width() / n
-            val f = RectF(art.left + j * w, art.top, art.left + (j + 1) * w - if (j < n - 1) 1.5f else 0f, art.bottom)
-            if (head > 10f) { part("name $j"); text(v.names[j], f.centerX(), i.top + head / 2 + .5f, 13f, white, Paint.Align.CENTER, f.width() - 2f, .55f) }
-            part("picture $j")
+        c.clipPath(rounded(RectF(0f, 0f, w, h), kind.radius))
+        c.drawColor(0xFF060608.toInt())
+        val tints = v.keys.map { hud.iconColor(BrawlerCatalog.canonicalKey(it)) }
+        val ready = { hud.invalidate() }
+        // Foil: two neighbouring pictures of its light, one over the other.
+        val s = ((x * .62f + y * .38f + 1f) / 2f).coerceIn(0f, 1f) * (CardArt.FRAMES - 1.001f)
+        val n = s.toInt()
+        val foils = v.keys.mapIndexed { i, k -> BrawlerCatalog.info(k)?.let { CardArt.foil(hud.context, it.role, tints[i], !big, ready) } }
+        fun foil(strong: Float) = foils.forEachIndexed { i, f ->
+            if (f == null) return@forEachIndexed
+            val (cx, cy, size) = kind.symbols[i].let { Triple(it[0], it[1], it[2] / 150f) }
+            val left = cx - CardArt.FOIL_X * size - x * 2f * kind.e
+            val top = cy - CardArt.FOIL_Y * size - y * 1.6f * kind.e
+            val at = RectF(left, top, left + CardArt.FOIL_W * size, top + CardArt.FOIL_H * size)
             c.save()
-            c.clipPath(rounded(f, 3f))
-            fill.color = tints[j]
-            c.drawRect(f, fill)
+            if (two) c.clipRect(if (i == 0) 0f else w / 2, 0f, if (i == 0) w / 2 else w, hz)
+            lay(f[n], at, strong, strong < 1f)
+            lay(f[n + 1], at, strong * (s - n), strong < 1f)
+            c.restore()
+        }
+        c.save()
+        c.clipRect(0f, 0f, w, hz)
+        foil(1f)
+        if (two) {
+            // Between the two foils it is dark.
+            fill.shader = LinearGradient(w * .34f, 0f, w * .66f, 0f, intArrayOf(0x00060608, 0xE6060608.toInt(), 0x00060608), null, Shader.TileMode.CLAMP)
+            fill.color = white
+            c.drawRect(w * .34f, 0f, w * .66f, hz, fill)
+            fill.shader = null
+        }
+        c.restore()
+        // The figure, and how it lies on the glass below.
+        val px = r.width() / w * hud.pixels
+        val pictures = v.keys.mapIndexedNotNull { i, k -> BrawlerCatalog.canonicalKey(k).let { id -> hud.bitmap("f:$id")?.let { Triple(id, it, tints[i]) } } }
+        val fig = if (pictures.size == v.keys.size) CardArt.figure(hud.context, kind, pictures, (px * 4).roundToInt().coerceIn(4, 14) / 4f, ready) else null
+        part("figure")
+        if (fig != null) hud.motion.figure(fig, w / 2, hz, 1f) { f, a ->
+            val e = CardArt.EDGE
+            val at = RectF(-e + x * 1.3f * kind.e, -e + y * .5f * kind.e, w + e + x * 1.3f * kind.e, hz + y * .5f * kind.e)
+            lay(f.under, RectF(at.left, hz, at.right, hz + f.under.height * at.width() / f.under.width), a)
             c.save()
-            c.translate(f.centerX(), f.centerY() + f.height() * .15f)
-            fill.color = ColorUtils.setAlphaComponent(white, 41)
-            c.drawPath(rays, fill)
+            c.clipRect(0f, 0f, w, hz)
+            lay(f.body, at, a)
+            lay(f.left, at, a * (.62f - x * .55f).coerceIn(.1f, 1f), true)
+            lay(f.right, at, a * (.62f + x * .55f).coerceIn(.1f, 1f), true)
             c.restore()
-            if (!stands(k, f, null)) picture(k, rounded(f, 3f), f, .32f, bare = true)
-            c.restore()
-            frame(RectF(f.left + .5f, f.top + .5f, f.right - .5f, f.bottom - .5f), 3f, 191, 1.2f)
-            if (row > 0f) { part("build $j"); kit(k, f.centerX() - kitWidth(k, 21f) / 2, art.bottom + why + row / 2 + 1f, 21f) }
+        } else v.keys.forEachIndexed { i, k ->
+            // Without the figure its portrait, as large as the field allows.
+            val d = min(hz * .62f, w / v.keys.size * .8f)
+            part("picture $i")
+            icon(k, square(w * (i + .5f) / v.keys.size, hz * .54f, d), d * .16f)
         }
-        if (why > 0f) { part("reason"); text(v.reason, i.centerX(), art.bottom + why / 2 + .5f, 10.5f, white, Paint.Align.CENTER, i.width() - 8f, .8f, bold) }
-        if (big && n == 1) kitWidth(v.key, 23f).takeIf { it > 0f }?.let { kw ->
-            val w = kw + 8f
-            part("build 0")
-            box(RectF(art.centerX() - w / 2, art.bottom - 28f, art.centerX() + w / 2, art.bottom - 2f), 8f, bg)
-            kit(v.key, art.centerX() - w / 2 + 4f, art.bottom - 15f, 23f)
+        // Horizon with its spot of light, and the foil once more on the glass in front.
+        val spot = (.5f + x * .38f).coerceIn(.06f, .94f)
+        fill.shader = LinearGradient(0f, 0f, w, 0f, intArrayOf(0x08FFFFFF, 0x1AFFFFFF, 0x90FFFFFF.toInt(), 0x1AFFFFFF, 0x08FFFFFF), floatArrayOf(0f, max(.01f, spot - .32f), spot, min(.99f, spot + .32f), 1f), Shader.TileMode.CLAMP)
+        fill.color = white
+        c.drawRect(0f, hz - .2f, w, hz + .25f, fill)
+        fill.shader = null
+        c.save()
+        c.clipRect(0f, hz, w, h)
+        c.translate(0f, 2 * hz)
+        c.scale(1f, -1f)
+        foil(.10f + .12f * min(1f, kotlin.math.hypot(x, y)))
+        c.restore()
+        if (big) face(v, rank, m, w, two, part) else {
+            part("number")
+            // The left foot of these cards lies under the one before.
+            text(if (ban) (if (named) v.name else "${rank + 1}") else v.gain, w / 2 + if (two) 0f else 3.5f, h - if (two) 11.5f else 14.5f, if (two) 17f else 19f, white, Paint.Align.CENTER, w - if (two) 8f else 14f, .45f)
         }
-        val y = i.bottom - foot / 2
+        // The ground edge between two lamps.
+        val g = (.5f + (x * .6f + y * .4f) * .75f).coerceIn(0f, 1f)
+        val whole = RectF(0f, 0f, w, h)
+        CardArt.rim(hud.context, kind, "a")?.let { lay(it, whole, 1f - g * .75f) }
+        CardArt.rim(hud.context, kind, "b")?.let { lay(it, whole, .28f + g * .72f) }
+        c.restore()
+        c.restore()
+    }
+
+    /** What is written on the glass of the first card. */
+    private fun face(v: HudMove, rank: Int, m: HudModel, w: Float, two: Boolean, part: (String) -> Unit) {
+        val ban = m.mode == HudModel.Mode.BAN
+        val soft = 0xDBFFFFFF.toInt()
+        val pale = 0x85FFFFFF.toInt()
+        v.keys.forEachIndexed { i, k ->
+            val left = i == 0
+            BrawlerCatalog.info(k)?.let { info -> hud.role(info.role)?.let { lay(it, square(if (left) 15.4f else w - 15.4f, 115.6f, 11.5f), 1f) } }
+            part("name $i")
+            if (named) text(v.names[i], if (left) 23.6f else w - 23.6f, 115.6f, 11.5f, white, if (left) Paint.Align.LEFT else Paint.Align.RIGHT, if (two) (if (left) 60f else 78f) else w - 34f, .6f, bold)
+            val parts = if (ban) emptyList() else hud.duo(k)
+            part("build $i")
+            parts.forEachIndexed { j, p ->
+                val s = if (two) 15.5f else 16.5f
+                val cx = if (!two) w - 17.6f else if (left) 17.6f + j * 17f else w - 17.6f - (parts.size - 1 - j) * 17f
+                hud.motion.part?.let { hud.motion.part = "$it $j" }
+                hud.drawBuild(c, listOf(p), cx - s / 2, if (two) 138f else 131.5f + j * 17.5f, s, 0f, 1f)
+                part("build $i")
+            }
+        }
         part("number")
-        if (!big) text(if (ban) (if (named) v.name else "${rank + 1}") else v.gain, i.centerX(), y, if (n > 1) 13f else 15f, white, Paint.Align.CENTER, i.width() - 4f, .55f)
-        else if (reply != null) {
-            text(v.gain, i.left + (i.width() - 48f) / 2 + 1f, y, if (n > 1) 26f else 23f, white, Paint.Align.CENTER, i.width() - 52f, .6f)
-            glyph(Glyph.Next, i.right - 39f, y, 12f, white)
+        val word = if (ban) m.tag else v.gain
+        val on = if (ban) m.tagColor else white
+        if (two) text(word, w / 2, 136.5f, 35f, on, Paint.Align.CENTER, 92f, .6f) else text(word, 9f, 137f, if (ban) 24f else 34f, on, Paint.Align.LEFT, if (ban) w - 18f else 82f, .5f)
+        part("reason")
+        if (v.reason.isNotEmpty()) if (two) text(v.reason, w / 2, 161.2f, 8.6f, soft, Paint.Align.CENTER, w - 20f, .75f, bold) else text(v.reason, 10f, 161.2f, 8.6f, soft, Paint.Align.LEFT, w - 20f, .75f, bold)
+        val reply = if (ban) null else v.replies.firstOrNull()
+        if (reply != null) {
+            glyph(Glyph.Next, 14.5f, 173f, 9f, pale)
             part("reply")
-            round(reply, i.right - 17f, y, 26f, if (m.enemy) blue else red)
-        } else text(if (ban) m.tag else v.gain, i.centerX(), y, if (ban) 17f else 26f, if (ban) m.tagColor else white, Paint.Align.CENTER, i.width() - 8f, .6f)
-        c.restore()
-        if (big && n > 1) plus(r.centerX(), art.centerY())
-        // Light runs over the best card once when it comes up.
-        val t = if (big) hud.motion.rise("shine " + v.keys.joinToString()) else 1f
-        if (t < 1f) {
-            val x = r.left - 60f + (r.width() + 120f) * t
-            fill.color = ColorUtils.setAlphaComponent(white, 97)
-            c.drawPath(Path().apply { moveTo(x, r.top); lineTo(x + 26f, r.top); lineTo(x - 24f, r.bottom); lineTo(x - 50f, r.bottom); close() }, fill)
+            round(reply, 28f, 173f, 12.5f, if (m.enemy) blue else red)
         }
-        c.restore()
+        part("place")
+        text("${rank + 1}/${m.moves.size}", w - 10f, 173f, 8f, pale, Paint.Align.RIGHT, 30f, .8f, bold)
     }
 
     /** Suggestion → reply of the other team → chance; thicker = better. */

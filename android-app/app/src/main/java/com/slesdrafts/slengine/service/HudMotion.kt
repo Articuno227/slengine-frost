@@ -131,6 +131,17 @@ internal class HudMotion(private val view: View, private val repeat: () -> Unit,
         return ease(t)
     }
 
+    /** A new card swings once from side to side: -1…1, 0 when it is at rest. */
+    fun swing(id: String): Float {
+        if (!recording) return 0f
+        val s = rises.getOrPut("swing $id") { Slot(id, frame).also { it.since = if (settle) 0L else now } }
+        s.frame = frame
+        val t = (now - s.since) / SWING_MS
+        if (t >= 1f) return 0f
+        busy = true
+        return kotlin.math.sin(t * 2 * Math.PI.toFloat()) * (1f - t)
+    }
+
     /** Not there yet. */
     fun onTheWay(id: String) = glides[id]?.let { now - it.since < GLIDE_MS } == true
 
@@ -262,6 +273,7 @@ internal class HudMotion(private val view: View, private val repeat: () -> Unit,
         const val ROLL_MS = 200f
         const val RISE_MS = 520f
         const val RISE_STEP_MS = 70L
+        const val SWING_MS = 1100f
         const val LANDING_MS = 420f
     }
 }

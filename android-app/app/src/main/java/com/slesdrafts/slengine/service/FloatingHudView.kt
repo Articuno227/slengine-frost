@@ -157,7 +157,10 @@ class FloatingHudView(
         glass(canvas) {
             motion.play(canvas, w, h, k) {
                 it.scale(k, k)
+                pixels = k
+                followTilt = false
                 styles.draw(it, w / k, h / k)
+                watchTilt()
             }
         }
         canvas.restore()
@@ -375,6 +378,46 @@ class FloatingHudView(
         if (key == st.scaleKey) applyScale(p.getFloat(key, st.defaultScale))
     }
 
+    // ── The trading cards turn with the phone ──
+
+    /** Pixels per layout unit of the picture being drawn. */
+    internal var pixels = 1f
+        private set
+    /** Set by a look that has just drawn trading cards. */
+    internal var followTilt = false
+    internal val tilt = HudTilt()
+    private var watching = false
+    private val sensors by lazy { context.getSystemService(Context.SENSOR_SERVICE) as? android.hardware.SensorManager }
+    private val gravity = object : android.hardware.SensorEventListener {
+        override fun onSensorChanged(e: android.hardware.SensorEvent) {
+            val g = -android.hardware.SensorManager.GRAVITY_EARTH
+            if (tilt.update(e.values[0] / g, e.values[1] / g, e.values[2] / g)) invalidate()
+        }
+        override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) {}
+    }
+
+    /** The sensor runs only while trading cards are on the screen and pictures may move. */
+    private fun watchTilt() {
+        val want = followTilt && isAttachedToWindow && windowVisibility == VISIBLE && visibility == VISIBLE && !isMinimized && !state.settings.reduceMotion
+        if (want == watching) return
+        watching = want
+        val m = sensors ?: return
+        if (want) (m.getDefaultSensor(android.hardware.Sensor.TYPE_GRAVITY) ?: m.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER))?.let { m.registerListener(gravity, it, 50_000) }
+        else { m.unregisterListener(gravity); tilt.rest() }
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != VISIBLE) { followTilt = false; watchTilt() } else invalidate()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (started != null && visibility != VISIBLE) { followTilt = false; watchTilt() }
+    }
+
+    internal fun role(r: com.slesdrafts.slengine.model.BrawlerRole): Bitmap? = Pictures.role(context, r)
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         prefs.registerOnSharedPreferenceChangeListener(sizeListener)
@@ -382,6 +425,8 @@ class FloatingHudView(
 
     override fun onDetachedFromWindow() {
         prefs.unregisterOnSharedPreferenceChangeListener(sizeListener)
+        followTilt = false
+        watchTilt()
         super.onDetachedFromWindow()
     }
 
@@ -389,7 +434,10 @@ class FloatingHudView(
     private val bitmapCache = Pictures.cache
 
     /** Memory is short: keep the pictures used last. */
-    fun dropUnusedPictures() = bitmapCache.trimToSize(12 * 1024)
+    fun dropUnusedPictures() {
+        bitmapCache.trimToSize(12 * 1024)
+        CardArt.forget()
+    }
     private val inFlight = Pictures.inFlight
     private val failed = Pictures.failed
 
@@ -687,7 +735,7 @@ class FloatingHudView(
             prefetchUrl("map:${snap.mapKey}", MapCatalog.imageUrl(snap.mapKey))
         }
         if (eval != null) {
-            if (s.settings.overlayFigures) {
+            if (s.settings.overlayFigures || s.settings.overlayTrading && s.settings.overlayStyle == OverlayStyle.KARTEN) {
                 // The cards show all three suggestions as figures, the other looks the first one.
                 val n = if (s.settings.overlayStyle == OverlayStyle.KARTEN) 3 else 1
                 (eval.picks.take(n).flatMap { listOfNotNull(it.key, it.partnerKey?.takeIf(String::isNotEmpty)) } + eval.bans.take(n).map { it.key } + listOfNotNull(snap?.hoveringBlue, snap?.hoveringRed)).distinct().forEach(::prefetchFigure)
@@ -2515,6 +2563,10 @@ internal object Pictures {
     val cache = object : LruCache<String, Bitmap>(24 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = max(1, value.allocationByteCount / 1024)
     }
+    /** Icon of a class. */
+    fun role(context: Context, r: com.slesdrafts.slengine.model.BrawlerRole): Bitmap? = cache.get("r:$r") ?: runCatching {
+        context.assets.open("official/${com.slesdrafts.slengine.ui.roleAsset(r)}.png").use { android.graphics.BitmapFactory.decodeStream(it) }
+    }.getOrNull()?.also { cache.put("r:$r", it) }
     val inFlight = HashMap<String, MutableSet<FloatingHudView>>()
     /** Pictures that could not be loaded, and when they may be asked for again. */
     val failed = HashMap<String, Long>()
