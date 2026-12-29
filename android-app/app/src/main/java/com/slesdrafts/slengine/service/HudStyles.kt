@@ -283,6 +283,18 @@ internal class HudStyles(private val hud: FloatingHudView) {
             else -> if (interlude) interlude(fresh!!) else if (model().mode == HudModel.Mode.DONE) endScreen() else band()
         }
         hud.motion.landing(canvas, 1f)
+        // Every non-split look must show the same provisional team recommendation as PiP.
+        // Reuse its existing main window instead of covering new parts of the game.
+        if (style != OverlayStyle.PIP && style != OverlayStyle.SPIEL && !menuOpen && notice == null) {
+            val tip = teamTip(hud.state)?.takeIf { it.preview }
+            val r = parts(w, h).firstOrNull()
+            if (tip != null && r != null) {
+                val panel = RectF(r).apply { inset(2f, 2f) }
+                hits.removeAll { RectF.intersects(it.r, panel) }
+                hud.drawTeamTip(c, tip, panel, 1f)
+                dots(panel.right - 16f, panel.top + 9f)
+            }
+        }
     }
 
     // Small helpers, all in dp.
@@ -1846,6 +1858,13 @@ internal class HudStyles(private val hud: FloatingHudView) {
             val left = if (button.right + 6f + mw <= w) button.right + 6f else button.left - 6f - mw
             part(RectF(left, by - 2f, left + mw, by + 42f)) { menu(it, 12f) }
         }
+        val ey = h * .62f
+        // The existing right-edge status panel is a safe, familiar location. Show a
+        // provisional team tip even while the server evaluation is still in WAIT.
+        val tip = teamTip(hud.state)?.takeIf { it.preview && !menuOpen && notice == null }
+        val tipRect = if (a != null && tip != null) place(RectF(w - 236f, ey - 27f, w - 4f, ey + 27f)) else null
+        val teamPreviewShown = tipRect != null && tip != null
+        if (tipRect != null && tip != null) part(tipRect) { r -> hud.drawTeamTip(c, tip, r, 1f) }
         if (a == null || m.mode == HudModel.Mode.WAIT) return items
 
         val snap = hud.state.snapshot ?: return items
@@ -1903,7 +1922,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
         }
         val chipW = if (named) (if (m.mode == HudModel.Mode.PICK && m.top.keys.any { kitWidth(it, 17f) > 0f }) 144f else 118f) else 96f
         val hover = hud.hovered()
-        if (m.mode == HudModel.Mode.PICK) {
+        if (m.mode == HudModel.Mode.PICK && !teamPreviewShown) {
             val top = m.top
             if (!m.enemy) top.keys.forEachIndexed { i, key ->
                 val slot = snap.bluePicks.size + i
@@ -1939,8 +1958,8 @@ internal class HudStyles(private val hud: FloatingHudView) {
 
         // At the right edge: everything that has no place of its own
         val msg = fresh?.takeIf { m.mode != HudModel.Mode.DONE }
-        val ey = h * .62f
         when {
+            teamPreviewShown -> Unit // Do not cover the higher-priority team tip with the previous grade.
             msg != null -> part(RectF(w - 236f, ey - 27f, w - 4f, ey + 27f)) { panel(it); message(it, msg, true) }
             m.mode == HudModel.Mode.DONE -> {
             hud.plan()?.let { plan -> part(RectF(w - 236f, ey - 77f, w - 4f, ey - 31f)) { r ->

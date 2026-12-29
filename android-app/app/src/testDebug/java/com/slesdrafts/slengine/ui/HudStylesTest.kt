@@ -1000,6 +1000,27 @@ class HudStylesTest {
         }
     }
 
+    /** The local preview appears before a server response in every selected overlay look. */
+    @Test fun provisionalTeamTipIsVisibleInEveryOverlayStyle() {
+        val board = draft(1, 2)
+        val local = com.slesdrafts.slengine.engine.QuickTeam(board.changeSignature, board, listOf("RICO", "LOU"))
+        val s = OverlayHudState(isLiveActive = true, snapshot = board, evaluation = null, quickTeam = local,
+            settings = SlengineSettings(english = true, reduceMotion = true))
+        fun hasAccent(b: Bitmap): Boolean {
+            val pixels = IntArray(b.width * b.height)
+            b.getPixels(pixels, 0, b.width, 0, 0, b.width, b.height)
+            // Cyan preview label, including anti-aliased text at small HUD scales.
+            return pixels.any { p -> android.graphics.Color.alpha(p) > 180 &&
+                android.graphics.Color.red(p) in 50..125 && android.graphics.Color.green(p) > 175 &&
+                android.graphics.Color.blue(p) > 180 && kotlin.math.abs(android.graphics.Color.green(p) - android.graphics.Color.blue(p)) < 55 }
+        }
+        for (style in OverlayStyle.entries) {
+            val shown = windows(view(style, s))
+            assertTrue("${style.id}: provisional team card not visible", hasAccent(shown))
+            assertTrue("${style.id}: preview did not change the rendered HUD", !shown.sameAs(windows(view(style, s.copy(quickTeam = null)))))
+        }
+    }
+
     /** Every brawler under every mark: one that is lost would make its mark flicker, and another one must never take its place. */
     @Test fun marksLoseNobody() {
         com.slesdrafts.slengine.vision.TestAssets.loadReferences()
