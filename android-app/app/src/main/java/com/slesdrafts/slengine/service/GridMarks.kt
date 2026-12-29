@@ -457,9 +457,10 @@ class MarkPainter(context: Context) {
         when (tip.mark) {
             GridMark.NEXT, GridMark.TEAM -> {
                 val preview = tip.mark == GridMark.NEXT
-                val color = if (preview) TURQUOISE else LIME
-                frame(c, r, 15f, 15f, color)
-                val (x, y) = banner(c, r, 30f, color)
+                // Cyan around Buzz changes the face match on the portrait Hideout layout.
+                // Use the same tested rim as TEAM. The word carries the phase.
+                frame(c, r, 15f, 15f, LIME)
+                val (x, y) = banner(c, r, 30f, LIME)
                 label(c, if (tip.score == "LOCAL") "LOCAL" else if (preview) "NEXT" else "TEAM", x, y, 23f, 112f)
             }
             GridMark.BEST -> if (style == MarkStyle.RANK) { frame(c, r, 14f, 14f, LIME); corner(c, r, 56f, "1", LIME) } else {
