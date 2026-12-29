@@ -70,7 +70,33 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # Public forks can test and compile without sharing binaries or using a release secret.
+  check-fork:
+    if: github.event.repository.fork && vars.ALLOW_ANDROID_DISTRIBUTION != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Compile and check the fork package
+        working-directory: android-app
+        run: |
+          gradle :app:assembleRelease --no-daemon --stacktrace
+          python3 - <<'PY'
+          import json, pathlib
+          metadata = json.loads(pathlib.Path('app/build/outputs/apk/release/output-metadata.json').read_text())
+          assert metadata['applicationId'] == 'io.github.articuno227.draftassist'
+          PY
+
   build-apk:
+    if: "!github.event.repository.fork || vars.ALLOW_ANDROID_DISTRIBUTION == 'true'"
     name: Build signed Slengine APK
     runs-on: ubuntu-latest
     permissions:
@@ -231,7 +257,7 @@ jobs:
   publish:
     name: Publish to all users
     needs: [unit-tests, build-apk, emulator]
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (!github.event.repository.fork || vars.ALLOW_ANDROID_DISTRIBUTION == 'true')
     runs-on: ubuntu-latest
     permissions:
       contents: write

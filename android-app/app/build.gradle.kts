@@ -9,7 +9,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.slesdrafts.slengine"
+        applicationId = "io.github.articuno227.draftassist"
         minSdk = 26
         targetSdk = 35
         // Every CI run gets a higher version code, so a new APK installs cleanly over the old one.

@@ -3,7 +3,7 @@ anything new: then the text is emptied and the app shows "Small fixes"."""
 import json, sys, urllib.request
 
 FILE = "app/src/main/assets/neu.json"
-URL = "https://github.com/Slesta21/slengine-ios/releases/download/android-latest/android.json"
+URL = "https://github.com/Articuno227/slengine-ios/releases/download/android-latest/android.json"
 
 
 def fresh(own, published):

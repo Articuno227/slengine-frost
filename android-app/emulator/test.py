@@ -7,7 +7,7 @@ import json, os, re, subprocess, sys, time, zipfile
 import xml.etree.ElementTree as ET
 
 APK, SCREEN, OUT = sys.argv[1:4]
-PKG = "com.slesdrafts.slengine"
+PKG = "io.github.articuno227.draftassist"
 os.makedirs(OUT, exist_ok=True)
 step = 0
 
@@ -195,7 +195,7 @@ def keep_frames():
 
 
 def app():
-    sh(f"am start -n {PKG}/.MainActivity >/dev/null")
+    sh(f"am start -n {PKG}/com.slesdrafts.slengine.MainActivity >/dev/null")
     time.sleep(2)
 
 
