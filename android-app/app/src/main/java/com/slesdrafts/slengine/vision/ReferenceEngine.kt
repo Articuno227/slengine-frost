@@ -10,16 +10,58 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
-/** Contiguous row-major float matrix (`rows × dim`). */
+/** Contiguous row-major float matrix (`rows × dim`) with precomputed integer key IDs for zero-allocation matching. */
 internal class ReferenceMatrix(val keys: List<String>, val data: FloatArray, val dim: Int) {
     val count: Int get() = keys.size
     val isEmpty: Boolean get() = keys.isEmpty()
 
+    /** Distinct keys in first-seen order and per-row IDs mapping into [uniqueKeys]. */
+    val uniqueKeys: Array<String>
+    val keyIds: IntArray
+    val keySet: Set<String>
+
+    @Volatile private var cachedLower: ReferenceMatrix? = null
+
+    init {
+        if (keys.isEmpty()) {
+            uniqueKeys = emptyArray()
+            keyIds = IntArray(0)
+            keySet = emptySet()
+        } else {
+            val map = LinkedHashMap<String, Int>(min(keys.size, 140) * 2)
+            val ids = IntArray(keys.size)
+            for (i in keys.indices) {
+                val k = keys[i]
+                var id = map[k]
+                if (id == null) {
+                    id = map.size
+                    map[k] = id
+                }
+                ids[i] = id
+            }
+            uniqueKeys = map.keys.toTypedArray()
+            keyIds = ids
+            keySet = map.keys
+        }
+    }
+
+    /** Cached matrix with the top 3 of 10 rows removed and renormalized (for red-side ban matching). */
+    fun lowerPart(): ReferenceMatrix {
+        cachedLower?.let { return it }
+        if (dim != 300) return this
+        synchronized(this) {
+            cachedLower?.let { return it }
+            val subDim = dim - 90
+            val out = FloatArray(count * subDim)
+            for (i in 0 until count) ReferenceEngine.fillLowerPart(data, i * dim, dim, out, i * subDim)
+            return ReferenceMatrix(keys, out, subDim).also { cachedLower = it }
+        }
+    }
+
     /** This set plus the brawlers only [other] knows. */
     fun withMissingFrom(other: ReferenceMatrix): ReferenceMatrix {
         if (other.dim != dim) return this
-        val known = keys.toHashSet()
-        val extra = other.keys.indices.filter { other.keys[it] !in known }
+        val extra = other.keys.indices.filter { other.keys[it] !in keySet }
         if (extra.isEmpty()) return this
         val all = data.copyOf(data.size + extra.size * dim)
         extra.forEachIndexed { n, i -> other.data.copyInto(all, data.size + n * dim, i * dim, (i + 1) * dim) }
@@ -173,7 +215,7 @@ class ReferenceEngine {
         val bans = filterMislabeled(rawCommunityBanMatrix, listOf(standardBanMatrix))
         // iOS 5cb40cf: red bans compare only the lower 70 %, where a "BROCK" vector showed Amber (0.98 vs 0.61).
         communityBanMatrix = if (bans.dim != 300 || standardBanMatrix.dim != 300) bans
-        else filterMislabeled(bans, listOf(standardBanMatrix), ::lowerPart)
+        else filterMislabeled(bans, listOf(standardBanMatrix), ReferenceMatrix::lowerPart)
     }
 
     private fun filterMislabeled(
@@ -265,9 +307,7 @@ class ReferenceEngine {
             if ((stdHit.score > 0.85f && gap > 0.035f) || (stdHit.score > 0.78f && gap > 0.16f)) return stdHit
         }
 
-        val commHit = bestAcrossShifts(featureVectors, commPicks, excludedKeys)
-
-        // 2) Side-specific `sle-ref.json`.
+        // 2) Side-specific `sle-ref.json` (skip scanning up to 1200 community vectors when sle-ref already wins).
         val top = bestAcrossShifts(featureVectors, refs, excludedKeys)
         if (top != null) {
             val gap = top.score - top.secondScore
@@ -277,14 +317,18 @@ class ReferenceEngine {
                 (top.score >= minScore && gap >= minGap) ||
                 (top.score >= 0.43f && gap >= 0.20f)
             ) return top
-            // Cross-source consensus.
-            if (top.score >= 0.46f && gap >= 0.055f) {
-                if (stdHit != null && stdHit.key == top.key && stdHit.score >= 0.72f) {
-                    return ReferenceMatch(top.key, max(stdHit.score, top.score), top.secondScore)
-                }
-                if (commHit != null && commHit.key == top.key && commHit.score >= 0.74f) {
-                    return ReferenceMatch(top.key, max(commHit.score, top.score), top.secondScore)
-                }
+            // Cross-source consensus with standard vectors (already computed above).
+            if (top.score >= 0.46f && gap >= 0.055f && stdHit != null && stdHit.key == top.key && stdHit.score >= 0.72f) {
+                return ReferenceMatch(top.key, max(stdHit.score, top.score), top.secondScore)
+            }
+        }
+
+        // Lazy-compute community `p2` vectors only if steps 1 and 2 did not produce a decisive hit.
+        val commHit = bestAcrossShifts(featureVectors, commPicks, excludedKeys)
+        if (top != null && commHit != null) {
+            val gap = top.score - top.secondScore
+            if (top.score >= 0.46f && gap >= 0.055f && commHit.key == top.key && commHit.score >= 0.74f) {
+                return ReferenceMatch(top.key, max(commHit.score, top.score), top.secondScore)
             }
         }
 
@@ -293,7 +337,7 @@ class ReferenceEngine {
         if (commHit != null) {
             val gap = commHit.score - commHit.secondScore
             // iOS 118d06f: a brawler missing from sle-ref.json entirely (e.g. Thunder Frogs) is not vetoed.
-            val refKnowsIt = refs.keys.any { it == commHit.key }
+            val refKnowsIt = commHit.key in refs.keySet
             val agreesWithRef = !refKnowsIt || top == null || top.key == commHit.key || top.score < 0.46f
             if (agreesWithRef && ((commHit.score > 0.88f && gap > 0.035f) || (commHit.score > 0.80f && gap > 0.18f))) return commHit
         }
@@ -383,9 +427,6 @@ class ReferenceEngine {
         return null
     }
 
-    /** Reference vectors without the top 3 of 10 rows, renormalized (`teilV`), per ban matrix. */
-    private val lowerPartCache = java.util.WeakHashMap<ReferenceMatrix, ReferenceMatrix>()
-
     /**
      * Port of `banFinden` + `lvBanFinden` (website Build 867): the ban icon is aligned finely (shift ±12, size
      * ±6 %) against all ban templates, first coarsely to the 14 most similar brawlers. On the red side the pick
@@ -395,56 +436,195 @@ class ReferenceEngine {
      */
     fun matchBanAligned(isBlueSide: Boolean, excludedKeys: Set<String>, vectorAt: (Double, Double, Double) -> FloatArray): ReferenceMatch? {
         val mats = synchronized(lock) {
-            listOf(standardBanMatrix, communityBanMatrix).filter { !it.isEmpty && it.dim == 300 }
-                .map { m -> if (isBlueSide) m else lowerPartCache.getOrPut(m) { lowerPart(m) } }
+            val std = standardBanMatrix
+            val comm = communityBanMatrix
+            val out = ArrayList<ReferenceMatrix>(2)
+            if (!std.isEmpty && std.dim == 300) out.add(if (isBlueSide) std else std.lowerPart())
+            if (!comm.isEmpty && comm.dim == 300) out.add(if (isBlueSide) comm else comm.lowerPart())
+            out
         }
         if (mats.isEmpty()) return null
-        fun vec(a: Double, b: Double, g: Double) = vectorAt(a, b, g).let { if (isBlueSide) it else lowerPart(it, 0, it.size) }
-        val best = HashMap<String, Float>()
-        fun score(v: FloatArray, only: Set<String>?) {
-            for (m in mats) for (i in 0 until m.count) {
-                val k = m.keys[i]
-                if (k in excludedKeys || (only != null && k !in only)) continue
-                var acc = 0f
-                val base = i * m.dim
-                for (d in 0 until m.dim) acc += m.data[base + d] * v[d]
-                if (acc > (best[k] ?: -2f)) best[k] = acc
+
+        // Build unified primitive key IDs once so the 156 crop passes do zero HashMap lookups or String hashing.
+        val keyMap = HashMap<String, Int>(200)
+        val allKeys = ArrayList<String>(140)
+        val matRowIds = Array(mats.size) { mi ->
+            val m = mats[mi]
+            val uIds = IntArray(m.uniqueKeys.size) { ui ->
+                val k = m.uniqueKeys[ui]
+                var id = keyMap[k]
+                if (id == null) {
+                    id = allKeys.size
+                    keyMap[k] = id
+                    allKeys.add(k)
+                }
+                id
+            }
+            IntArray(m.count) { r -> uIds[m.keyIds[r]] }
+        }
+        val numKeys = allKeys.size
+        val excluded = if (excludedKeys.isEmpty()) null else BooleanArray(numKeys) { allKeys[it] in excludedKeys }
+        val best = FloatArray(numKeys) { -2f }
+        val lowerScratch = if (isBlueSide) null else FloatArray(210)
+
+        fun vec(a: Double, b: Double, g: Double): FloatArray {
+            val raw = vectorAt(a, b, g)
+            val scratch = lowerScratch ?: return raw
+            if (raw.size != 300) return raw
+            fillLowerPart(raw, 0, raw.size, scratch, 0)
+            return scratch
+        }
+
+        // Coarse pass: 3x3 shifts over all non-excluded templates.
+        for (a in COARSE_SHIFTS) {
+            for (b in COARSE_SHIFTS) {
+                val v = vec(a, b, 1.0)
+                val vDim = v.size
+                for (mi in mats.indices) {
+                    val m = mats[mi]
+                    val data = m.data
+                    val rowIds = matRowIds[mi]
+                    val dim = m.dim
+                    if (vDim != dim) continue
+                    var base = 0
+                    for (i in 0 until m.count) {
+                        val kid = rowIds[i]
+                        if (excluded == null || !excluded[kid]) {
+                            val acc = dotUnrolled(data, base, v, dim)
+                            if (acc > best[kid]) best[kid] = acc
+                        }
+                        base += dim
+                    }
+                }
             }
         }
-        for (a in doubleArrayOf(-8.0, 0.0, 8.0)) for (b in doubleArrayOf(-8.0, 0.0, 8.0)) score(vec(a, b, 1.0), null)
-        val top = best.entries.sortedByDescending { it.value }.take(14).map { it.key }.toSet()
-        best.keys.retainAll(top)
-        for (g in doubleArrayOf(0.94, 1.0, 1.06)) for (a in -12..12 step 4) for (b in -12..12 step 4) {
-            score(vec(a.toDouble(), b.toDouble(), g), top)
+
+        // Select top 14 candidate key IDs without sorting all keys.
+        val topK = min(14, numKeys)
+        val topIds = IntArray(topK) { -1 }
+        val topScores = FloatArray(topK) { -2f }
+        var topCount = 0
+        for (kid in 0 until numKeys) {
+            val s = best[kid]
+            if (s <= -2f) continue
+            if (topCount < topK || s > topScores[topK - 1]) {
+                var pos = if (topCount < topK) topCount++ else topK - 1
+                while (pos > 0 && s > topScores[pos - 1]) {
+                    topScores[pos] = topScores[pos - 1]
+                    topIds[pos] = topIds[pos - 1]
+                    pos--
+                }
+                topScores[pos] = s
+                topIds[pos] = kid
+            }
         }
-        val o = best.entries.sortedByDescending { it.value }
-        val first = o.firstOrNull() ?: return null
-        val s2 = o.getOrNull(1)?.value ?: 0f
-        val gap = first.value - s2
-        if ((first.value > 0.9f && gap > 0.03f) || (first.value > 0.84f && gap > 0.1f)) {
-            return ReferenceMatch(first.key, max(0.93f, first.value), min(s2, 0.6f))
+        if (topCount == 0) return null
+
+        val inTop = BooleanArray(numKeys)
+        for (i in 0 until topCount) inTop[topIds[i]] = true
+
+        // Pre-index only rows belonging to the top 14 candidates for the 147 fine crops.
+        val fineRows = Array(mats.size) { mi ->
+            val m = mats[mi]
+            val rowIds = matRowIds[mi]
+            var n = 0
+            for (i in 0 until m.count) if (inTop[rowIds[i]]) n++
+            val idx = IntArray(n)
+            var p = 0
+            for (i in 0 until m.count) if (inTop[rowIds[i]]) idx[p++] = i
+            idx
+        }
+
+        for (g in FINE_SCALES) {
+            for (a in FINE_SHIFTS) {
+                for (b in FINE_SHIFTS) {
+                    val v = vec(a, b, g)
+                    val vDim = v.size
+                    for (mi in mats.indices) {
+                        val m = mats[mi]
+                        val dim = m.dim
+                        if (vDim != dim) continue
+                        val data = m.data
+                        val rowIds = matRowIds[mi]
+                        val rows = fineRows[mi]
+                        for (ri in rows) {
+                            val kid = rowIds[ri]
+                            val acc = dotUnrolled(data, ri * dim, v, dim)
+                            if (acc > best[kid]) best[kid] = acc
+                        }
+                    }
+                }
+            }
+        }
+
+        var b1 = -2f
+        var b2 = -2f
+        var b1Id = -1
+        for (i in 0 until topCount) {
+            val kid = topIds[i]
+            val s = best[kid]
+            if (s > b1) {
+                b2 = b1
+                b1 = s
+                b1Id = kid
+            } else if (s > b2) {
+                b2 = s
+            }
+        }
+        if (b1Id < 0) return null
+        val s2 = if (b2 > -2f) b2 else 0f
+        val gap = b1 - s2
+        if ((b1 > 0.9f && gap > 0.03f) || (b1 > 0.84f && gap > 0.1f)) {
+            return ReferenceMatch(allKeys[b1Id], max(0.93f, b1), min(s2, 0.6f))
         }
         return null
     }
 
     companion object {
-        private fun lowerPart(m: ReferenceMatrix): ReferenceMatrix {
-            val dim = m.dim - 90
-            val out = FloatArray(m.count * dim)
-            for (i in 0 until m.count) lowerPart(m.data, i * m.dim, m.dim).copyInto(out, i * dim)
-            return ReferenceMatrix(m.keys, out, dim)
+        private val COARSE_SHIFTS = doubleArrayOf(-8.0, 0.0, 8.0)
+        private val FINE_SCALES = doubleArrayOf(0.94, 1.0, 1.06)
+        private val FINE_SHIFTS = doubleArrayOf(-12.0, -8.0, -4.0, 0.0, 4.0, 8.0, 12.0)
+
+        /** Writes the centered, L2-normalized lower 70 % (rows 3..9) of a 300-dim vector into [dst]. */
+        internal fun fillLowerPart(src: FloatArray, srcBase: Int, dim: Int, dst: FloatArray, dstBase: Int) {
+            val start = srcBase + 90
+            val len = dim - 90
+            var sum = 0.0
+            for (i in 0 until len) sum += src[start + i]
+            val mean = (sum / len).toFloat()
+            var sq = 0f
+            for (i in 0 until len) {
+                val c = src[start + i] - mean
+                dst[dstBase + i] = c
+                sq += c * c
+            }
+            val n = sqrt(sq).let { if (it > 0f) it else 1f }
+            val inv = 1f / n
+            for (i in 0 until len) dst[dstBase + i] *= inv
         }
 
-        private fun lowerPart(v: FloatArray, base: Int, dim: Int): FloatArray {
-            val o = v.copyOfRange(base + 90, base + dim)
-            val mean = o.average().toFloat()
-            var s = 0f
-            for (i in o.indices) { o[i] -= mean; s += o[i] * o[i] }
-            val n = kotlin.math.sqrt(s).let { if (it > 0f) it else 1f }
-            for (i in o.indices) o[i] /= n
-            return o
+        /** 4-way unrolled dot product with independent accumulators for better ILP on ART/JVM. */
+        private fun dotUnrolled(data: FloatArray, base: Int, v: FloatArray, dim: Int): Float {
+            var a0 = 0f
+            var a1 = 0f
+            var a2 = 0f
+            var a3 = 0f
+            var d = 0
+            val limit = dim - 3
+            while (d < limit) {
+                a0 += data[base + d] * v[d]
+                a1 += data[base + d + 1] * v[d + 1]
+                a2 += data[base + d + 2] * v[d + 2]
+                a3 += data[base + d + 3] * v[d + 3]
+                d += 4
+            }
+            var acc = (a0 + a1) + (a2 + a3)
+            while (d < dim) {
+                acc += data[base + d] * v[d]
+                d++
+            }
+            return acc
         }
-
 
         private fun decodeBase64Matrix(entries: List<Any?>): ReferenceMatrix {
             val keys = ArrayList<String>(entries.size)
@@ -497,9 +677,7 @@ class ReferenceEngine {
         /** Dot product (`LDK.aehnlich`); -2 for mismatched or empty vectors. */
         fun dotProduct(a: FloatArray, b: FloatArray): Float {
             if (a.size != b.size || a.isEmpty()) return -2f
-            var r = 0f
-            for (i in a.indices) r += a[i] * b[i]
-            return r
+            return dotUnrolled(a, 0, b, a.size)
         }
 
         /**
@@ -509,9 +687,23 @@ class ReferenceEngine {
          */
         fun isFlash(vec: FloatArray): Boolean {
             if (vec.size != 300) return false
-            val top = vec.max()
-            val white = top - (top - vec.min()) * 0.03f
-            return (0 until 100).count { vec[it * 3] >= white && vec[it * 3 + 1] >= white && vec[it * 3 + 2] >= white } > 45
+            var top = vec[0]
+            var bottom = vec[0]
+            for (i in 1 until 300) {
+                val x = vec[i]
+                if (x > top) top = x
+                if (x < bottom) bottom = x
+            }
+            val white = top - (top - bottom) * 0.03f
+            var count = 0
+            var k = 0
+            while (k < 300) {
+                if (vec[k] >= white && vec[k + 1] >= white && vec[k + 2] >= white) {
+                    if (++count > 45) return true
+                }
+                k += 3
+            }
+            return false
         }
 
         /**
@@ -538,7 +730,7 @@ class ReferenceEngine {
             }
         }
 
-        /** Global top-2 distinct keys across all rows and all shifts (`vDSP_mmul` on iOS, plain loops here). */
+        /** Global top-2 distinct keys across all rows and all shifts using primitive ID arrays (`vDSP_mmul` on iOS). */
         internal fun bestAcrossShifts(
             featureVectors: List<FloatArray>,
             matrix: ReferenceMatrix,
@@ -546,38 +738,48 @@ class ReferenceEngine {
         ): ReferenceMatch? {
             val rows = matrix.count
             val dim = matrix.dim
-            if (rows == 0 || dim == 0 || featureVectors.isEmpty()) return null
-            val shifts = featureVectors.filter { it.size == dim }
-            if (shifts.isEmpty()) return null
+            val uniqueKeys = matrix.uniqueKeys
+            val numUnique = uniqueKeys.size
+            if (rows == 0 || dim == 0 || numUnique == 0 || featureVectors.isEmpty()) return null
 
-            val bestByKey = HashMap<String, Float>(min(rows, 140) * 2)
+            var shiftCount = 0
+            for (fv in featureVectors) if (fv.size == dim) shiftCount++
+            if (shiftCount == 0) return null
+            val shifts = if (shiftCount == featureVectors.size) featureVectors else featureVectors.filter { it.size == dim }
+
+            val excludedIds = if (excludedKeys.isEmpty()) null else BooleanArray(numUnique) { uniqueKeys[it] in excludedKeys }
+            val bestById = FloatArray(numUnique) { -2f }
             val data = matrix.data
+            val keyIds = matrix.keyIds
+            var base = 0
             for (i in 0 until rows) {
-                val k = matrix.keys[i]
-                if (excludedKeys.isNotEmpty() && k in excludedKeys) continue
-                val base = i * dim
-                var rowMax = Float.NEGATIVE_INFINITY
-                for (s in shifts) {
-                    var acc = 0f
-                    for (d in 0 until dim) acc += data[base + d] * s[d]
-                    if (acc > rowMax) rowMax = acc
+                val kid = keyIds[i]
+                if (excludedIds == null || !excludedIds[kid]) {
+                    var rowMax = Float.NEGATIVE_INFINITY
+                    for (si in shifts.indices) {
+                        val acc = dotUnrolled(data, base, shifts[si], dim)
+                        if (acc > rowMax) rowMax = acc
+                    }
+                    if (rowMax > bestById[kid]) bestById[kid] = rowMax
                 }
-                val prev = bestByKey[k]
-                if (prev == null || rowMax > prev) bestByKey[k] = rowMax
+                base += dim
             }
 
-            var b1Key: String? = null
+            var b1Id = -1
             var b1 = -2f
             var b2 = -2f
-            for ((k, s) in bestByKey) {
+            for (kid in 0 until numUnique) {
+                val s = bestById[kid]
                 if (s > b1) {
-                    b2 = b1; b1 = s; b1Key = k
+                    b2 = b1
+                    b1 = s
+                    b1Id = kid
                 } else if (s > b2) {
                     b2 = s
                 }
             }
-            val top = b1Key ?: return null
-            return ReferenceMatch(top, b1, max(0f, b2))
+            if (b1Id < 0) return null
+            return ReferenceMatch(uniqueKeys[b1Id], b1, max(0f, b2))
         }
     }
 }

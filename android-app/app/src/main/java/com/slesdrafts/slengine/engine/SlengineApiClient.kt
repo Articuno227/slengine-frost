@@ -40,9 +40,11 @@ object SlengineApiClient {
 
     private val client = OkHttpClient.Builder()
         .addInterceptor(com.slesdrafts.slengine.engine.SlesdraftsApp.interceptor)
-        .connectTimeout(6, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .writeTimeout(6, TimeUnit.SECONDS)
+        .connectionPool(okhttp3.ConnectionPool(5, 5, TimeUnit.MINUTES))
+        .protocols(listOf(okhttp3.Protocol.HTTP_2, okhttp3.Protocol.HTTP_1_1))
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .writeTimeout(4, TimeUnit.SECONDS)
         .build()
 
     private data class BanPlanItem(val key: String, val roh: Double, val pg: Double)
@@ -248,7 +250,7 @@ object SlengineApiClient {
                 // Ten seconds without an answer are long enough: say so and ask again a little later.
                 if (e is java.net.SocketTimeoutException) break
                 if (e.message == "HTTP 429" || e.message == "HTTP 403" || SlesdraftsApp.isPaused) break
-                if (attempt == 0) delay(250L)
+                if (attempt == 0) delay(120L)
             }
         }
         throw lastError

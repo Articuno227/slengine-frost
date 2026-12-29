@@ -28,12 +28,12 @@ internal class DraftResponses(private val clock: () -> Long = System::nanoTime) 
         var stored = 0L
     }
 
-    private val entries = LinkedHashMap<String, Entry>(32, .75f, true)
+    private val entries = LinkedHashMap<String, Entry>(64, .75f, true)
 
     suspend fun get(url: String, load: suspend () -> String): String {
         val entry = synchronized(entries) {
             entries.getOrPut(url) { Entry() }.also {
-                if (entries.size > 32) entries.remove(entries.keys.first())
+                if (entries.size > 64) entries.remove(entries.keys.first())
             }
         }
         return entry.lock.withLock {
@@ -64,5 +64,5 @@ internal class EarlyAsk {
         return true
     }
 
-    companion object { const val MAX_TRIED = 4 }
+    companion object { const val MAX_TRIED = 6 }
 }
