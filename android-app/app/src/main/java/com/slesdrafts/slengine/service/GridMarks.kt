@@ -60,7 +60,7 @@ fun gridTips(s: OverlayHudState): Map<String, GridTip> {
     if (s.notice?.blocking == true || s.readingMap) return emptyMap()
     teamTip(s)?.let { tip ->
         val mark = if (tip.preview) GridMark.NEXT else GridMark.TEAM
-        return tip.keys.associateWith { GridTip(mark) }
+        return tip.keys.associateWith { GridTip(mark, score = if (tip.label.startsWith("TEAM · LOCAL")) "LOCAL" else "") }
     }
     val e = s.evaluation?.takeIf { it.mapKey == snap.mapKey }?.without(snap) ?: return emptyMap()
     val out = LinkedHashMap<String, GridTip>()
@@ -460,7 +460,7 @@ class MarkPainter(context: Context) {
                 val color = if (preview) TURQUOISE else LIME
                 frame(c, r, if (preview) 6f else 14f, 12f, color)
                 val (x, y) = banner(c, r, 30f, color)
-                label(c, if (preview) "NEXT" else "TEAM", x, y, 23f, 112f)
+                label(c, if (tip.score == "LOCAL") "LOCAL" else if (preview) "NEXT" else "TEAM", x, y, 23f, 112f)
             }
             GridMark.BEST -> if (style == MarkStyle.RANK) { frame(c, r, 14f, 14f, LIME); corner(c, r, 56f, "1", LIME) } else {
                 frame(c, r, 15f, 15f, LIME)

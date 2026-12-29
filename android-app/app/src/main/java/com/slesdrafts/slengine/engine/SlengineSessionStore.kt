@@ -144,6 +144,7 @@ object SlengineSessionStore {
         )
 
         scope.launch {
+            launch(Dispatchers.IO) { RankedTable.init(appContext) }
             launch { SlengineApiClient.refreshMapCatalog() }
             launch { SlengineApiClient.loadBanPlansIfNeeded() }
             launch { refreshAccount(onlyIfOld = true) }
@@ -271,6 +272,7 @@ object SlengineSessionStore {
                 snapshot = effectiveSnap,
                 readingMap = false,
                 evaluation = if (boardChanged) prepared else it.evaluation,
+                quickTeam = it.quickTeam.takeUnless { boardChanged },
                 teamForecast = it.teamForecast?.takeIf { !boardChanged && prev?.hoveringBlue == effectiveSnap.hoveringBlue &&
                     prev?.hoveringRed == effectiveSnap.hoveringRed },
                 diagnosticText = diagnostic,
@@ -629,7 +631,15 @@ object SlengineSessionStore {
     private fun clearForecasts() {
         ahead.reset()
         early = EarlyAsk()
-        if (_state.value.teamForecast != null) _state.update { it.copy(teamForecast = null) }
+        if (_state.value.teamForecast != null || _state.value.quickTeam != null)
+            _state.update { it.copy(teamForecast = null, quickTeam = null) }
+    }
+
+    private fun quickFor(s: OverlayHudState, now: DraftSnapshot, board: DraftSnapshot): QuickTeam? {
+        s.quickTeam?.takeIf { it.before == now.changeSignature && it.board.changeSignature == board.changeSignature }?.let { return it }
+        if (board.currentTurnTeam != TeamColor.BLUE) return null
+        val picks = RankedTable.quick(board, s.settings)
+        return if (picks.isEmpty()) null else QuickTeam(now.changeSignature, board, picks)
     }
 
     /** Called once per observed frame, including when the previous hover disappeared. */
@@ -640,7 +650,8 @@ object SlengineSessionStore {
         val before = now.changeSignature
         if (draft == null || draft.mapKey != now.mapKey || SlesdraftsApp.isPaused || !s.isLiveActive) {
             ahead.aim(before, null)
-            if (s.teamForecast != null) _state.update { it.copy(teamForecast = null) }
+            val quick = if (s.isLiveActive && !SlesdraftsApp.isPaused && s.evaluation == null) quickFor(s, now, now) else null
+            if (s.teamForecast != null || quick != s.quickTeam) _state.update { it.copy(teamForecast = null, quickTeam = quick) }
             return
         }
         val team = now.leadsToTeam(draft)
@@ -648,7 +659,13 @@ object SlengineSessionStore {
         val fav = s.settings.favoriteBrawlerKeys.map(BrawlerCatalog::canonicalKey).toSet()
         val key = if (team) EvaluationKey.of(draft, s.settings, ready, fav) else null
         val hit = ahead.aim(before, key)
-        if (hit !== s.teamForecast) _state.update { it.copy(teamForecast = hit) }
+        val quick = when {
+            hit != null -> null
+            team -> quickFor(s, now, draft)
+            s.evaluation == null -> quickFor(s, now, now)
+            else -> null
+        }
+        if (hit !== s.teamForecast || quick != s.quickTeam) _state.update { it.copy(teamForecast = hit, quickTeam = quick) }
         if (hit != null || !early.worth(before, draft.changeSignature, sure, urgent = team)) return
         val generation = early
         scope.launch {
@@ -666,7 +683,7 @@ object SlengineSessionStore {
             if (early !== generation || !_state.value.isLiveActive || SlesdraftsApp.isPaused ||
                 _state.value.snapshot?.changeSignature != before) return@launch
             val forecast = TeamForecast(before, draft, answer.without(draft))
-            if (ahead.complete(key, forecast)) _state.update { it.copy(teamForecast = forecast) }
+            if (ahead.complete(key, forecast)) _state.update { it.copy(teamForecast = forecast, quickTeam = null) }
         }
     }
 

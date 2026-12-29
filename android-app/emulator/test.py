@@ -7,7 +7,7 @@ import json, os, re, subprocess, sys, time, zipfile
 import xml.etree.ElementTree as ET
 
 APK, SCREEN, OUT = sys.argv[1:4]
-PKG = "io.github.articuno227.draftassist"
+PKG = "io.github.articuno227.draftcue"
 os.makedirs(OUT, exist_ok=True)
 step = 0
 

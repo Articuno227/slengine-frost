@@ -1,4 +1,4 @@
-name: Build Android APK (Slengine)
+name: DraftCue Android
 
 on:
   workflow_dispatch:
@@ -85,6 +85,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate and build map statistics
+        working-directory: android-app
+        run: |
+          python -m pip install numpy==2.3.5 pyarrow==22.0.0
+          python data/test_ranked.py
+          python data/ranked.py "$RUNNER_TEMP/sets.parquet"
       - name: Compile and check the fork package
         working-directory: android-app
         run: |
@@ -92,8 +101,62 @@ jobs:
           python3 - <<'PY'
           import json, pathlib
           metadata = json.loads(pathlib.Path('app/build/outputs/apk/release/output-metadata.json').read_text())
-          assert metadata['applicationId'] == 'io.github.articuno227.draftassist'
+          assert metadata['applicationId'] == 'io.github.articuno227.draftcue'
           PY
+          unzip -l app/build/outputs/apk/release/app-release.apk | grep 'assets/ranked.bin'
+
+  # Maintainer builds are drafts only. They are never released by this job.
+  owner-preview:
+    if: github.repository == 'Articuno227/slengine-ios' && github.ref == 'refs/heads/feat/instant-team-picks' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[owner-preview]'))
+    needs: [check-fork, unit-tests]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the verified snapshot
+        working-directory: android-app
+        run: |
+          python -m pip install numpy==2.3.5 pyarrow==22.0.0
+          python data/ranked.py "$RUNNER_TEMP/sets.parquet"
+          gradle :app:assembleRelease --no-daemon
+      - name: Sign the preview without using the public test certificate
+        env:
+          ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
+        run: |
+          set -euo pipefail
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          key="$RUNNER_TEMP/preview.p12"
+          trap 'rm -f "$key"' EXIT
+          if [ -n "$ANDROID_KEY" ]; then
+            export KEY_PASS="${ANDROID_KEY%%:*}"
+            printf %s "${ANDROID_KEY#*:}" | base64 -d > "$key"
+            echo 'Signed with the configured Android key.' > notes.txt
+          else
+            export KEY_PASS="$(openssl rand -hex 24)"
+            keytool -genkeypair -keystore "$key" -alias preview -storetype PKCS12 -storepass:env KEY_PASS -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=DraftCue Test"
+            echo 'One-time private test key. A subsequent build signed with another key requires reinstalling this preview.' > notes.txt
+          fi
+          "$signer" sign --ks "$key" --ks-pass env:KEY_PASS --out DraftCue.apk android-app/app/build/outputs/apk/release/app-release.apk
+          "$signer" verify --verbose --print-certs DraftCue.apk
+          sha256sum DraftCue.apk | tee -a notes.txt
+      - name: Save owner test build as an unpublished draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "draftcue-check-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" DraftCue.apk --draft --target "$GITHUB_SHA" --title "DraftCue · test $GITHUB_RUN_NUMBER" --notes-file notes.txt
 
   build-apk:
     if: "!github.event.repository.fork || vars.ALLOW_ANDROID_DISTRIBUTION == 'true'"

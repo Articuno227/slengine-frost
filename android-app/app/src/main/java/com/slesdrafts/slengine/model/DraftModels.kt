@@ -520,6 +520,7 @@ data class OverlayHudState(
     val eloEstimate: EloEstimate? = null,
     val settings: SlengineSettings = SlengineSettings(),
     val account: ConnectedAccount? = null,
+    val quickTeam: com.slesdrafts.slengine.engine.QuickTeam? = null,
     val teamForecast: com.slesdrafts.slengine.engine.TeamForecast? = null,
     val isEvaluating: Boolean = false,
     val newDraftBannerMap: String? = null,

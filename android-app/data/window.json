@@ -1,0 +1,11 @@
+{
+  "season": 57,
+  "revision": "6149ec700681ca209e8330ee45de22b915df83a9",
+  "sha256": "85506a9fc212c1be6a256a414a36ff9ac3f9510d890364c2bbfe22edcd0a1a95",
+  "balance": "2026-11-11",
+  "source": "https://supercell.com/brawlstars/en/blog/game-updates/release-notes-november-2026/",
+  "start": "2026-12-17",
+  "validation": "2026-12-25",
+  "endExclusive": "2026-12-26",
+  "expireExclusive": "2027-01-09"
+}

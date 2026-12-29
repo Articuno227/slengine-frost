@@ -12,6 +12,11 @@ internal fun teamTip(s: OverlayHudState): TeamTip? {
     if (!s.isLiveActive || s.readingMap || s.notice?.blocking == true ||
         now.phase != DraftPhase.PICK || !now.fitsOrder) return null
     val forecast = s.teamForecast?.takeIf { it.before == now.changeSignature }
+    val quick = s.quickTeam?.takeIf { it.before == now.changeSignature }
+    if (forecast == null && quick != null && (s.evaluation == null || quick.board.totalPicks > now.totalPicks)) {
+        val next = quick.board.totalPicks > now.totalPicks
+        return TeamTip(quick.keys, if (next) "NEXT · LOCAL" else "TEAM · LOCAL", true)
+    }
     val board = forecast?.after ?: now
     if (board.currentTurnTeam != TeamColor.BLUE || board.phase != DraftPhase.PICK) return null
     val evaluation = (forecast?.result ?: s.evaluation)?.takeIf {
