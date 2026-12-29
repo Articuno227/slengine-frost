@@ -61,6 +61,11 @@ struct HudModel: Equatable {
     /// The player's own pick and its whole build, once the draft is complete and the game asks for it.
     var own: String?
     var ownKit: [BuildPart] = []
+    /// The builds of the whole team in the finished draft: brawlers can still be swapped, so the right one is always among them.
+    var team: [TeamBuild] = []
+    struct TeamBuild: Equatable { let key: String, kit: [BuildPart], own: Bool, dim: Bool }
+    /// The builds are there, but none of them is surely the own one.
+    var anyBuild: Bool { ownKit.isEmpty && !team.isEmpty }
     /// Whom to target, avoid and protect in the finished draft.
     var plan: DraftPlan?
 
@@ -82,12 +87,12 @@ struct HudModel: Equatable {
     /// As the settings want it: with the build and what is missing for it, or without a trace of it.
     func dressed(build: Bool) -> HudModel {
         var m = self
-        if build { for i in m.moves.indices { if let n = m.moves[i].note { m.moves[i].reason = n } } } else { m.kits = [:]; m.ownKit = [] }
+        if build { for i in m.moves.indices { if let n = m.moves[i].note { m.moves[i].reason = n } } } else { m.kits = [:]; m.ownKit = []; m.team = [] }
         return m
     }
 
     /// Icons that have to be loaded.
-    var partURLs: [(url: String, plain: String)] { (kits.values.flatMap { $0 } + ownKit).map { ($0.url, $0.plain) } }
+    var partURLs: [(url: String, plain: String)] { (kits.values.flatMap { $0 } + ownKit + team.flatMap(\.kit)).map { ($0.url, $0.plain) } }
 
     func word(_ k: DraftPlan.Kind) -> String {
         switch k {
@@ -116,7 +121,17 @@ struct HudModel: Equatable {
             m.ends = SetEnd.of(p.blueWinChance, elo)
             if elo?.inexact == true { m.eloNote = "Elo " + tx("ungenau", "inaccurate") }
             if let i = p.myBlueSlot, p.bluePicks.indices.contains(i), !p.bluePicks[i].isEmpty { m.own = p.bluePicks[i] }
-            m.ownKit = m.own.map { BuildAdvice.of($0, map: p.mapKey, gear: gear) } ?? []
+            // Every brawler has one Hypercharge only: once picked there is nothing to choose. It counts for the suggestions.
+            func chosen(_ k: String, _ gear: OwnedGear?) -> [BuildPart] { BuildAdvice.of(k, map: p.mapKey, gear: gear).filter { $0.kind != .hypercharge } }
+            m.ownKit = m.own.map { chosen($0, gear) } ?? []
+            if p.bluePicks.count == 3 {
+                // Only for the own brawler it is known what the player lacks.
+                m.team = p.bluePicks.enumerated().map { i, k in
+                    let own = m.own != nil && i == p.myBlueSlot
+                    return TeamBuild(key: k, kit: own ? m.ownKit : chosen(k, nil), own: own, dim: m.own != nil && !own)
+                }
+                if m.team.allSatisfy({ $0.kit.isEmpty }) { m.team = [] }
+            }
             m.plan = DraftPlan.of(m.duels, own: m.own)
             return m
         }

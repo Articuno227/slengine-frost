@@ -460,6 +460,13 @@ class HudStylesTest {
             shot("plan-${style.id}-2", view(style, clear.copy(settings = clear.settings.copy(overlayNames = false, showBuild = false))))
             shot("plan-${style.id}-3", view(style, clear.copy(evaluation = duels(.2, .6, .4, .1, .3, .2, 1.8, -.4, -.1))))
             shot("plan-${style.id}-4", view(style, clear.copy(snapshot = clear.snapshot!!.copy(myBlueSlot = null))))
+            // The first game: no Elo yet, so the small looks have room for the builds.
+            shot("plan-${style.id}-5", view(style, clear.copy(eloEstimate = null)))
+            shot("plan-${style.id}-6", view(style, clear.copy(eloEstimate = null, snapshot = clear.snapshot!!.copy(myBlueSlot = null))))
+            // The builds of all three; only a pick that is known for sure stands out.
+            view(style, clear).teamBuilds().let { t -> assertEquals(3, t.size); assertEquals(listOf("VINCE"), t.filter { it.own }.map { it.key }); assertEquals(2, t.count { it.dim }); assertTrue(t.all { b -> b.parts.size == 2 }) }
+            view(style, clear.copy(snapshot = clear.snapshot!!.copy(myBlueSlot = null))).teamBuilds().let { t -> assertEquals(3, t.size); assertTrue(t.none { it.own || it.dim }) }
+            assertTrue(view(style, clear.copy(settings = clear.settings.copy(showBuild = false))).teamBuilds().isEmpty())
             assertEquals(style.id, null, view(style, clear.copy(evaluation = duels(.2, .6, .4, .1, .3, .2, .8, -.4, -.9))).plan())
             assertTrue(style.id, view(style, states.toMap3("solo").let { it.copy(snapshot = it.snapshot!!.copy(myBlueSlot = 0)) }).kit("VINCE").isEmpty())
         }

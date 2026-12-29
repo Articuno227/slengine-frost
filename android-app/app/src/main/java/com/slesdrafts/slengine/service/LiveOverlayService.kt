@@ -1,5 +1,6 @@
 package com.slesdrafts.slengine.service
 
+import com.slesdrafts.slengine.model.DraftSnapshot
 import com.slesdrafts.slengine.model.OverlayStyle
 import com.slesdrafts.slengine.model.tx
 import com.slesdrafts.slengine.model.L
@@ -57,6 +58,7 @@ import com.slesdrafts.slengine.vision.MapRecognitionResult
 import com.slesdrafts.slengine.vision.ReferenceMatcher
 import com.slesdrafts.slengine.vision.core.DraftAreas
 import com.slesdrafts.slengine.vision.core.NamePlace
+import com.slesdrafts.slengine.vision.core.PrepBoard
 import com.slesdrafts.slengine.vision.core.NormRect
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -177,6 +179,10 @@ class LiveOverlayService : Service() {
     private var detectedMyBlueSlot: Int? = null
     /** Sees when the player swaps places within the team. */
     private val namePlace = NamePlace()
+    /** After the last pick the rows stand in another order and brawlers can be swapped; names no longer help there. */
+    private val prepBoard = PrepBoard()
+    private var finished: DraftSnapshot? = null
+    private var finishedAtMs = 0L
     private var lastNameLookMs = 0L
     private var detectedSlotForMap: String? = null
     private var captureW = 0
@@ -676,6 +682,7 @@ class LiveOverlayService : Service() {
             return
         }
 
+        readPreparation(analysis, nowMs)
         if (matchHiding.picture(analysis.isDraftScreen && tracker.currentMapInfo != null, tracker.isFinished, nowMs, SlengineSessionStore.state.value.settings.hideInMatch, tracker.mapNamed)) {
             android.util.Log.i("SlengineLive", if (matchHiding.hidden) "window: hidden for the match" else "window: back")
             mainHandler.post { showWindows() }
@@ -693,6 +700,7 @@ class LiveOverlayService : Service() {
             if (nonDraftStreak == 4 || nonDraftStreak == 16) keepTestFrame(nowMs)
             tracker.update(analysis, null)?.let { last ->
                 // The draft closed right after the last pick.
+                finished = last
                 whileLive { SlengineSessionStore.onLiveSnapshot(last.copy(myBlueSlot = detectedMyBlueSlot), analysis.diagnosticSummary) }
             }
             if (nonDraftStreak >= 4) publishAreas(null)
@@ -775,7 +783,10 @@ class LiveOverlayService : Service() {
         // 2) Auto-detect own Blue pick slot (`DU`) via ML Kit OCR on the 3 Blue player-name strips
         var finalSnap = snap
         val accountName = SlengineSessionStore.state.value.account?.name
-        if (!accountName.isNullOrBlank()) {
+        if (snap.phase == DraftPhase.FINISHED) {
+            finalSnap = snap.copy(myBlueSlot = detectedMyBlueSlot)
+            finished = finalSnap
+        } else if (!accountName.isNullOrBlank()) {
             // A new draft on the same map has other places; when the picks begin, the names get another chance.
             val started = resumedAtPicks || snap.phase == DraftPhase.BAN && namePhase != DraftPhase.BAN
             if (namePhase == DraftPhase.BAN && snap.phase == DraftPhase.PICK) playerTries = 0
@@ -816,6 +827,28 @@ class LiveOverlayService : Service() {
             SlengineSessionStore.onLiveSnapshot(finalSnap, analysis.diagnosticSummary, resumedAtPicks)
             coming?.let { SlengineSessionStore.prepare(it.draft.copy(myBlueSlot = finalSnap.myBlueSlot), it.sure) }
         }
+    }
+
+    /** "Final preparation": finds the own brawler again, also after a swap. */
+    private fun readPreparation(analysis: FrameAnalysisResult, nowMs: Long) {
+        if (!tracker.isFinished) {
+            if (prepBoard.seen) { prepBoard.reset(); detectedMyBlueSlot = null; detectedSlotForMap = null }
+            finished = null
+            finishedAtMs = 0L
+            return
+        }
+        val draft = finished ?: return
+        if (finishedAtMs == 0L) finishedAtMs = nowMs
+        // The match has begun by then.
+        if (nowMs - finishedAtMs > 45_000L) return
+        val px = frameBuffer.pixels
+        val w = frameBuffer.width
+        val pixel = { x: Int, y: Int -> px[y * w + x] }
+        val board = PrepBoard.find(w, frameBuffer.height, pixel) ?: return
+        if (!prepBoard.see(PrepBoard.look(board, pixel))) return
+        android.util.Log.i("SlengineLive", "preparation: own pick ${prepBoard.slot}, before $detectedMyBlueSlot")
+        detectedMyBlueSlot = prepBoard.slot
+        whileLive { SlengineSessionStore.onLiveSnapshot(draft.copy(myBlueSlot = prepBoard.slot), analysis.diagnosticSummary) }
     }
 
     private fun nameShapes(analysis: FrameAnalysisResult) = analysis.blueNameNormalizedRects.map { r ->

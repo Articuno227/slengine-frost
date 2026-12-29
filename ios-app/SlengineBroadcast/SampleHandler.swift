@@ -38,6 +38,11 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var detectedMyBlueSlot: Int? = nil
     /// Sees when the player swaps places within the team.
     private var namePlace = NamePlace()
+    /// After the last pick the rows stand in another order and brawlers can be swapped; names no longer help there.
+    private var prepBoard = PrepBoard()
+    /// The finished draft as it was sent; it outlives the reset when the draft screen is gone.
+    private var endscreen: LiveBridgePayload?
+    private var endscreenSince: CFTimeInterval = 0
     private var lastNameLookTimestamp: TimeInterval = 0
     private var detectedSlotForMapKey: String? = nil
     private var lastStatusPushTimestamp: CFTimeInterval = 0
@@ -62,7 +67,18 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var pickHistory: [PickHistoryEntry] = []
     private var gradesInFlight: Set<String> = []   // team + brawler, see `gradeMissingPicks`
     private var gradeBasis: [String: String] = [:]
-    private var lastSentPayload: LiveBridgePayload?
+    private var lastSentPayload: LiveBridgePayload? {
+        didSet {
+            guard let p = lastSentPayload else { return }
+            if p.phase == "finished" {
+                if endscreen == nil { endscreenSince = CACurrentMediaTime() }
+                endscreen = p
+            } else if endscreen != nil {
+                endscreen = nil
+                prepBoard.reset()
+            }
+        }
+    }
     private var activeEvalTask: Task<Void, Never>?
     /// Failed requests in a row; every one waits a little longer.
     private var failedEvaluations = 0
@@ -88,6 +104,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
         previousEvaluatedDraft = nil
         pickHistory = []
         lastSentPayload = nil
+        endscreen = nil
+        prepBoard.reset()
         isVisionBusy = false
         nonDraftFrameStreak = 0
         unresolvedMapStreak = 0
@@ -152,6 +170,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
         previousEvaluatedDraft = nil
         pickHistory = []
         lastSentPayload = nil
+        endscreen = nil
+        prepBoard.reset()
         isVisionBusy = false
         nonDraftFrameStreak = 0
         unresolvedMapStreak = 0
@@ -288,6 +308,39 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
     }
 
+    /// "Final preparation": finds the own brawler again, also after a swap. The payload to send if that changed something.
+    private func readPreparation(_ frame: RGBAFrameBuffer, now: CFTimeInterval) -> LiveBridgePayload? {
+        stateLock.lock()
+        let wanted = endscreen != nil && now - endscreenSince < 45
+        stateLock.unlock()
+        // Later the match has begun.
+        guard wanted, LiveBridgeClient.shared.syncedManualMyBlueSlot == nil else { return nil }
+        let look: PrepBoard.Look? = frame.pixels.withUnsafeBufferPointer { b in
+            let p = PrepBoard.Picture(pixels: b, width: frame.width, height: frame.height)
+            return PrepBoard.find(p).map { PrepBoard.look($0, p) }
+        }
+        guard let look else { return nil }
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard let held = endscreen, prepBoard.see(look) else { return nil }
+        let next = placed(held)
+        endscreen = next
+        if lastSentPayload?.phase == "finished" {
+            detectedMyBlueSlot = prepBoard.slot
+            lastSentPayload = next
+        }
+        return next
+    }
+
+    /// Once the preparation was seen it alone says which pick is the own one. Only with `stateLock` held.
+    private func placed(_ payload: LiveBridgePayload) -> LiveBridgePayload {
+        guard payload.phase == "finished", prepBoard.seen, LiveBridgeClient.shared.syncedManualMyBlueSlot == nil else { return payload }
+        var p = payload
+        p.timestamp = Date().timeIntervalSince1970
+        p.myBlueSlot = prepBoard.slot
+        return p
+    }
+
     private func nameShapes(_ analysis: FrameAnalysisResult, _ frame: RGBAFrameBuffer) -> [NamePlace.Shape?] {
         analysis.blueNameNormalizedRects.map { r in
             NamePlace.shape(pixels: frame.pixels, width: frame.width, height: frame.height,
@@ -320,6 +373,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 lockedPicksBySlot: excl.picksBySlot,
                 lockedBanKeys: excl.bans
             )
+            let swapped = readPreparation(frameBuf, now: now)
             if !analysis.isTransientFlash { extractor.report(isDraft: analysis.isDraftScreen) }
             var shouldResetCachesForLeave = false
             var keepFinishedEndscreen = false
@@ -387,6 +441,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 analyzer.resetCache()
                 tracker.reset()
             }
+            statusUpdateToSend = swapped
             if analysis.isTransientFlash {
                 // Hold the current live HUD untouched across the brightness flash!
                 return
@@ -493,6 +548,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 // Resets automatically when a new map starts; runs at most once per 1.4s until locked for the draft.
                 if let manualSlot = LiveBridgeClient.shared.syncedManualMyBlueSlot {
                     snapshot.myBlueSlot = manualSlot
+                } else if snapshot.phase == .finished {
+                    stateLock.lock()
+                    snapshot.myBlueSlot = detectedMyBlueSlot
+                    stateLock.unlock()
                 } else if let targetName = LiveBridgeClient.shared.syncedPlayerName, !targetName.isEmpty {
                     stateLock.lock()
                     if detectedSlotForMapKey != snapshot.mapKey {
@@ -778,8 +837,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                     p11Keys: p11Keys,
                     diagnosticText: diagSnapshot
                 )
-                self.commitEvaluationState(snapshot: snapshot, evaluation: evaluation, payload: payload)
-                LiveBridgeClient.shared.send(payload)
+                LiveBridgeClient.shared.send(self.commitEvaluationState(snapshot: snapshot, evaluation: evaluation, payload: payload))
                 DraftNotificationService.shared.postRecommendationBanner(evaluation: evaluation, draft: snapshot)
 
                 // 3) Every pick of both teams that still has no rating gets one in the background (double picks, off-meta picks,
@@ -1008,7 +1066,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
         let mergedHistory = pickHistory.filter { ids.contains(Self.historyID($0.brawlerKey, $0.team)) }
         let diag = lastDiagnosticText
-        let updatedPayload = LiveBridgePayload.from(
+        let updatedPayload = placed(LiveBridgePayload.from(
             draft: curSnap,
             evaluation: curEval,
             history: mergedHistory,
@@ -1020,19 +1078,21 @@ final class SampleHandler: RPBroadcastSampleHandler {
             mustHaveActive: mustHave,
             p11Keys: p11Keys,
             diagnosticText: diag
-        )
+        ))
         lastSentPayload = updatedPayload
         stateLock.unlock()
         LiveBridgeClient.shared.send(updatedPayload)
     }
 
-    private func commitEvaluationState(snapshot: DraftSnapshot, evaluation: SlengineEvaluation, payload: LiveBridgePayload) {
+    private func commitEvaluationState(snapshot: DraftSnapshot, evaluation: SlengineEvaluation, payload: LiveBridgePayload) -> LiveBridgePayload {
         stateLock.lock()
+        defer { stateLock.unlock() }
         previousEvaluatedDraft = snapshot
         failedEvaluations = 0
         lastEvaluation = evaluation
-        lastSentPayload = payload
-        stateLock.unlock()
+        let sent = placed(payload)
+        lastSentPayload = sent
+        return sent
     }
 
     private func clearSignatureIfMatching(_ signature: String) {

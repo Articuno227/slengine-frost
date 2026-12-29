@@ -234,11 +234,11 @@ final class HudPen {
     func width(of kit: [BuildPart], _ s: CGFloat) -> CGFloat { kit.isEmpty ? 0 : CGFloat(kit.count) * (s + Self.partGap) - Self.partGap }
 
     /// Icons side by side from `x`, centred on `cy`; grey = not owned.
-    func parts(_ kit: [BuildPart], _ x: CGFloat, _ cy: CGFloat, _ s: CGFloat) {
+    func parts(_ kit: [BuildPart], _ x: CGFloat, _ cy: CGFloat, _ s: CGFloat, alpha: CGFloat = 1) {
         for (i, p) in kit.enumerated() {
             let r = CGRect(x: x + CGFloat(i) * (s + Self.partGap), y: cy - s / 2, width: s, height: s)
             let first = HudImage.part(p.url, grey: !p.owned)
-            c.draw(c.has(first) ? first : .part(p.plain, grey: !p.owned), in: r, alpha: p.owned ? 1 : 0.47)
+            c.draw(c.has(first) ? first : .part(p.plain, grey: !p.owned), in: r, alpha: alpha * (p.owned ? 1 : 0.47))
         }
     }
 
@@ -268,6 +268,71 @@ final class HudPen {
         var right = r.maxX - text(SlengineAnalytics.formatPoints(row.points / 100, english: m.english), r.maxX, cy, size, row.points > 0 ? HudColor.green : HudColor.red, .right) - 8
         if let o = row.other { round(o, right - s * 0.4, cy, s * 0.8, Self.ring(row)); right -= s * 0.8 + 6 }
         if look.names { text(BrawlerCatalog.displayName(for: row.key), r.minX + wordW + s + 7, cy, size, HudColor.white, room: right - r.minX - wordW - s - 7) }
+    }
+
+    private static let dim: CGFloat = 0.62
+
+    /// Where the builds stand: the own one gets more room than the others.
+    func shares(_ team: [HudModel.TeamBuild], _ from: CGFloat, _ to: CGFloat) -> [(at: CGFloat, size: CGFloat)] {
+        let one = (to - from) / team.reduce(0) { $0 + ($1.own ? 1.6 : 1) }
+        var at = from
+        return team.map { let n = one * ($0.own ? 1.6 : 1); defer { at += n }; return (at, n) }
+    }
+
+    /// One row per teammate: brawler, name and build; the own one stands out if it is known.
+    func teamRow(_ m: HudModel, _ b: HudModel.TeamBuild, _ r: CGRect, _ s: CGFloat, _ size: CGFloat, names: Bool) {
+        let cy = r.midY, a = b.dim ? Self.dim : 1
+        icon(b.key, CGRect(x: r.minX, y: cy - s / 2, width: s, height: s), alpha: a)
+        let left = r.maxX - width(of: b.kit, s)
+        parts(b.kit, left, cy, s, alpha: a)
+        var x = r.minX + s + size * 0.5
+        let you = m.tx("DU", "YOU"), small = size * 0.74
+        let tag = b.own ? c.width(you, small, heavy: true) + small : 0
+        if names { x += text(BrawlerCatalog.displayName(for: b.key), x, cy, size, b.dim ? HudColor.muted : HudColor.white, room: left - x - 6 - (b.own ? tag + 6 : 0), low: 0.7) + size * 0.4 }
+        if b.own {
+            box(CGRect(x: x, y: cy - small * 0.75, width: tag, height: small * 1.5), small * 0.75, HudColor.white)
+            text(you, x + tag / 2, cy, small, HudColor.ink, .center)
+        }
+    }
+
+    /// All builds side by side, only pictures; `most` = largest icon.
+    func trio(_ m: HudModel, _ r: CGRect, most: CGFloat = 26) {
+        guard !m.team.isEmpty else { return }
+        let w = r.width / CGFloat(m.team.count), s = min(most, r.height, (w - 12 - Self.partGap) / 3.1)
+        for (i, b) in m.team.enumerated() {
+            let x = r.minX + CGFloat(i) * w, a = b.dim ? Self.dim : 1
+            if i > 0 { rule(x - 2, r.midY - s / 2, r.midY + s / 2) }
+            icon(b.key, .square(x + 3 + s * 0.55, r.midY, s * 1.1), alpha: a)
+            parts(b.kit, x + 6 + s * 1.1, r.midY, s, alpha: a)
+        }
+    }
+
+    /// The same one below the other, for narrow windows.
+    func stack(_ m: HudModel, _ r: CGRect) {
+        let h = r.height / CGFloat(max(1, m.team.count)), s = min(h - 3, (r.width - Self.partGap) / 3.3)
+        for (i, b) in m.team.enumerated() {
+            let cy = r.minY + (CGFloat(i) + 0.5) * h, a = b.dim ? Self.dim : 1
+            icon(b.key, .square(r.minX + s / 2, cy, s), alpha: a)
+            parts(b.kit, r.minX + s * 1.3, cy, s, alpha: a)
+        }
+    }
+
+    /// The hints in one line, word and picture.
+    func planShort(_ m: HudModel, _ plan: DraftPlan, _ r: CGRect, _ s: CGFloat, _ size: CGFloat) {
+        let gaps = 8 * CGFloat(plan.rows.count - 1)
+        let faces = plan.rows.reduce(CGFloat(0)) { $0 + s + 5 + ($1.other == nil ? 0 : s * 0.84 + 2) }
+        let words = plan.rows.map { c.width(m.word($0.kind), size, heavy: true) }, all = words.reduce(0, +)
+        let free = r.width - gaps - faces, k = min(1, free / all)
+        let spare = plan.rows.count > 1 ? max(0, free - all) / CGFloat(plan.rows.count - 1) : 0
+        var x = r.minX
+        for (i, row) in plan.rows.enumerated() {
+            text(m.word(row.kind), x, r.midY, size * k, Self.color(row))
+            x += words[i] * k + 5
+            icon(row.key, .square(x + s / 2, r.midY, s))
+            x += s
+            if let o = row.other { round(o, x + 2 + s * 0.42, r.midY, s * 0.84, Self.ring(row)); x += 2 + s * 0.84 }
+            x += 8 + spare
+        }
     }
 
     /// The same as a column: pictures above, the word below.

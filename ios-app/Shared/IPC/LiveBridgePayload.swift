@@ -37,7 +37,7 @@ struct LiveLineStep: Codable, Hashable {
 /// `http://127.0.0.1:47821/live` so the floating Picture-in-Picture HUD updates in real time
 /// without requiring App Groups (free Apple ID & SideStore compatible).
 struct LiveBridgePayload: Codable, Equatable {
-    let timestamp: TimeInterval
+    var timestamp: TimeInterval
     let isBroadcastActive: Bool
     let isDraftScreen: Bool
     let mapRecognized: Bool

@@ -202,11 +202,18 @@ extension HudStyles {
 
     private func result(_ m: HudModel) {
         let v = p.roll("blue", Double(m.blue))
-        if m.plan != nil || !m.ownKit.isEmpty {
+        if m.plan != nil || !m.team.isEmpty {
             p.text("\(Int(v.rounded()))%", 14, 24, 30, HudColor.blue)
             p.text("\(100 - Int(v.rounded()))%", 247, 24, 30, HudColor.red, .right)
             p.text(m.title, 130, m.eloNote == nil ? 24 : 17, 14, HudColor.white, .center, room: 90, low: 0.6)
             if let e = m.eloNote { p.text(e, 130, 34, 11, HudColor.muted, .center, room: 90, heavy: false) }
+            if !m.team.isEmpty {
+                strip(m, 66)
+                p.ruler(87, 14, 246)
+                for (b, at) in zip(m.team, p.shares(m.team, 89, m.plan == nil ? 195 : 169)) { p.teamRow(m, b, CGRect(x: 14, y: at.at, width: 232, height: at.size), at.size - 2, at.size > 30 ? 15 : 14, names: look.names) }
+                if let plan = m.plan { p.ruler(170, 14, 246); p.planShort(m, plan, CGRect(x: 14, y: 172, width: 232, height: 26), 21, 12) }
+                return
+            }
             if let own = m.own, !m.ownKit.isEmpty, !m.eloKnown {
                 let kit = p.width(of: m.ownKit, 27)
                 p.icon(own, CGRect(x: 14, y: 50, width: 30, height: 30))

@@ -171,7 +171,8 @@ extension HudStyles {
         let x0 = 14 + a + 18
         let kit = p.width(of: m.ownKit, 32)
         if kit > 0 { p.parts(m.ownKit, s.width - 14 - fw - 14 - kit, 36, 32) }
-        let room = s.width - 14 - fw - 18 - x0 - (kit > 0 ? kit + 6 : 0)
+        if m.anyBuild { p.stack(m, CGRect(x: s.width - 14 - fw - 14 - 72, y: 2, width: 72, height: 68)) }
+        let room = s.width - 14 - fw - 18 - x0 - (kit > 0 ? kit + 6 : m.anyBuild ? 78 : 0)
         p.text(m.title, x0, 26, 24, HudColor.white, room: room)
         p.text([m.tx("Chance auf den Satz", "Chance to win the set"), m.eloNote].compactMap { $0 }.joined(separator: " · "), x0, 52, 12.5, HudColor.muted, room: room, heavy: false)
         // How the set can end, the width is the chance.

@@ -74,7 +74,16 @@ func runBuildTests() {
         expect(HudModel.from(HudScenes.payload("enemy", english: false), english: false, elo: nil).kits.isEmpty, true, "not on the other team's turn")
         let done = HudModel.from(HudScenes.payload("done", english: false), english: false, elo: SetElo(stakes: [48, 31, -22, -41]))
         expect(done.own, "GUS")
-        expect(done.ownKit.count, 3)
+        expect(done.ownKit.count, 2, "the Hypercharge is no choice")
+        expect(done.team.allSatisfy { $0.kit.count == 2 }, true)
+        expect(done.team.map(\.key), ["MANDY", "MAX", "GUS"])
+        expect(done.team.map(\.own), [false, false, true])
+        expect(done.team.map(\.dim), [true, true, false])
+        expect(done.dressed(build: false).team.isEmpty, true)
+        var p = HudScenes.payload("done", english: false)
+        p.myBlueSlot = nil
+        let open = HudModel.from(p, english: false, elo: nil)
+        expect(open.anyBuild && open.team.count == 3 && !open.team.contains { $0.own || $0.dim }, true, "nobody stands out if the own pick is not known")
         expect(done.plan?.rows.map(\.kind), [.target, .avoid, .protect])
     }
 }

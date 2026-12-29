@@ -118,7 +118,7 @@ final class FloatingPiPController: NSObject, ObservableObject {
         guard look.slimInMatch, currentPayload.isBroadcastActive, !isHeldAfterBroadcast, let since = completeSince else { return false }
         // The build and the plan stay for the final preparation (17 s in a recorded draft, the fight begins 28 s after the last pick).
         let model = hudModel.dressed(build: look.build)
-        return CACurrentMediaTime() - since > (model.plan != nil || !model.ownKit.isEmpty ? 20 : 8)
+        return CACurrentMediaTime() - since > (model.plan != nil || !model.team.isEmpty ? 20 : 8)
     }
 
     private func prefetchFigures(_ payload: LiveBridgePayload) {
@@ -1562,6 +1562,21 @@ final class FloatingPiPController: NSObject, ObservableObject {
 
     /// Below the result: the own build and whom to target, avoid and protect.
     private func drawPreparation(in room: CGRect, model: HudModel, fill: UIColor, stroke: UIColor) {
+        if !model.team.isEmpty, let ctx = UIGraphicsGetCurrentContext() {
+            let count = model.team.count + (model.plan == nil ? 0 : 1)
+            let h = min(48, (room.height - 8) / CGFloat(count))
+            let box = CGRect(x: room.minX, y: room.minY, width: room.width, height: h * CGFloat(count) + 8)
+            drawRoundedCard(box, radius: 18, fill: fill, stroke: stroke)
+            let pen = HudPen(HudContext(ctx), OverlayLook())
+            func row(_ i: Int) -> CGRect { CGRect(x: box.minX + 14, y: box.minY + 4 + CGFloat(i) * h, width: box.width - 28, height: h) }
+            for (b, at) in zip(model.team, pen.shares(model.team, row(0).minY, row(model.team.count).minY)) { pen.teamRow(model, b, CGRect(x: row(0).minX, y: at.at, width: row(0).width, height: at.size), at.size - 4, 18, names: true) }
+            if let plan = model.plan {
+                let r = row(model.team.count)
+                pen.ruler(r.minY, r.minX, r.maxX)
+                pen.planShort(model, plan, r, h - 12, 16)
+            }
+            return
+        }
         let rows = model.plan?.rows ?? [], built = !model.ownKit.isEmpty
         let count = rows.count + (built ? 1 : 0)
         guard count > 0, let ctx = UIGraphicsGetCurrentContext() else { return }
@@ -1899,7 +1914,7 @@ final class FloatingPiPController: NSObject, ObservableObject {
                     drawCalled(item.name, model.kit(item.key), in: CGRect(x: box.minX + 64, y: box.minY + 41, width: box.width - 76, height: 20), size: 15, icon: 20, color: cWhite, right: true)
                 }
             }
-        } else if model.plan != nil || !model.ownKit.isEmpty, let ctx = UIGraphicsGetCurrentContext() {
+        } else if model.plan != nil || !model.team.isEmpty, let ctx = UIGraphicsGetCurrentContext() {
             // The own build and whom to target, avoid and protect.
             drawRoundedCard(botRect, radius: 13, fill: cSurface, stroke: cHairline)
             let pen = HudPen(HudContext(ctx), OverlayLook()), rows = model.plan?.rows ?? []
@@ -1908,6 +1923,15 @@ final class FloatingPiPController: NSObject, ObservableObject {
                 pen.icon(own, CGRect(x: x, y: botRect.midY - 23, width: 46, height: 46))
                 pen.parts(model.ownKit, x + 56, botRect.midY, 40)
                 x += 56 + pen.width(of: model.ownKit, 40) + 14
+            }
+            if model.anyBuild {
+                let w = (botRect.width - 16) * (rows.isEmpty ? 1 : 0.62)
+                pen.trio(model, CGRect(x: botRect.minX + 8, y: botRect.minY, width: w, height: botRect.height), most: 40)
+                if let plan = model.plan {
+                    pen.rule(botRect.minX + 14 + w, botRect.minY + 12, botRect.maxY - 12)
+                    pen.planShort(model, plan, CGRect(x: botRect.minX + 24 + w, y: botRect.minY, width: botRect.width - w - 36, height: botRect.height), 30, 13)
+                }
+                return
             }
             let w = (botRect.maxX - 8 - x) / CGFloat(max(1, rows.count))
             for (i, row) in rows.enumerated() {

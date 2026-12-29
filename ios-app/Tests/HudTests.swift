@@ -104,6 +104,7 @@ func setScenes(_ en: Bool) -> [(String, HudModel, HudFresh?)] {
         var plain = m
         plain.plan = nil
         plain.ownKit = []
+        plain.team = []
         return [("elo-\(i)", m, nil), ("elo-\(i)-plain", plain, nil)]
     }
 }
@@ -114,12 +115,15 @@ func endings(_ en: Bool) -> [(String, HudModel, HudFresh?)] {
     var unknown = done, calm = done, one = done
     unknown.own = nil
     unknown.ownKit = []
+    unknown.team = done.team.map { .init(key: $0.key, kit: $0.kit, own: false, dim: false) }
     unknown.plan = DraftPlan.of(done.duels, own: nil)
     calm.plan = nil
+    var first = unknown
+    first.ends = SetEnd.of(0.55, nil)
     calm.ends = SetEnd.of(0.55, nil)
     one.plan = done.plan.map { DraftPlan(rows: [$0.rows[0]]) }
     let gear = OwnedGear(powers: ["GUS": 11], buffies: ["GUS": 1], missing: ["GUS": "s"])
-    return [("done-unknown", unknown, nil), ("done-calm", calm, nil), ("done-one", one, nil), ("pick-missing", HudModel.from(HudScenes.payload("pick", english: en), english: en, elo: nil, gear: gear), nil)]
+    return [("done-unknown", unknown, nil), ("done-unknown-first", first, nil), ("done-calm", calm, nil), ("done-one", one, nil), ("pick-missing", HudModel.from(HudScenes.payload("pick", english: en), english: en, elo: nil, gear: gear), nil)]
 }
 
 /// The parts of the window that move.

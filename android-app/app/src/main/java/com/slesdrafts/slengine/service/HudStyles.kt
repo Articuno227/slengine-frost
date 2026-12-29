@@ -301,8 +301,9 @@ internal class HudStyles(private val hud: FloatingHudView) {
                 dots(136f, 44f)
                 return
             }
-            val built = hud.ownBuild() != null
+            val built = hud.ownBuild() != null || anyBuild
             box(RectF(0f, if (built) 8f else 20f, 154f, if (built) 80f else 68f), 12f, bg)
+            if (anyBuild) { stack(RectF(28f, 10f, 116f, 78f)); dots(136f, 44f); return }
             text(m.title, 62f, if (built) 26f else 44f, 17f, white, Paint.Align.CENTER, 114f)
             if (built) build(RectF(8f, 42f, 116f, 74f), 29f, words = false)
             dots(136f, 44f)
@@ -494,6 +495,74 @@ internal class HudStyles(private val hud: FloatingHudView) {
         else { round(foe, cx + s * .52f, y, s * .86f, if (row.kind == DraftPlan.Kind.PROTECT) red else blue); icon(row.key, square(cx - s * .42f, y, s), 6f) }
         text(hud.planWord(row.kind), cx, top + h * .8f, 10f, planColor(row), Paint.Align.CENTER, w - 4f, .7f, bold)
     }
+
+    /** One row per teammate: brawler, name and build; the own one stands out if it is known. */
+    private fun teamRow(b: FloatingHudView.TeamBuild, r: RectF, s: Float, size: Float) = hud.faded(c, r, b.dim) {
+        val cy = r.centerY()
+        icon(b.key, RectF(r.left, cy - s / 2, r.left + s, cy + s / 2), 6f)
+        val i = s
+        val left = r.right - b.parts.size * (i + 5f) + 5f
+        hud.drawBuild(c, b.parts, left, cy, i, 5f, 1f)
+        var x = r.left + s + 6f
+        val you = tx("DU", "YOU")
+        val tag = if (b.own) width(you, 10f) + 10f else 0f
+        if (named) x += text(BrawlerCatalog.displayName(b.key), x, cy, size, white, room = left - x - 6f - if (b.own) tag + 6f else 0f, low = .7f) + 6f
+        if (b.own) {
+            box(RectF(x, cy - 7.5f, x + tag, cy + 7.5f), 7.5f, white)
+            text(you, x + tag / 2, cy, 10f, ink, Paint.Align.CENTER)
+        }
+    }
+
+    /** All three builds side by side, only pictures; [most] = largest icon. */
+    private fun trio(r: RectF, most: Float = 26f) {
+        val team = hud.teamBuilds().ifEmpty { return }
+        val places = hud.shares(team, r.left, r.right)
+        team.forEachIndexed { i, b ->
+            val at = RectF(places[i].first, r.top, places[i].second, r.bottom)
+            val s = min(min(most, r.height()), (at.width() - 10f) / 3.1f)
+            if (i > 0) rule(at.left - 3f, r.centerY() - s * .5f, r.centerY() + s * .5f)
+            hud.faded(c, at, b.dim) {
+                icon(b.key, square(at.left + 2f + s * .55f, r.centerY(), s * 1.1f), s * .25f)
+                hud.drawBuild(c, b.parts, at.left + 5f + s * 1.1f, r.centerY(), s, 0f, 1f)
+            }
+        }
+    }
+
+    /** The same one below the other, for narrow windows. */
+    private fun stack(r: RectF) {
+        val team = hud.teamBuilds()
+        val h = r.height() / max(1, team.size)
+        val s = min(h - 2f, r.width() / 3.4f)
+        team.forEachIndexed { i, b ->
+            val cy = r.top + (i + .5f) * h
+            hud.faded(c, RectF(r.left, cy - h / 2, r.right, cy + h / 2), b.dim) {
+                icon(b.key, square(r.left + s / 2, cy, s), s * .25f)
+                hud.drawBuild(c, b.parts, r.left + s * 1.3f, cy, s, 1f, 1f)
+            }
+        }
+    }
+
+    /** The hints in one line, word and picture. */
+    private fun planShort(plan: DraftPlan, r: RectF, s: Float, size: Float) {
+        val n = plan.rows.size
+        fun faces(row: DraftPlan.Row) = s + 5f + if (row.other != null) s * .84f + 2f else 0f
+        val free = r.width() - 8f * (n - 1) - plan.rows.sumOf { faces(it).toDouble() }.toFloat()
+        val words = plan.rows.map { width(hud.planWord(it.kind), size) }
+        val k = min(1f, free / words.sum())
+        val spare = if (n > 1) max(0f, free - words.sum()) / (n - 1) else 0f
+        var x = r.left
+        plan.rows.forEachIndexed { i, row ->
+            text(hud.planWord(row.kind), x, r.centerY(), size * k, planColor(row))
+            x += words[i] * k + 5f
+            icon(row.key, square(x + s / 2, r.centerY(), s), 6f)
+            x += s
+            row.other?.let { round(it, x + 2f + s * .42f, r.centerY(), s * .84f, if (row.kind == DraftPlan.Kind.PROTECT) red else blue); x += 2f + s * .84f }
+            x += 8f + spare
+        }
+    }
+
+    /** Several builds are there and none of them is surely the own one. */
+    private val anyBuild get() = hud.ownBuild() == null && hud.teamBuilds().isNotEmpty()
 
     /** "Your build" with its icons from the right edge, after a pick that was not the first suggestion. */
     private fun build(r: RectF, s: Float, words: Boolean = true) {
@@ -896,14 +965,17 @@ internal class HudStyles(private val hud: FloatingHudView) {
             }
             m.mode == HudModel.Mode.DONE && hud.plan() != null -> {
                 // The build first, then as many hints as there is room for.
+                val any = anyBuild
                 val parts = hud.ownBuild()?.second?.size ?: 0
                 val size = if (dock) 29f else 24f
-                val own = if (parts == 0) 0f else parts * (size + 5f) + (if (dock) 118f else 9f)
+                val own = if (any) (if (dock) 330f else 250f) else if (parts == 0) 0f else parts * (size + 5f) + (if (dock) 118f else 9f)
                 val cols = hud.plan()!!.rows.map { row -> Col(if (row.other != null) 58f else 50f) { r -> planCol(row, r.centerX(), r.top, r.height(), r.width()) } }
                 val end = drawColumns(cols, inner, inner.width() - own)
-                if (parts > 0) build(RectF(inner.left + 10f, inner.top + 4f, end - 6f, inner.bottom - 4f), size, words = dock)
+                if (any) trio(RectF(inner.left + 4f, inner.top + 4f, end - 4f, inner.bottom - 4f))
+                else if (parts > 0) build(RectF(inner.left + 10f, inner.top + 4f, end - 6f, inner.bottom - 4f), size, words = dock)
                 else if (end - inner.left > 70f) text(m.title, bar.left + 10f, cy, 15f, white, room = end - bar.left - 16f, low = .6f)
             }
+            m.mode == HudModel.Mode.DONE && anyBuild -> trio(RectF(inner.left + 4f, inner.top + 4f, inner.right - 4f, inner.bottom - 4f))
             m.mode == HudModel.Mode.DONE && hud.ownBuild() != null -> build(RectF(inner.left + 10f, inner.top + 4f, inner.right - 6f, inner.bottom - 4f), 29f)
             m.mode == HudModel.Mode.DONE -> {
                 val colW = if (dock) 56f else 38f
@@ -1050,6 +1122,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
                     eloGrid(RectF(47f, 82f, 175f, 130f), 13.5f)
                     return
                 }
+                if (anyBuild) { percent(blueOf(m), 48f, 88f, 18f, blue); stack(RectF(94f, 49f, 176f, 127f)); return }
                 percent(blueOf(m), 50f, 70f, 40f, blue)
                 if (hud.ownBuild() != null) { build(RectF(51f, 95f, 169f, 125f), 29f, words = false); return }
                 text(m.title, 51f, 101f, 15f, white, room = 118f)
@@ -1133,14 +1206,20 @@ internal class HudStyles(private val hud: FloatingHudView) {
             text(head, 336f, 14f, 10.5f, if (m.enemy || m.mode == HudModel.Mode.BAN) red else white, Paint.Align.RIGHT, 150f, face = bold)
             when (m.mode) {
                 HudModel.Mode.DONE -> {
-                    if (hud.ownBuild() != null) {
+                    val team = hud.teamBuilds()
+                    val hints = hud.plan()
+                    if (team.isNotEmpty() && hints != null) {
+                        text(m.title, 12f, 39f, 18f, white, room = 210f)
+                        planShort(hints, RectF(12f, 54f, 222f, 80f), 22f, 11f)
+                    } else if (team.isEmpty() && hud.ownBuild() != null) {
                         text(m.title, 12f, 39f, 18f, white, room = 210f)
                         build(RectF(12f, 53f, 212f, 81f), 27f)
                     } else text(m.title, 12f, 53f, 21f, white, room = 210f)
                     percent(blueOf(m), 356f, 48f, 38f, if (m.blue >= 50) green else red, Paint.Align.RIGHT)
                     text(tx("Satz gewinnen", "Win the set"), 356f, 74f, 10.5f, muted, Paint.Align.RIGHT, 130f, face = bold)
                     across(86f)
-                    hud.plan()?.let { plan ->
+                    if (team.isNotEmpty()) trio(RectF(10f, 92f, 358f, 146f), 40f)
+                    else hud.plan()?.let { plan ->
                         val w = 344f / plan.rows.size
                         plan.rows.forEachIndexed { i, row ->
                             val x = 12f + i * w
@@ -1494,13 +1573,15 @@ internal class HudStyles(private val hud: FloatingHudView) {
 
     private fun result(m: HudModel) {
         // With a plan everything above it moves together.
-        val tight = hud.plan() != null
+        val team = hud.teamBuilds()
+        val tight = hud.plan() != null || team.isNotEmpty()
         percent(blueOf(m), 14f, if (tight) 25f else 36f, if (tight) 34f else 42f, blue)
         percent(100 - blueOf(m), 244f, if (tight) 25f else 36f, if (tight) 34f else 42f, red, Paint.Align.RIGHT)
         text(m.title, 14f, if (tight) 53f else 72f, if (tight) 14.5f else 17f, white, room = 140f)
         if (inexact()) text("Elo " + inexactWord(), 244f, if (tight) 53f else 72f, 12f, muted, Paint.Align.RIGHT, 88f, face = bold)
         val o = ends()
-        hud.plan()?.let { plan ->
+        val plan = hud.plan()
+        if (tight) {
             fill.color = line
             c.drawRect(14f, 65f, 246f, 66f, fill)
             val size = if (o.size < 4) 12.5f else if (eloKnown()) 10.5f else 11f
@@ -1509,7 +1590,13 @@ internal class HudStyles(private val hud: FloatingHudView) {
                 val w = text(e.label, x, 78f, size, outcomeColor(e.index))
                 text(worth(e), x + w + 3f, 78f, size, worthColor(e), face = if (e.elo != null) heavy else bold)
             }
-            plan.rows.forEachIndexed { i, row -> val lh = min(36f, 75f / plan.rows.size); val at = RectF(14f, 88f + i * lh, 246f, 88f + (i + 1) * lh); hud.coming(c, at, i, 12f) { planLine(row, at, 54f, lh - 4f, if (lh > 30f) 14f else 12.5f) } }
+            if (team.isNotEmpty()) {
+                val places = hud.shares(team, 88f, if (plan == null) 192f else 164f)
+                team.forEachIndexed { i, b -> val at = RectF(14f, places[i].first, 246f, places[i].second); hud.coming(c, at, i, 12f) { teamRow(b, at, at.height() - 2f, if (at.height() > 30f) 15f else 13f) } }
+                plan?.let { fill.color = line; c.drawRect(14f, 165f, 246f, 166f, fill); planShort(it, RectF(14f, 168f, 226f, 194f), 21f, 11.5f) }
+                return
+            }
+            plan!!.rows.forEachIndexed { i, row -> val lh = min(36f, 75f / plan.rows.size); val at = RectF(14f, 88f + i * lh, 246f, 88f + (i + 1) * lh); hud.coming(c, at, i, 12f) { planLine(row, at, 54f, lh - 4f, if (lh > 30f) 14f else 12.5f) } }
             if (hud.ownBuild() != null) build(RectF(14f, 165f, 224f, 193f), 24f)
             return
         }
@@ -1802,8 +1889,8 @@ internal class HudStyles(private val hud: FloatingHudView) {
         plate(0f, 700f, 220f, 84f, bg)
         val history = s.pickHistory.sortedBy { it.pickNumber }
         text(tx("Chance auf dieser Map", "Chance on this map"), at(12f, 232f), 232f, 11.5f, muted, room = 150f, face = bold)
-        if (history.isNotEmpty()) steps(history.map { Math.round(it.blueChanceAfter * 100).toInt() }, history.map { it.team }, 22f, 530f / history.size, if (hud.ownBuild() != null) 274f else 256f, 295f, labels = true)
-        if (hud.ownBuild() != null) build(RectF(345f, 222f, 548f, 246f), 23f)
+        if (history.isNotEmpty()) steps(history.map { Math.round(it.blueChanceAfter * 100).toInt() }, history.map { it.team }, 22f, 530f / history.size, if (hud.ownBuild() != null || anyBuild) 274f else 256f, 295f, labels = true)
+        if (anyBuild) trio(RectF(152f, 219f, 550f, 250f), 27f) else if (hud.ownBuild() != null) build(RectF(345f, 222f, 548f, 246f), 23f)
         dots(549f, 70f)
         val r = RectF(290f, 236f, 555f, 286f)
         if (menuOpen) menu(r)
@@ -1946,7 +2033,8 @@ internal class HudStyles(private val hud: FloatingHudView) {
                     planCol(row, r.left + (i + .5f) * step, r.top + 1f, r.height() - 2f, step, 24f)
                 }
             } }
-            if (hud.ownBuild() != null) part(RectF(w - 236f, ey + 31f, w - 4f, ey + 73f)) { r -> panel(r); build(RectF(r.left + 7f, r.top + 4f, r.right - 8f, r.bottom - 4f), 29f) }
+            if (anyBuild) part(RectF(w - 112f, ey + 31f, w - 4f, min(h - 2f, ey + 121f))) { r -> panel(r); stack(RectF(r.left + 8f, r.top + 4f, r.right - 6f, r.bottom - 4f)) }
+            else if (hud.ownBuild() != null) part(RectF(w - 236f, ey + 31f, w - 4f, ey + 73f)) { r -> panel(r); build(RectF(r.left + 7f, r.top + 4f, r.right - 8f, r.bottom - 4f), 29f) }
             part(RectF(w - 236f, ey - 27f, w - 4f, ey + 27f)) { r ->
                 panel(r)
                 val n = percent(blueOf(m), r.left + 10f, r.centerY(), 30f, blue)

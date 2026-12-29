@@ -118,7 +118,8 @@ data class DraftSnapshot(
             bluePicks.joinToString(","),
             redPicks.joinToString(","),
             bans.sorted().joinToString(","),
-            myBlueSlot?.toString() ?: ""
+            // Once all picks are made it only says whose build is shown: nothing to ask the server again for.
+            myBlueSlot?.takeIf { phase != DraftPhase.FINISHED }?.toString() ?: ""
         ).joinToString("|")
 }
 

@@ -387,8 +387,8 @@ final class SlengineViewModel: ObservableObject {
         }
         firstPick = (payload.firstPick == "rot") ? .red : .blue
         phase = DraftPhase(rawValue: payload.phase) ?? .pick
-        if !isMyBlueSlotManual, let detectedSlot = payload.myBlueSlot {
-            myBlueSlot = detectedSlot
+        if !isMyBlueSlotManual, payload.myBlueSlot != nil || payload.phase == "finished" {
+            myBlueSlot = payload.myBlueSlot
         }
 
         var newBlue: [String?] = [nil, nil, nil]

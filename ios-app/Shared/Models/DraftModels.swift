@@ -147,7 +147,8 @@ struct DraftSnapshot: Equatable, Hashable {
             bluePicks.joined(separator: ","),
             redPicks.joined(separator: ","),
             bans.sorted().joined(separator: ","),
-            myBlueSlot.map(String.init) ?? ""
+            // Once all picks are made it only says whose build is shown: nothing to ask the server again for.
+            phase == .finished ? "" : myBlueSlot.map(String.init) ?? ""
         ].joined(separator: "|")
     }
 }

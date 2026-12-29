@@ -101,7 +101,7 @@ final class HudStyles {
             p.percent("blue", m.blue, b / 2 + 2, cy - 7, 40, HudColor.blue, .center)
             p.text(m.tx("Satz", "Set"), b / 2 + 2, cy + 22, 12, HudColor.muted, .center, heavy: false)
             if m.eloKnown { setElo(m, bar, dock); return }
-            if m.plan != nil || !m.ownKit.isEmpty { ending(m, bar, dock); return }
+            if m.plan != nil || !m.team.isEmpty { ending(m, bar, dock); return }
             let w: CGFloat = dock ? 56 : 0
             if dock {
                 let start = columns(outcomes(m, w), bar, room: w * 4)
@@ -142,6 +142,17 @@ final class HudStyles {
             return
         }
         let s: CGFloat = 25, kit = p.width(of: m.ownKit, s)
+        if m.anyBuild {
+            // Three rows are larger than three columns.
+            let s0 = bar.maxY
+            p.stack(m, CGRect(x: bar.minX, y: 2, width: 102, height: s0 - 4))
+            p.rule(bar.minX + 108, 10, s0 - 10)
+            for (i, e) in m.ends.enumerated() {
+                if m.eloNote != nil { p.noteColumn(m, bar.maxX - 44, s0 / 2, 13, room: 80); break }
+                p.end(e, bar.maxX - (i % 2 == 0 ? 78 : 26), m.ends.count < 3 ? s0 / 2 : i < 2 ? 29 : 73, 15, room: 50)
+            }
+            return
+        }
         if kit > 0 { p.parts(m.ownKit, bar.maxX - kit - 2, 17, s) }
         p.text(m.title, bar.minX + 4, 17, 16, HudColor.white, room: bar.width - 8 - (kit > 0 ? kit + 10 : 0), low: 0.6)
         p.ruler(34, bar.minX + 4, bar.maxX - 2)
@@ -158,9 +169,27 @@ final class HudStyles {
                 p.parts(m.ownKit, r.minX + 9, r.midY - 9, s)
                 p.text(look.names ? BrawlerCatalog.displayName(for: m.own ?? "") : m.tx("Dein Build", "Your build"), r.midX, r.midY + 17, 11, HudColor.muted, .center, room: r.width - 6, heavy: false)
             }) }
+            if m.anyBuild { cols.append(Col(w: 88) { [p] r in p.stack(m, CGRect(r.minX + 8, 2, r.maxX - 6, r.maxY - 2)) }) }
             cols += rows.map { row in Col(w: 57) { [p] r in p.planCol(m, row, r.midX, r.midY, r.width, 28) } }
-            let start = columns(cols, bar, room: bar.width - 70)
+            let start = columns(cols, bar, room: m.anyBuild ? bar.width : bar.width - 70)
+            if start - bar.minX < 60 { return }
             verdict(m, CGRect(bar.minX + 4, 0, start - 6, bar.maxY))
+            return
+        }
+        if m.anyBuild {
+            // Three rows are larger than three columns.
+            let s0 = bar.maxY
+            p.stack(m, CGRect(x: bar.minX, y: 2, width: 102, height: s0 - 4))
+            p.rule(bar.minX + 108, 10, s0 - 10)
+            if let plan = m.plan {
+                let h = s0 / CGFloat(plan.rows.count), d = min(28, h - 5)
+                for (i, row) in plan.rows.enumerated() {
+                    let y = (CGFloat(i) + 0.5) * h
+                    p.text(m.word(row.kind), bar.maxX - 114, y, 12, HudPen.color(row), room: 112 - d * (row.other == nil ? 1 : 1.8) - 6, low: 0.6)
+                    p.icon(row.key, .square(bar.maxX - d / 2 - (row.other == nil ? 0 : d * 0.8), y, d))
+                    if let o = row.other { p.round(o, bar.maxX - d * 0.4, y, d * 0.8, HudPen.ring(row)) }
+                }
+            } else { for (i, e) in m.ends.enumerated() { p.text("\(e.label)  \(e.percent)%", bar.maxX - 4, 15 + CGFloat(i) * 23, 13, HudPen.outcomeColors[e.index], .right) } }
             return
         }
         if kit > 0 { p.parts(m.ownKit, bar.maxX - kit - 2, 17, s) }
@@ -304,10 +333,12 @@ final class HudStyles {
             p.text(m.title, cx, 78, 17, HudColor.white, .center, room: room)
             let grid = m.eloKnown && m.plan != nil
             if grid { p.ends(m, CGRect(4, 90, s.width - 4, 142), 15) } else if let n = m.eloNote { p.text(n, cx, 98, 12.5, HudColor.muted, .center, room: room, heavy: false) }
-            if m.plan != nil || !m.ownKit.isEmpty {
+            if m.plan != nil || !m.team.isEmpty {
                 let kit = grid ? 0 : p.width(of: m.ownKit, 28)
                 if kit > 0 { p.parts(m.ownKit, cx - kit / 2, 126, 28) }
-                let top: CGFloat = grid || kit > 0 ? 148 : 114
+                let any = !grid && m.anyBuild
+                if any { p.stack(m, CGRect(x: cx - 36, y: 96, width: 76, height: 72)) }
+                let top: CGFloat = any ? 172 : grid || kit > 0 ? 148 : 114
                 if let plan = m.plan {
                     let h = min(60, (s.height - 4 - top) / CGFloat(plan.rows.count)), d = min(30, h - 7)
                     for (i, row) in plan.rows.enumerated() {
@@ -321,7 +352,7 @@ final class HudStyles {
                     }
                 } else {
                     for (i, e) in m.ends.enumerated() {
-                        let y = 164 + CGFloat(i) * 25
+                        let y = top + 12 + CGFloat(i) * (any ? 20 : 25)
                         p.text(e.label, 14, y, 14, HudPen.outcomeColors[e.index])
                         p.text(HudPen.worth(e), s.width - 14, y, 14, HudPen.worthColor(e), .right)
                     }

@@ -27,6 +27,7 @@ runSetEloTests()
 runPoolTests()
 runTurnTests()
 runNamePlaceTests()
+runPrepBoardTests()
 
 print("\(count) checks, \(failures) failed")
 exit(failures == 0 ? 0 : 1)
