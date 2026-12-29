@@ -33,7 +33,7 @@ data class BuildPart(
 }
 
 /**
- * Which Gadget and Star Power Slesta plays on a map (`builds.json`, the same list as on the website) and what of it the
+ * Map builds from Slesta plus general defaults for Ollie, Rey and Ruby (see DATA.md) and what of it the
  * player owns. Advice, not a statistic: it never changes a number.
  *
  * Letters of the server (`fe`, only for power 11): G/S/H = Buffie missing, h = Hypercharge missing, g<id>/s<id> = this

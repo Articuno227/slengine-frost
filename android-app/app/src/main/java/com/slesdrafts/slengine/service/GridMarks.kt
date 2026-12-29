@@ -32,7 +32,7 @@ import kotlin.math.roundToInt
  * Marks around the suggested brawlers in the game's own grid. The shape says what is meant, not only the colour:
  * check and score or a 1 = best pick, rank = alternative, cross = ban.
  */
-enum class GridMark { BEST, OTHER, BAN }
+enum class GridMark { BEST, OTHER, BAN, NEXT, TEAM }
 
 // In full-screen recordings the recognizer sees this layer, too. Preserve contrast there.
 enum class GridShade(val color: Int) {
@@ -57,6 +57,11 @@ private fun capped(strength: Double, rank: Int, step: Float) = strength.toFloat(
 /** What to mark now. Only the player's own team: nobody should take a tip for the enemy as their own. */
 fun gridTips(s: OverlayHudState): Map<String, GridTip> {
     val snap = s.snapshot ?: return emptyMap()
+    if (s.notice?.blocking == true || s.readingMap) return emptyMap()
+    teamTip(s)?.let { tip ->
+        val mark = if (tip.preview) GridMark.NEXT else GridMark.TEAM
+        return tip.keys.associateWith { GridTip(mark) }
+    }
     val e = s.evaluation?.takeIf { it.mapKey == snap.mapKey }?.without(snap) ?: return emptyMap()
     val out = LinkedHashMap<String, GridTip>()
     if (snap.phase == DraftPhase.BAN) {
@@ -450,6 +455,13 @@ class MarkPainter(context: Context) {
         u = r.width() / CELL
         val t = tip.strength
         when (tip.mark) {
+            GridMark.NEXT, GridMark.TEAM -> {
+                val preview = tip.mark == GridMark.NEXT
+                val color = if (preview) TURQUOISE else LIME
+                frame(c, r, if (preview) 6f else 14f, 12f, color)
+                val (x, y) = banner(c, r, 30f, color)
+                label(c, if (preview) "NEXT" else "TEAM", x, y, 23f, 112f)
+            }
             GridMark.BEST -> if (style == MarkStyle.RANK) { frame(c, r, 14f, 14f, LIME); corner(c, r, 56f, "1", LIME) } else {
                 frame(c, r, 15f, 15f, LIME)
                 val (x, y) = banner(c, r, 34f, LIME)

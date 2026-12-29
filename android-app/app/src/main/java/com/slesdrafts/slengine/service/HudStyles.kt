@@ -291,6 +291,11 @@ internal class HudStyles(private val hud: FloatingHudView) {
         val bounds = RectF(0f, 0f, 154f, 88f)
         if (menuOpen) return menu(bounds)
         notice?.let { return drawNotice(bounds, it) }
+        hud.pip.choice?.team?.let {
+            hud.drawTeamTip(c, it, RectF(0f, 8f, 154f, 80f), 1f)
+            dots(138f, 20f)
+            return
+        }
         val m = model()
         val guide = hud.pip
         if (m.mode == HudModel.Mode.DONE) {

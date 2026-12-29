@@ -65,6 +65,16 @@ class BuildAdviceTest {
         assertTrue("no Buffies in the game", BuildAdvice.fits(b, "LOU", SlengineSettings(minBuffies = 3)))
     }
 
+    @Test fun missingBuildsHaveVerifiedDefaultIds() {
+        fun pair(name: String) = ids(BuildAdvice.of(name, "GEMFORT", null)).take(2)
+        assertEquals(listOf("23000886", "23000883"), pair("Ollie"))
+        assertEquals(listOf("23001508", "23001505"), pair("Rey"))
+        assertEquals(listOf("23001515", "23001513"), pair("Ruby"))
+        val catalog = BrawlerCatalog.all.map { it.key }.toSet()
+        val builds = org.json.JSONObject(File("src/main/assets/builds.json").readText()).getJSONObject("b")
+        assertEquals(catalog, builds.keys().asSequence().toSet())
+    }
+
     @Test fun theListFitsTheCatalog() {
         val o = org.json.JSONObject(File("src/main/assets/builds.json").readText())
         val maps = o.getJSONArray("maps").length()

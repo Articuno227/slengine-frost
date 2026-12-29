@@ -17,8 +17,9 @@ import com.slesdrafts.slengine.vision.core.NormRect
 import kotlin.math.sin
 
 /** Keep the first recommendation even when only an alternative is on screen. */
-internal data class PipChoice(val key: String, val ban: Boolean) {
+internal data class PipChoice(val key: String, val ban: Boolean, val team: TeamTip? = null) {
     fun label(found: Boolean): String {
+        team?.let { return it.names }
         val name = BrawlerCatalog.displayName(key)
         return when {
             !found -> name
@@ -31,9 +32,10 @@ internal data class PipChoice(val key: String, val ban: Boolean) {
 internal fun pipChoice(s: OverlayHudState): PipChoice? {
     if (s.settings.overlayStyle != OverlayStyle.PIP || s.notice?.blocking == true) return null
     val snap = s.snapshot ?: return null
+    teamTip(s)?.let { return PipChoice(it.keys.first(), false, it) }
     val first = gridTips(s).entries.firstOrNull() ?: return null
     val ban = first.value.mark == GridMark.BAN
-    if (!ban && snap.myBlueSlot != null && !snap.isMyOwnPickTurn) return null
+    if (!ban && snap.currentTurnTeam != com.slesdrafts.slengine.model.TeamColor.BLUE) return null
     return PipChoice(first.key, ban)
 }
 
@@ -77,7 +79,12 @@ internal class PipGuide(private val hud: FloatingHudView) {
         val key = target?.key?.takeIf {
             hud.state.settings.markGrid && !hud.isMinimized && !hud.styles.menuOpen &&
                 hud.state.notice?.canMove != true && it in cells && tips[it]?.rank == 1 &&
-                tips[it]?.mark == (if (target.ban) GridMark.BAN else GridMark.BEST)
+                tips[it]?.mark == when {
+                    target.ban -> GridMark.BAN
+                    target.team?.preview == true -> GridMark.NEXT
+                    target.team != null -> GridMark.TEAM
+                    else -> GridMark.BEST
+                }
         }
         val visible = key != null
         if (found != visible || connected != (visible && besideGrid)) {

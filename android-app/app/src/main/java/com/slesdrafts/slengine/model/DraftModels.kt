@@ -408,7 +408,7 @@ data class SlengineSettings(
     /** Android 14+: Live may record a single app; then our window is not in the picture and hides nothing. */
     val seeThrough: Boolean = false,
     /** Marks around the suggested brawlers in the grid of the game (`service/GridMarks`). */
-    val markGrid: Boolean = false,
+    val markGrid: Boolean = true,
     val markStyle: MarkStyle = MarkStyle.BANNER,
     /** The grid gets darker around the marked brawlers. */
     val markDim: Boolean = false,
@@ -520,6 +520,7 @@ data class OverlayHudState(
     val eloEstimate: EloEstimate? = null,
     val settings: SlengineSettings = SlengineSettings(),
     val account: ConnectedAccount? = null,
+    val teamForecast: com.slesdrafts.slengine.engine.TeamForecast? = null,
     val isEvaluating: Boolean = false,
     val newDraftBannerMap: String? = null,
     /** Why the last evaluation failed (shown in the HUD instead of a silent "Warte auf Draft …"). */

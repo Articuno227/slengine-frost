@@ -814,7 +814,7 @@ class LiveOverlayService : Service() {
         val coming = tracker.coming
         whileLive {
             SlengineSessionStore.onLiveSnapshot(finalSnap, analysis.diagnosticSummary, resumedAtPicks)
-            coming?.let { SlengineSessionStore.prepare(it.draft.copy(myBlueSlot = finalSnap.myBlueSlot), it.sure) }
+            SlengineSessionStore.prepare(coming?.draft?.copy(myBlueSlot = finalSnap.myBlueSlot), coming?.sure == true)
         }
     }
 
@@ -1003,7 +1003,9 @@ class LiveOverlayService : Service() {
             if (s.settings.overlayStyle == OverlayStyle.PIP) placeMarks()
             return
         }
-        if (s.settings.overlayStyle == OverlayStyle.PIP) hideMarks()
+        // Do not leave a former hover/turn highlighted while the next search is in flight.
+        gridTipsNow = emptyMap()
+        hideMarks()
         visionHandler?.post { lastAnalysis?.let { markGrid(it, SystemClock.elapsedRealtime()) } }
     }
 
@@ -1032,7 +1034,7 @@ class LiveOverlayService : Service() {
         foundScroll = frameScroll
         foundScrollX = frameScrollX
         // Find likely next suggestions once per draft change, never draw them before they become tips.
-        val next = state.evaluation?.takeIf { it.mapKey == state.snapshot?.mapKey }?.let { e ->
+        val next = (state.teamForecast?.result ?: state.evaluation)?.takeIf { it.mapKey == state.snapshot?.mapKey }?.let { e ->
             e.picks.take(AHEAD).map { it.key } + e.bans.take(AHEAD).map { it.key }
         }.orEmpty().map(com.slesdrafts.slengine.model.BrawlerCatalog::canonicalKey).toSet()
         val asked = if (next != gridNext && !pace.hot) tips.keys + next else tips.keys
@@ -1051,6 +1053,8 @@ class LiveOverlayService : Service() {
         mainHandler.post {
             val area = gridArea ?: return@post
             if (scroll.epoch != epoch) { hudView?.invalidate(); return@post }
+            val latest = SlengineSessionStore.state.value
+            if (!latest.settings.markGrid || gridTips(latest) != tips) return@post
             gridTipsNow = tips
             dividerButton = button
             followed.found(found, asked, at, captureH, area, covered, atX, captureW)

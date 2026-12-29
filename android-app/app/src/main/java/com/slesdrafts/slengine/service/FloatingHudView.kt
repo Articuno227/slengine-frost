@@ -553,7 +553,7 @@ class FloatingHudView(
         val new = newState.pickHistory.filter { (it.team to it.brawlerKey) !in known }
         val snap = newState.snapshot
         var freshStarts = false
-        val showGrade = newState.settings.pickMessage && snap != null && snap.phase != DraftPhase.BAN &&
+        val showGrade = teamTip(newState) == null && newState.settings.pickMessage && snap != null && snap.phase != DraftPhase.BAN &&
             state.snapshot?.mapKey == snap.mapKey && newState.pickHistory.size >= snap.totalPicks
         if (freshGrade != null && (!showGrade || freshGrade !in newState.pickHistory)) {
             freshGrade = null
@@ -631,6 +631,7 @@ class FloatingHudView(
         val snap = s.snapshot
         val eval = s.evaluation
         val keys = LinkedHashSet<String>()
+        teamTip(s)?.let { keys.addAll(it.keys) }
         if (snap != null) {
             keys.addAll(snap.bluePicks)
             keys.addAll(snap.redPicks)
@@ -932,13 +933,42 @@ class FloatingHudView(
         canvas.drawRoundRect(tmpRect, r, r, strokePaint)
 
         btnMoveRect.setEmpty()
-        if (state.settings.compactOverlay) {
+        val tip = teamTip(state)
+        if (tip != null && state.notice == null) {
+            val top = drawHeaderBar(canvas, w)
+            drawTeamTip(canvas, tip, RectF(dp(8f), top, w - dp(8f), h - dp(8f)), dp(1f))
+        } else if (state.settings.compactOverlay) {
             drawCompactHud(canvas, w, h)
         } else {
             drawStandardHud(canvas, w, h)
         }
         drawResizeGrip(canvas, w, h)
         motion.landing(canvas, dp(1f))
+    }
+
+    /** Direct draw: the next name must not wait for an animation or a portrait download. */
+    internal fun drawTeamTip(canvas: Canvas, tip: TeamTip, r: RectF, unit: Float) {
+        val accent = if (tip.preview) 0xff51dfed.toInt() else 0xffb5f649.toInt()
+        fillPaint.color = 0xff101820.toInt()
+        canvas.drawRoundRect(r, 10 * unit, 10 * unit, fillPaint)
+        val gap = min(8 * unit, r.height() * .1f)
+        val size = min(r.height() - 2 * gap, r.width() * if (tip.keys.size > 1) .17f else .27f)
+        if (size <= 0) return
+        var x = r.left + gap
+        if (r.width() > 175 * unit) for (key in tip.keys) {
+            val dest = RectF(x, r.centerY() - size / 2, x + size, r.centerY() + size / 2)
+            drawRoundedBitmap(canvas, portrait(key), dest, size * .18f, cSurface, BrawlerCatalog.displayName(key).take(2))
+            x += size + gap
+        }
+        val room = (r.right - gap - x).coerceAtLeast(1f)
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.color = accent
+        fitTextSize(tip.label, room, min(17 * unit, r.height() * .28f), 8 * unit)
+        canvas.drawText(ellipsize(tip.label, room), x, r.centerY() - gap * .25f, textPaint)
+        textPaint.color = cWhite
+        val title = tip.names
+        fitTextSize(title, room, min(36 * unit, r.height() * .44f), 9 * unit)
+        canvas.drawText(ellipsize(title, room), x, r.centerY() + textPaint.textSize * .94f, textPaint)
     }
 
     /** Short arc hugging the bottom-right corner, outside of the cards; the touch zone is larger than the mark. */
