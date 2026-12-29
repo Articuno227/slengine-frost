@@ -416,8 +416,6 @@ class FloatingHudView(
         if (started != null && visibility != VISIBLE) { followTilt = false; watchTilt() }
     }
 
-    internal fun role(r: com.slesdrafts.slengine.model.BrawlerRole): Bitmap? = Pictures.role(context, r)
-
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         prefs.registerOnSharedPreferenceChangeListener(sizeListener)
@@ -2563,10 +2561,6 @@ internal object Pictures {
     val cache = object : LruCache<String, Bitmap>(24 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = max(1, value.allocationByteCount / 1024)
     }
-    /** Icon of a class. */
-    fun role(context: Context, r: com.slesdrafts.slengine.model.BrawlerRole): Bitmap? = cache.get("r:$r") ?: runCatching {
-        context.assets.open("official/${com.slesdrafts.slengine.ui.roleAsset(r)}.png").use { android.graphics.BitmapFactory.decodeStream(it) }
-    }.getOrNull()?.also { cache.put("r:$r", it) }
     val inFlight = HashMap<String, MutableSet<FloatingHudView>>()
     /** Pictures that could not be loaded, and when they may be asked for again. */
     val failed = HashMap<String, Long>()

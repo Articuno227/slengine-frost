@@ -159,6 +159,8 @@ internal object CardArt {
         val n = w * h
         val a = FloatArray(n) { val v = (px[it] ushr 24) / 255f; if (v < .463f) v * max(0f, (v - .275f) / .188f) else v }
         val near = blur(a, w, h, max(1, (1.1f * k * e).roundToInt()))
+        // Loose threads around the figure: hardly anything beside them.
+        for (i in 0 until n) a[i] *= ((near[i] - .24f) / .12f).coerceIn(0f, 1f)
         val wide = blur(a, w, h, max(1, (2.6f * k * e).roundToInt()))
         val body = IntArray(n)
         val lights = Array(2) { IntArray(n) }

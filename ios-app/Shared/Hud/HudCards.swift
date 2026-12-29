@@ -265,8 +265,8 @@ extension HudStyles {
         let ban = m.mode == .ban, x = r.minX, y = r.minY, soft: UInt32 = 0xDBFFFFFF, pale: UInt32 = 0x85FFFFFF
         for (i, k) in v.keys.enumerated() {
             let left = i == 0
-            if let role = BrawlerCatalog.info(for: k)?.role { p.c.draw(.role(role), in: .square(left ? x + 15.4 : r.maxX - 15.4, y + 115.6, 11.5), alpha: 1) }
-            if look.names { p.text(v.names[i], left ? x + 23.6 : r.maxX - 23.6, y + 115.6, 11.5, HudColor.white, left ? .left : .right, room: two ? (left ? 60 : 78) : r.width - 34, low: 0.6, heavy: false) }
+            if let role = BrawlerCatalog.info(for: k)?.role { let s = RoleShapes.of(role), z: CGFloat = 12.6; p.c.fill(.svg(s.path, CGPoint(x: (left ? x + 16.2 : r.maxX - 16.2) - z / 2, y: y + 115.4 - z / 2), z / 24), s.color) }
+            if look.names { p.text(v.names[i], left ? x + 25.4 : r.maxX - 25.4, y + 115.6, 11.5, HudColor.white, left ? .left : .right, room: two ? (left ? 58 : 78) : r.width - 36, low: 0.6, heavy: false) }
             let kit = ban ? [] : m.kit(k)
             for (j, part) in kit.enumerated() {
                 let s: CGFloat = two ? 15.5 : 16.5

@@ -90,7 +90,10 @@ enum CardArt {
         let n = w * h
         var a = [Float](repeating: 0, count: n)
         for i in 0..<n { let v = Float(px[i * 4 + 3]) / 255; a[i] = v < 0.463 ? v * max(0, (v - 0.275) / 0.188) : v }
-        let near = blur(a, w, h, max(1, Int((1.1 * k * e).rounded()))), wide = blur(a, w, h, max(1, Int((2.6 * k * e).rounded())))
+        let near = blur(a, w, h, max(1, Int((1.1 * k * e).rounded())))
+        // Loose threads around the figure: hardly anything beside them.
+        for i in 0..<n { a[i] *= min(1, max(0, (near[i] - 0.24) / 0.12)) }
+        let wide = blur(a, w, h, max(1, Int((2.6 * k * e).rounded())))
         var out = [[Float]](repeating: [Float](repeating: 0, count: n * 4), count: 3)
         let top = Float(edge) * k, hz = Float(h), own = lch(tint), pale = own.c < 0.09, c = pale ? 0.05 : min(0.19, max(0.11, own.c))
         let glow = rgb(pale ? 0.80 : 0.70, c, own.h), rim = rgb(0.90, min(c * 0.75, 0.12), own.h), bright = rgb(0.975, 0.012, own.h)

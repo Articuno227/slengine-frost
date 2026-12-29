@@ -1466,7 +1466,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
                 // The trading cards are fanned out, the best one in front.
                 if (trading) return@mapIndexed (if (taken.add(v.keys[0])) v.keys[0] else v.keys.joinToString("+")) to Triple(v, i, when {
                     i == 0 -> floatArrayOf(8f, 8f, if (pair) 176f else 122f, 184f, 0f, 1f)
-                    pair -> { val p = v.partner != null; val tw = if (p) 66f else 40f; val th = if (p) 61f else 62f; if (i == 1) floatArrayOf(181f, 190f - th, tw, th, 3.5f, 0f) else floatArrayOf(180f, 131f - th, tw - 2f, th - 2f, 7f, 0f) }
+                    pair -> { val p = v.partner != null; val tw = if (p) 66f else 40f; val th = if (p) 61f else 62f; if (i == 1) floatArrayOf(181f, 190f - th, tw, th, 3.5f, 0f) else floatArrayOf(180f, 127f - th, tw - 2f, th - 2f, 7f, 0f) }
                     v.partner != null -> if (i == 1) floatArrayOf(116f, 119f, 76f, 70.4f, 4f, 0f) else floatArrayOf(181f, 130f, 62f, 57.4f, 9f, 0f)
                     else -> if (i == 1) floatArrayOf(116f, 73f, 74f, 114.2f, 4f, 0f) else floatArrayOf(180f, 94f, 62f, 95.7f, 9f, 0f)
                 }.copyOf(10))
@@ -1780,6 +1780,16 @@ internal class HudStyles(private val hud: FloatingHudView) {
         c.restore()
     }
 
+    private fun symbol(role: com.slesdrafts.slengine.model.BrawlerRole, cx: Float, cy: Float, size: Float) {
+        val (color, d) = RoleShapes.of(role)
+        fill.color = color
+        c.save()
+        c.translate(cx - size / 2, cy - size / 2)
+        c.scale(size / 24f, size / 24f)
+        c.drawPath(shape(d), fill)
+        c.restore()
+    }
+
     /** What is written on the glass of the first card. */
     private fun face(v: HudMove, rank: Int, m: HudModel, w: Float, two: Boolean, part: (String) -> Unit) {
         val ban = m.mode == HudModel.Mode.BAN
@@ -1787,9 +1797,9 @@ internal class HudStyles(private val hud: FloatingHudView) {
         val pale = 0x85FFFFFF.toInt()
         v.keys.forEachIndexed { i, k ->
             val left = i == 0
-            BrawlerCatalog.info(k)?.let { info -> hud.role(info.role)?.let { lay(it, square(if (left) 15.4f else w - 15.4f, 115.6f, 11.5f), 1f) } }
+            BrawlerCatalog.info(k)?.let { info -> symbol(info.role, if (left) 16.2f else w - 16.2f, 115.4f, 12.6f) }
             part("name $i")
-            if (named) text(v.names[i], if (left) 23.6f else w - 23.6f, 115.6f, 11.5f, white, if (left) Paint.Align.LEFT else Paint.Align.RIGHT, if (two) (if (left) 60f else 78f) else w - 34f, .6f, bold)
+            if (named) text(v.names[i], if (left) 25.4f else w - 25.4f, 115.6f, 11.5f, white, if (left) Paint.Align.LEFT else Paint.Align.RIGHT, if (two) (if (left) 58f else 78f) else w - 36f, .6f, bold)
             val parts = if (ban) emptyList() else hud.duo(k)
             part("build $i")
             parts.forEachIndexed { j, p ->
