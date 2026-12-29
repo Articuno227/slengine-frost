@@ -493,7 +493,7 @@ class HudStylesTest {
 
     /** The trading cards in every state of a draft, and turned with the phone. */
     @Test fun tradingCards() {
-        for ((name, s, before) in states) for ((kind, tilt) in listOf("sammel" to 0f, "sammel-links" to -.7f, "sammel-rechts" to .7f)) {
+        for ((name, s, before) in states) for ((kind, tilt) in listOf("sammel" to 0f, "sammel-ganz" to 1.2f, "sammel-links" to -.7f, "sammel-rechts" to .7f)) {
             if (tilt != 0f && name !in listOf("solo", "duo")) continue
             fun of(o: OverlayHudState) = o.copy(settings = o.settings.copy(overlayTrading = true))
             shot("$kind-$name", view(OverlayStyle.KARTEN, of(s), before?.let(::of)) {
@@ -530,7 +530,7 @@ class HudStylesTest {
         assertEquals(0f, t.x)
         repeat(12) { t.update(.25f, -.97f, 0f) }
         assertTrue(t.x > .4f)
-        repeat(400) { t.update(.25f, -.97f, 0f) }
+        repeat(900) { t.update(.25f, -.97f, 0f) }
         assertEquals(0f, t.x)
         assertTrue((1..50).none { t.update(.25f, -.97f, 0f) })
         // Turned to landscape: no jump.

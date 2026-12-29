@@ -190,15 +190,20 @@ extension HudStyles {
         let w = kind.size.width, h = kind.size.height, keys = v.keys.map(BrawlerCatalog.canonicalKey)
         let level = ban ? CardLevel.solid : CardLevel.of(gain: v.gain) ?? .solid, bare = !ban && !look.score, hz = kind.horizon(bare: bare)
         let swing = p.motion?.swing("card " + keys.joined()) ?? 0
-        let x = CGFloat(min(1, max(-1, (p.motion?.tilt.x ?? 0) + swing))), y = CGFloat(min(1, max(-1, (p.motion?.tilt.y ?? 0) + swing * 0.35)))
+        let sway = p.motion?.sway(rank) ?? (x: 0, y: 0, turn: 0, lift: 0)
+        let x = CGFloat(min(1, max(-1, (p.motion?.tilt.x ?? 0) + swing + sway.x))), y = CGFloat(min(1, max(-1, (p.motion?.tilt.y ?? 0) + swing * 0.35 + sway.y)))
         c.save()
+        if sway.turn != 0 {
+            c.rotate(CGFloat(sway.turn), around: CGPoint(x: r.midX, y: r.midY))
+            c.slant(1, 0, 0, 1 + CGFloat(sway.lift) * 0.006, around: CGPoint(x: r.midX, y: r.maxY))
+        }
         // From here on in the measures of the card.
         c.slant(r.width / w, 0, 0, r.height / h, around: r.origin)
         func box(_ x0: CGFloat, _ y0: CGFloat, _ x1: CGFloat, _ y1: CGFloat) -> CGRect { CGRect(x: r.minX + x0, y: r.minY + y0, width: x1 - x0, height: y1 - y0) }
         let whole = box(0, 0, w, h)
-        if x != 0 || y != 0 { c.slant(1 - abs(x) * 0.02, x * 0.028, -y * 0.022, 1 - abs(y) * 0.012, around: CGPoint(x: whole.midX, y: whole.midY)) }
+        if x != 0 || y != 0 { c.slant(1 - abs(x) * 0.06, x * 0.06, -y * 0.045, 1 - abs(y) * 0.035, around: CGPoint(x: whole.midX, y: whole.midY)) }
         // The thickness of the glass: its back lies a little deeper.
-        let thick: CGFloat = big ? 6 : 3.2, bx = -x * thick * 0.42, by = 0.9 * kind.e - y * thick * 0.36
+        let thick: CGFloat = big ? 6 : 3.2, bx = -x * thick * 0.5, by = 0.9 * kind.e - y * thick * 0.42
         p.box(whole.insetBy(dx: -2, dy: -2), kind.radius + 2, HudColor.bg)
         for k in [1, 0.67, 0.33] as [CGFloat] { p.box(whole.offsetBy(dx: bx * k, dy: by * k), kind.radius, 0xFF0D0D10) }
         let tints = keys.map(c.tint)
@@ -236,13 +241,13 @@ extension HudStyles {
             halves { i in
                 guard let role = BrawlerCatalog.info(for: keys[i])?.role else { return }
                 let at = kind.symbols[i], size = CardArt.sheet / 150 * at.size * (1 + (grow - 1) * 0.5)
-                lit(CardArt.Sheet(role: role, level: level, tint: tints[i]), .square(r.minX + at.x - x * 2 * kind.e, r.minY + at.y * grow - y * 1.6 * kind.e, size), strong, mix)
+                lit(CardArt.Sheet(role: role, level: level, tint: tints[i]), .square(r.minX + at.x - x * 4.5 * kind.e, r.minY + at.y * grow - y * 3.4 * kind.e, size), strong, mix)
             }
         }
         // Over the whole card, so large that nothing shows beside it when the card turns.
         func splinters(_ strong: CGFloat, _ mix: HudMix) {
             let share = w / CGFloat(keys.count)
-            halves { i in lit(.splinters(tints[i]), .square(r.minX + share * (CGFloat(i) + 0.5) - x * 2 * kind.e, r.minY + hz / 2 - y * 1.6 * kind.e, max(share, hz) + 8), strong, mix) }
+            halves { i in lit(.splinters(tints[i]), .square(r.minX + share * (CGFloat(i) + 0.5) - x * 4.5 * kind.e, r.minY + hz / 2 - y * 3.4 * kind.e, max(share, hz) + 10), strong, mix) }
         }
         func middle(_ from: CGFloat, _ to: CGFloat, _ dark: Double) {
             let d = box(w * 0.34, from, w * 0.66, to)
@@ -273,7 +278,7 @@ extension HudStyles {
         // The figure, and how it lies on the glass below.
         let figure = CardArt.Figure(kind: kind, keys: keys, tints: tints, level: level, bare: bare)
         if c.has(.card(figure, .body)) {
-            let e = CardArt.edge, at = box(-e, -e, w + e, hz).offsetBy(dx: x * 1.3 * kind.e, dy: y * 0.5 * kind.e)
+            let e = CardArt.edge, at = box(-e, -e, w + e, hz).offsetBy(dx: x * 3.5 * kind.e, dy: y * 0.9 * kind.e)
             if level != .weak { c.draw(.card(figure, .under), in: CGRect(x: at.minX, y: r.minY + hz, width: at.width, height: (h - hz) * 0.62), alpha: 1) }
             c.save()
             c.clip(.round(box(0, 0, w, hz), 0))

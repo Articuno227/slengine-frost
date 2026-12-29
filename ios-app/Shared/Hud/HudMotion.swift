@@ -26,6 +26,8 @@ final class HudMotion {
     var cards: [String: Card] = [:]
     /// The trading cards follow the phone: -1...1 to the side and forwards.
     var tilt = (x: 0.0, y: 0.0)
+    /// They also float by themselves, however the phone is held.
+    var floating = false
     var off = false { didSet { if off != oldValue { forget() } } }
 
     /// The pick of the player. A new one is framed once, wherever it is drawn first within a moment.
@@ -108,6 +110,13 @@ final class HudMotion {
         guard t < 1 else { return 0 }
         until = max(until, since + 1.1)
         return sin(t * 2 * .pi) * (1 - t)
+    }
+
+    /// How the card at place `n` floats: lean to the side and forwards (as `tilt`), turn in degrees, height. Each in its own time.
+    func sway(_ n: Int) -> (x: Double, y: Double, turn: Double, lift: Double) {
+        guard floating, recording else { return (0, 0, 0, 0) }
+        let t = now, p = Double(n) * 1.9
+        return (0.42 * sin(t * 1.35 + p), 0.36 * cos(t * 1.05 + p * 1.3), 0.7 * sin(t * 0.85 + p * 0.7), sin(t * 1.6 + p))
     }
 
     /// A portrait was drawn here.

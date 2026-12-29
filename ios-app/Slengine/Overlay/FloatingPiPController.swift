@@ -87,6 +87,10 @@ final class FloatingPiPController: NSObject, ObservableObject {
     private let fade = HudFade()
     private let sensor = CMMotionManager()
     private var tilt = HudTilt()
+    private var tiltTimer: Timer?
+    private var tiltTime = 0.0
+    /// Only the lean of the cards changes in this picture.
+    private var leaning = false
     private var motionTimer: Timer?
     private var lastPicture: CGImage?
     private var lastDrawn: (model: HudModel, fresh: HudFresh?, look: OverlayLook)?
@@ -131,24 +135,53 @@ final class FloatingPiPController: NSObject, ObservableObject {
         if !keys.isEmpty { BrawlerPortraitCache.shared.prefetchFigures(keys: keys) { [weak self] in self?.renderAndEnqueueFrame() } }
     }
 
-    /// The trading cards lean with the phone. The sensor runs only while they are to be seen, and a phone held still draws nothing.
+    /// The trading cards float, and lean with the phone. Only while they are to be seen; a hot device or low power leaves out the floating.
     private func followTilt(_ on: Bool) {
-        guard on != sensor.isDeviceMotionActive, sensor.isDeviceMotionAvailable else { return }
+        guard on != (tiltTimer != nil) else { return }
         guard on else {
             sensor.stopDeviceMotionUpdates()
+            tiltTimer?.invalidate()
+            tiltTimer = nil
+            tiltTime = 0
             tilt = HudTilt()
             motion.tilt = (0, 0)
+            motion.floating = false
             return
         }
-        sensor.deviceMotionUpdateInterval = HudTilt.interval
-        sensor.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in
-            guard let g = data?.gravity else { return }
+        // The newest value is fetched for every picture. Handed over one by one they would queue up behind a slow picture.
+        if sensor.isDeviceMotionAvailable {
+            sensor.deviceMotionUpdateInterval = 0.01
+            sensor.startDeviceMotionUpdates()
+        }
+        motion.floating = Self.mayFloat
+        var tick = 0
+        let timer = Timer(timeInterval: HudTilt.interval, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
-                guard let self, self.tilt.update(g.x, g.y, g.z) else { return }
-                self.motion.tilt = (self.tilt.x, self.tilt.y)
-                if self.motionTimer == nil { self.renderAndEnqueueFrame() }
+                guard let self else { timer.invalidate(); return }
+                tick += 1
+                if tick % 120 == 0 { self.motion.floating = Self.mayFloat }
+                var turned = false
+                if let data = self.sensor.deviceMotion, data.timestamp > self.tiltTime {
+                    let g = data.gravity, dt = data.timestamp - self.tiltTime
+                    self.tiltTime = data.timestamp
+                    turned = self.tilt.update(g.x, g.y, g.z, dt: dt)
+                    self.motion.tilt = (self.tilt.x, self.tilt.y)
+                }
+                // The slow floating is smooth with half the pictures.
+                guard turned || self.motion.floating && tick % 2 == 0, self.motionTimer == nil else { return }
+                self.leaning = true
+                self.renderAndEnqueueFrame()
+                self.leaning = false
             }
         }
+        timer.tolerance = 0
+        RunLoop.main.add(timer, forMode: .common)
+        tiltTimer = timer
+    }
+
+    private static var mayFloat: Bool {
+        let info = ProcessInfo.processInfo
+        return !info.isLowPowerModeEnabled && info.thermalState != .serious && info.thermalState != .critical
     }
 
     /// Draws at full speed while something moves, then stops.
@@ -188,7 +221,8 @@ final class FloatingPiPController: NSObject, ObservableObject {
         HudStyles(HudContext(ctx), look, model, fresh: fresh, enter: enter, motion: motion).draw()
         ctx.restoreGState()
         fade.overlay(ctx, size)
-        lastPicture = ctx.makeImage()
+        // A copy for fading over; the last one will do while only the cards lean.
+        if !leaning || lastPicture == nil { lastPicture = ctx.makeImage() }
         keepMoving()
     }
 

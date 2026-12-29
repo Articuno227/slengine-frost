@@ -70,6 +70,15 @@ func runTrackerTests() {
         expect(close?.second, 0.89)
     }
 
+    test("one wrongly named picture does not hide a ban") {
+        // Measured on an iPad: a learned picture of Lou was called El Primo.
+        let curated: [String: Float] = ["LOU": 0.985, "FRANK": 0.827, "NORI": 0.805]
+        expect(BanChoice.pick(curated: curated, all: ["LOU": 0.992, "ELPRIMO": 0.977, "FRANK": 0.827])?.key, "LOU")
+        expect(BanChoice.pick(curated: ["LOU": 0.971, "MORTIS": 0.86], all: ["ELPRIMO": 0.982, "LOU": 0.971])?.key, "LOU")
+        // Really undecided, and a new brawler only the learned pictures know.
+        expect(BanChoice.pick(curated: ["GUS": 0.93, "MELODIE": 0.91], all: ["GUS": 0.93, "MELODIE": 0.92])?.key, nil)
+        expect(BanChoice.pick(curated: ["GUS": 0.85], all: ["NEW": 0.98, "GUS": 0.85])?.key, "NEW")
+    }
     test("the next draft is known before the second look, and nothing on the screen changes by it") {
         let g = Game()
         g.sees([:])

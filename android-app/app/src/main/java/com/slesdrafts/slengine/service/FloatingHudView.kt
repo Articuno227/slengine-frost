@@ -388,12 +388,21 @@ class FloatingHudView(
     internal val tilt = HudTilt()
     private var watching = false
     private val sensors by lazy { context.getSystemService(Context.SENSOR_SERVICE) as? android.hardware.SensorManager }
+    private var tiltTime = 0L
     private val gravity = object : android.hardware.SensorEventListener {
         override fun onSensorChanged(e: android.hardware.SensorEvent) {
             val g = -android.hardware.SensorManager.GRAVITY_EARTH
-            if (tilt.update(e.values[0] / g, e.values[1] / g, e.values[2] / g)) invalidate()
+            val dt = (e.timestamp - tiltTime) / 1e9f
+            tiltTime = e.timestamp
+            if (tilt.update(e.values[0] / g, e.values[1] / g, e.values[2] / g, dt)) invalidate()
         }
         override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) {}
+    }
+
+    /** Then the cards do not float. */
+    private fun hot(): Boolean {
+        val p = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager ?: return false
+        return p.isPowerSaveMode || android.os.Build.VERSION.SDK_INT >= 29 && p.currentThermalStatus >= android.os.PowerManager.THERMAL_STATUS_SEVERE
     }
 
     /** The sensor runs only while trading cards are on the screen and pictures may move. */
@@ -401,8 +410,10 @@ class FloatingHudView(
         val want = followTilt && isAttachedToWindow && windowVisibility == VISIBLE && visibility == VISIBLE && !isMinimized && !state.settings.reduceMotion
         if (want == watching) return
         watching = want
+        motion.floating = want && !hot()
+        if (want) invalidate()
         val m = sensors ?: return
-        if (want) (m.getDefaultSensor(android.hardware.Sensor.TYPE_GRAVITY) ?: m.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER))?.let { m.registerListener(gravity, it, 50_000) }
+        if (want) (m.getDefaultSensor(android.hardware.Sensor.TYPE_GRAVITY) ?: m.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER))?.let { m.registerListener(gravity, it, 16_667) }
         else { m.unregisterListener(gravity); tilt.rest() }
     }
 

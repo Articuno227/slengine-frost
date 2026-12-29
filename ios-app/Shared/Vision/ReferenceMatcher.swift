@@ -839,13 +839,13 @@ final class ReferenceMatcher {
             for dy in [-8.0, 0, 8] { coarse.append(vector(dx, dy, 1)) }
         }
         var coarseBest: [String: Float] = [:]
-        for table in tables {
-            coarseBest.merge(
-                Self.bestPerKey(
-                    featureVectors: coarse, matrix: table.matrix, excludedKeys: excludedKeys, rowScales: table.scales
-                ),
-                uniquingKeysWith: max
+        var curatedCoarse: [String: Float] = [:]
+        for (i, table) in tables.enumerated() {
+            let found = Self.bestPerKey(
+                featureVectors: coarse, matrix: table.matrix, excludedKeys: excludedKeys, rowScales: table.scales
             )
+            if i == 0 { curatedCoarse = found }
+            coarseBest.merge(found, uniquingKeysWith: max)
         }
         let ranked = coarseBest.sorted { $0.value > $1.value }
         let finalists = Set(ranked.prefix(14).map(\.key))
@@ -859,24 +859,19 @@ final class ReferenceMatcher {
             }
         }
         var best: [String: Float] = [:]
-        for table in tables {
+        var curated = curatedCoarse.filter { finalists.contains($0.key) }
+        for (i, table) in tables.enumerated() {
             let rows = (0..<table.matrix.count).filter { finalists.contains(table.matrix.keys[$0]) }
-            best.merge(
-                Self.bestPerKey(
-                    featureVectors: fine,
-                    matrix: table.matrix.rows(rows),
-                    rowScales: table.scales.map { scales in rows.map { scales[$0] } }
-                ),
-                uniquingKeysWith: max
+            let found = Self.bestPerKey(
+                featureVectors: fine,
+                matrix: table.matrix.rows(rows),
+                rowScales: table.scales.map { scales in rows.map { scales[$0] } }
             )
+            if i == 0 { curated.merge(found, uniquingKeysWith: max) }
+            best.merge(found, uniquingKeysWith: max)
         }
         for (key, score) in ranked.prefix(14) where score > (best[key] ?? -2) { best[key] = score }
 
-        let order = best.sorted { $0.value > $1.value }
-        guard let top = order.first else { return nil }
-        let second = order.count > 1 ? order[1].value : 0
-        let gap = top.value - second
-        guard (top.value > 0.9 && gap > 0.03) || (top.value > 0.84 && gap > 0.1) else { return nil }
-        return ReferenceMatch(key: top.key, score: top.value, secondScore: second)
+        return BanChoice.pick(curated: curated, all: best)
     }
 }

@@ -52,6 +52,9 @@ internal class HudMotion(private val view: View, private val repeat: () -> Unit,
     var part: String? = null
     /** Whose texts are being drawn: those of another suggestion at the same place are not the old version of these. */
     var owner = 0
+    /** The trading cards float by themselves, however the phone is held. */
+    var floating = false
+    private var swaying = false
     private val next = Runnable { repeat() }
     private val enabled get() = allowed() && view.isAttachedToWindow && ValueAnimator.areAnimatorsEnabled()
 
@@ -83,6 +86,7 @@ internal class HudMotion(private val view: View, private val repeat: () -> Unit,
             now = SystemClock.uptimeMillis()
             frame++
             busy = false
+            swaying = false
             recording = true
             picture = Picture().also { p -> draw(p.beginRecording(w, h)); p.endRecording() }
             recording = false
@@ -90,7 +94,8 @@ internal class HudMotion(private val view: View, private val repeat: () -> Unit,
             slots.values.removeAll { it.frame != frame }
             glides.values.removeAll { it.frame != frame }
             rises.values.removeAll { it.frame != frame }
-            if (busy) again(redraw)
+            // The slow floating is smooth with half the pictures.
+            if (busy) again(redraw) else if (swaying) { view.removeCallbacks(redraw); view.postDelayed(redraw, SWAY_MS) }
         }
         fadeIn(canvas) { picture!!.draw(canvas) }
     }
@@ -140,6 +145,15 @@ internal class HudMotion(private val view: View, private val repeat: () -> Unit,
         if (t >= 1f) return 0f
         busy = true
         return kotlin.math.sin(t * 2 * Math.PI.toFloat()) * (1f - t)
+    }
+
+    /** How the card at place [n] floats: lean to the side and forwards (as the tilt), turn in degrees, height. Each in its own time. */
+    fun sway(n: Int): FloatArray {
+        if (!recording || !floating) return REST
+        swaying = true
+        val t = now / 1000.0
+        val p = n * 1.9
+        return floatArrayOf((.42 * kotlin.math.sin(t * 1.35 + p)).toFloat(), (.36 * kotlin.math.cos(t * 1.05 + p * 1.3)).toFloat(), (.7 * kotlin.math.sin(t * .85 + p * .7)).toFloat(), kotlin.math.sin(t * 1.6 + p).toFloat())
     }
 
     /** Not there yet. */
@@ -267,6 +281,8 @@ internal class HudMotion(private val view: View, private val repeat: () -> Unit,
     }
 
     companion object {
+        private const val SWAY_MS = 28L
+        private val REST = FloatArray(4)
         const val IN_MS = 140f
         const val GLIDE_MS = 220f
         const val APPEAR_MS = 150f

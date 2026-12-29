@@ -22,10 +22,37 @@ func runHudTests() {
             // The right edge goes down: the same sign however the phone is held.
             for _ in 0..<12 { _ = t.update(up.0 * 0.87 + side.0 * 0.25, up.1 * 0.87 + side.1 * 0.25, -0.42) }
             expect(t.x > 0.5 && abs(t.y) < 0.3, true, "to the side \(up) \(t)")
-            for _ in 0..<400 { _ = t.update(up.0 * 0.87 + side.0 * 0.25, up.1 * 0.87 + side.1 * 0.25, -0.42) }
+            for _ in 0..<900 { _ = t.update(up.0 * 0.87 + side.0 * 0.25, up.1 * 0.87 + side.1 * 0.25, -0.42) }
             expect(t.x == 0 && t.y == 0, true, "comes back \(up) \(t)")
             expect(t.update(up.0 * 0.87 + side.0 * 0.25, up.1 * 0.87 + side.1 * 0.25, -0.42), false, "nothing to draw")
         }
+        // A quick turn of the hand (9 degrees in 0.15 s) is on the screen when the hand arrives, without jumps on the way.
+        var t = HudTilt(), before = 0.0, step = 0.0
+        for _ in 0..<20 { _ = t.update(0, -1, 0) }
+        for i in 1...9 { let a = 0.157 * Double(i) / 9; _ = t.update(sin(a), -cos(a), 0); step = max(step, t.x - before); before = t.x }
+        expect(t.x > 0.85, true, "at once \(t.x)")
+        expect(step < 0.25, true, "in small steps \(step)")
+        // The cards float slowly by themselves, each in its own time; not when they may not.
+        var clock = 100.0
+        let motion = HudMotion(clock: { clock })
+        motion.begin()
+        expect(motion.sway(0).x == 0 && motion.sway(1).turn == 0, true, "at rest")
+        motion.floating = true
+        var last = motion.sway(0), wide = 0.0, jump = 0.0
+        for _ in 0..<600 {
+            clock += 1.0 / 30
+            motion.begin()
+            let s = motion.sway(0)
+            wide = max(wide, abs(s.x))
+            jump = max(jump, abs(s.x - last.x), abs(s.y - last.y))
+            last = s
+        }
+        expect(wide > 0.35 && wide < 0.5 && jump < 0.03, true, "floats \(wide) \(jump)")
+        expect(motion.sway(0).x == motion.sway(1).x, false, "each by itself")
+        // A trembling hand (0.1 degrees) moves nothing.
+        var still = HudTilt(), drawn = 0
+        for i in 0..<600 { let a = 0.0017 * sin(Double(i) * 0.9); if still.update(sin(a), -cos(a), 0) { drawn += 1 } }
+        expect(drawn, 0, "trembling")
     }
     if let folder {
         for (scene, m, fresh) in HudScenes.all(english: false) where scene == "pick" || scene == "duo" {
@@ -42,6 +69,22 @@ func runHudTests() {
                     HudStyles(canvas, look, m, fresh: fresh, motion: motion).draw()
                     try? canvas.document(HudStyles.size(look, m, fresh: fresh)).write(toFile: "\(folder)/holo-\(scene)-\(figures ? 1 : 0)-\(i).svg", atomically: true, encoding: .utf8)
                 }
+            }
+        }
+    }
+    if let folder {
+        for (scene, m, fresh) in HudScenes.all(english: false) where scene == "pick" || scene == "duo" {
+            for i in 0..<4 {
+                var look = OverlayLook()
+                look.style = .cards
+                look.trading = true
+                look.figures = true
+                CardPictures.folder = folder
+                defer { CardPictures.folder = nil }
+                let motion = HudMotion(clock: { 100 + Double(i) * 1.2 }), canvas = SVGCanvas(pictures: pictures, tints: tints)
+                motion.floating = true
+                HudStyles(canvas, look, m, fresh: fresh, motion: motion).draw()
+                try? canvas.document(HudStyles.size(look, m, fresh: fresh)).write(toFile: "\(folder)/schweb-\(scene)-\(i).svg", atomically: true, encoding: .utf8)
             }
         }
     }

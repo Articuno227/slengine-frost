@@ -1680,15 +1680,20 @@ internal class HudStyles(private val hud: FloatingHudView) {
         val bare = !ban && !scored
         val hz = kind.horizon(bare)
         val swing = hud.motion.swing("card " + v.keys.joinToString())
-        val x = (hud.tilt.x + swing).coerceIn(-1f, 1f)
-        val y = (hud.tilt.y + swing * .35f).coerceIn(-1f, 1f)
+        val sway = hud.motion.sway(rank)
+        val x = (hud.tilt.x + swing + sway[0]).coerceIn(-1f, 1f)
+        val y = (hud.tilt.y + swing * .35f + sway[1]).coerceIn(-1f, 1f)
         c.save()
+        if (sway[2] != 0f) {
+            c.rotate(sway[2], r.centerX(), r.centerY())
+            c.scale(1f, 1f + sway[3] * .006f, r.centerX(), r.bottom)
+        }
         c.translate(r.left, r.top)
         c.scale(r.width() / w, r.height() / h)
         if (x != 0f || y != 0f) {
             lens.save()
-            lens.rotateY(x * 11f)
-            lens.rotateX(y * 9f)
+            lens.rotateY(x * 20f)
+            lens.rotateX(y * 15f)
             lens.getMatrix(bend)
             lens.restore()
             bend.preTranslate(-w / 2, -h / 2)
@@ -1697,8 +1702,8 @@ internal class HudStyles(private val hud: FloatingHudView) {
         }
         // The thickness of the glass: its back lies a little deeper.
         val thick = if (big) 6f else 3.2f
-        val bx = -x * thick * .42f
-        val by = .9f * kind.e - y * thick * .36f
+        val bx = -x * thick * .5f
+        val by = .9f * kind.e - y * thick * .42f
         box(RectF(-2f, -2f, w + 2f, h + 2f), kind.radius + 2f, bg)
         for (k in 3 downTo 1) box(RectF(bx * k / 3, by * k / 3, bx * k / 3 + w, by * k / 3 + h), kind.radius, 0xFF0D0D10.toInt())
         // Its edge catches the colour of the brawler.
@@ -1746,15 +1751,15 @@ internal class HudStyles(private val hud: FloatingHudView) {
         fun classes(strong: Float, light: Boolean) = halves { i ->
             val (cx, cy, size) = kind.symbols[i]
             val half = CardArt.FOIL / 300f * size * (1f + (grow - 1f) * .5f)
-            val mx = cx - x * 2f * kind.e
-            val my = cy * grow - y * 1.6f * kind.e
+            val mx = cx - x * 4.5f * kind.e
+            val my = cy * grow - y * 3.4f * kind.e
             lit(symbols[i], RectF(mx - half, my - half, mx + half, my + half), strong, light)
         }
         // Over the whole card, so large that nothing shows beside it when the card turns.
         fun splinter(strong: Float, light: Boolean) = halves { i ->
-            val half = max(w / v.keys.size, hz) / 2f + 4f
-            val mx = w * (i + .5f) / v.keys.size - x * 2f * kind.e
-            val my = hz / 2 - y * 1.6f * kind.e
+            val half = max(w / v.keys.size, hz) / 2f + 5f
+            val mx = w * (i + .5f) / v.keys.size - x * 4.5f * kind.e
+            val my = hz / 2 - y * 3.4f * kind.e
             lit(splinters[i], RectF(mx - half, my - half, mx + half, my + half), strong, light)
         }
         fun middle(from: Float, to: Float, color: Int) {
@@ -1798,7 +1803,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
         part("figure")
         if (fig != null) hud.motion.figure(fig, w / 2, hz, 1f) { f, a ->
             val e = CardArt.EDGE
-            val at = RectF(-e + x * 1.3f * kind.e, -e + y * .5f * kind.e, w + e + x * 1.3f * kind.e, hz + y * .5f * kind.e)
+            val at = RectF(-e + x * 3.5f * kind.e, -e + y * .9f * kind.e, w + e + x * 3.5f * kind.e, hz + y * .9f * kind.e)
             if (level != CardLevel.WEAK) lay(f.under, RectF(at.left, hz, at.right, hz + f.under.height * at.width() / f.under.width), a)
             c.save()
             c.clipRect(0f, 0f, w, hz)

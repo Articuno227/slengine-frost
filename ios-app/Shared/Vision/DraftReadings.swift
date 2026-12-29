@@ -25,6 +25,25 @@ struct ReferenceMatch {
     let secondScore: Float
 }
 
+/// Which brawler a ban icon shows, from its similarity to the curated pictures and to all pictures (curated + learned).
+enum BanChoice {
+    static func pick(curated: [String: Float], all: [String: Float]) -> ReferenceMatch? {
+        func top(_ d: [String: Float]) -> (key: String, score: Float, second: Float)? {
+            let o = d.sorted { $0.value > $1.value }
+            return o.first.map { ($0.key, $0.value, o.count > 1 ? o[1].value : 0) }
+        }
+        guard let first = top(all) else { return nil }
+        let gap = first.score - first.second
+        if (first.score > 0.9 && gap > 0.03) || (first.score > 0.84 && gap > 0.1) {
+            return ReferenceMatch(key: first.key, score: first.score, secondScore: first.second)
+        }
+        // One wrongly named picture among the learned ones (a Lou called El Primo) must not hide a ban that the
+        // curated set names without doubt.
+        guard let sure = top(curated), sure.score > 0.9, sure.score - sure.second > 0.1, sure.score > first.score - 0.03 else { return nil }
+        return ReferenceMatch(key: sure.key, score: sure.score, secondScore: sure.second)
+    }
+}
+
 struct MapRecognitionResult {
     let map: DraftMapInfo
     let confidence: Double

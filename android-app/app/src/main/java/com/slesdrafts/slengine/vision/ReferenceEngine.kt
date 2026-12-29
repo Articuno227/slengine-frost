@@ -399,16 +399,19 @@ class ReferenceEngine {
                 .map { m -> if (isBlueSide) m else lowerPartCache.getOrPut(m) { lowerPart(m) } }
         }
         if (mats.isEmpty()) return null
+        val hasCurated = synchronized(lock) { !standardBanMatrix.isEmpty && standardBanMatrix.dim == 300 }
         fun vec(a: Double, b: Double, g: Double) = vectorAt(a, b, g).let { if (isBlueSide) it else lowerPart(it, 0, it.size) }
         val best = HashMap<String, Float>()
+        val curated = HashMap<String, Float>()
         fun score(v: FloatArray, only: Set<String>?) {
-            for (m in mats) for (i in 0 until m.count) {
+            for ((t, m) in mats.withIndex()) for (i in 0 until m.count) {
                 val k = m.keys[i]
                 if (k in excludedKeys || (only != null && k !in only)) continue
                 var acc = 0f
                 val base = i * m.dim
                 for (d in 0 until m.dim) acc += m.data[base + d] * v[d]
                 if (acc > (best[k] ?: -2f)) best[k] = acc
+                if (t == 0 && hasCurated && acc > (curated[k] ?: -2f)) curated[k] = acc
             }
         }
         for (a in doubleArrayOf(-8.0, 0.0, 8.0)) for (b in doubleArrayOf(-8.0, 0.0, 8.0)) score(vec(a, b, 1.0), null)
@@ -423,6 +426,13 @@ class ReferenceEngine {
         val gap = first.value - s2
         if ((first.value > 0.9f && gap > 0.03f) || (first.value > 0.84f && gap > 0.1f)) {
             return ReferenceMatch(first.key, max(0.93f, first.value), min(s2, 0.6f))
+        }
+        // One wrongly named picture among the learned ones (a Lou called El Primo) must not hide a ban that the
+        // curated set names without doubt. The same rule as `BanChoice` on the iPhone.
+        val c = curated.entries.sortedByDescending { it.value }
+        val sure = c.firstOrNull() ?: return null
+        if (sure.value > 0.9f && sure.value - (c.getOrNull(1)?.value ?: 0f) > 0.1f && sure.value > first.value - 0.03f) {
+            return ReferenceMatch(sure.key, max(0.93f, sure.value), 0.6f)
         }
         return null
     }
