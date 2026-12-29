@@ -29,13 +29,21 @@ final class HudStyles {
         p.rect(CGRect(origin: .zero, size: slimSize), HudColor.bg)
         let w = p.text("\(m.blue)%", 12, 19, 23, HudColor.blue)
         let left = 12 + w + 10
-        if !m.eloKnown || m.eloNote != nil {
-            p.text(m.eloNote ?? m.title, left, 19, 15, HudColor.white, room: slimSize.width - 12 - left)
+        if !m.eloKnown {
+            p.text(m.title, left, 19, 15, HudColor.white, room: slimSize.width - 12 - left)
             return
         }
-        // The same size for all of them, evenly over the free place.
-        let step = (slimSize.width - 6 - left) / CGFloat(m.ends.count)
-        for (i, e) in m.ends.enumerated() { p.end(e, left + (CGFloat(i) + 0.5) * step, 19, 13, room: step) }
+        if m.over, let e = m.ends.first {
+            let v = p.text(p.worth(m, e), slimSize.width - 12, 19, 19, HudPen.worthColor(e), .right)
+            p.text(m.title, left, m.eloNote == nil ? 19 : 12, 13, HudColor.white, room: slimSize.width - 20 - v - left)
+            if let n = m.eloNote { p.text(n, left, 28, 10.5, HudColor.muted, room: slimSize.width - 20 - v - left, heavy: false) }
+            return
+        }
+        // The same size for all of them, evenly over the free place; the first says if they are not exact.
+        let note: CGFloat = m.eloNote == nil ? 0 : 1
+        let step = (slimSize.width - 6 - left) / (CGFloat(m.ends.count) + note)
+        if note > 0 { p.noteColumn(m, left + step / 2, 19, 12, room: step - 4) }
+        for (i, e) in m.ends.enumerated() { p.end(m, e, left + (CGFloat(i) + 0.5 + note) * step, 19, 13, room: step - 3) }
     }
 
     /// Size of the window in points of the layout.
@@ -97,6 +105,8 @@ final class HudStyles {
         case .wait:
             p.glyph(HudGlyph.scan, b / 2, cy, 32, m.calculating ? HudColor.green : HudColor.muted)
             p.waiting(m, CGRect(b - 4, 0, s.width - 14, s.height))
+        case .done where !dock && m.plan != nil:
+            island(m, m.plan!, bar)
         case .done:
             p.percent("blue", m.blue, b / 2 + 2, cy - 7, 40, HudColor.blue, .center)
             p.text(m.tx("Satz", "Set"), b / 2 + 2, cy + 22, 12, HudColor.muted, .center, heavy: false)
@@ -131,37 +141,65 @@ final class HudStyles {
         }
     }
 
+    /// What the set brings, as columns; the first says if the numbers are not exact.
+    private func eloCols(_ m: HudModel) -> [Col] {
+        (m.eloNote == nil ? [] : [Col(w: 52) { [p] r in p.noteColumn(m, r.midX, r.midY, 13, room: r.width - 5) }])
+            + m.ends.map { e in Col(w: m.over ? 130 : 47) { [p] r in p.end(m, e, r.midX, r.midY, m.over ? 19 : 15, room: r.width - 4) } }
+    }
+
+    /// Who goes on whom, one below the other, and whom to avoid.
+    private func duelCols(_ m: HudModel) -> [Col] {
+        guard let plan = m.plan else { return [] }
+        let s: CGFloat = look.figures ? 27 : 24, step = s + 13
+        var cols = [Col(w: step * 3 + 3) { [p] r in
+            for (i, d) in plan.pairs.enumerated() { p.duel(d, r.minX + 8 + CGFloat(i) * step, r.midY - HudPen.duelWidth(s) / 2, s, i, down: true) }
+        }]
+        if let foe = plan.avoid { cols.append(Col(w: 50) { [p] r in
+            p.avoided(foe, .square(r.midX, r.midY - 8, 26))
+            p.text(m.avoidWord, r.midX, r.midY + 16, 10.5, HudColor.muted, .center, room: r.width - 5, low: 0.6, heavy: false)
+        }) }
+        return cols
+    }
+
     /// The first game is over: now it counts what the set brings.
     private func setElo(_ m: HudModel, _ bar: CGRect, _ dock: Bool) {
         if dock {
-            var cols = m.eloNote != nil ? [Col(w: 84) { [p] r in p.noteColumn(m, r.midX, r.midY, 15, room: r.width - 8) }]
-                : m.ends.map { e in Col(w: 47) { [p] r in p.end(e, r.midX, r.midY, 15, room: r.width - 4) } }
-            cols += (m.plan?.rows ?? []).map { row in Col(w: 57) { [p] r in p.planCol(m, row, r.midX, r.midY, r.width, 28) } }
-            let start = columns(cols, bar, room: bar.width)
+            let start = columns(eloCols(m) + duelCols(m), bar, room: bar.width)
             if start - bar.minX > 76 { verdict(m, CGRect(bar.minX + 4, 0, start - 6, bar.maxY)) }
             return
         }
-        let s: CGFloat = 25, kit = p.width(of: m.ownKit, s)
-        if m.anyBuild {
-            // Three rows are larger than three columns.
-            let s0 = bar.maxY
-            p.stack(m, CGRect(x: bar.minX, y: 2, width: 102, height: s0 - 4))
-            p.rule(bar.minX + 108, 10, s0 - 10)
-            for (i, e) in m.ends.enumerated() {
-                if m.eloNote != nil { p.noteColumn(m, bar.maxX - 44, s0 / 2, 13, room: 80); break }
-                p.end(e, bar.maxX - (i % 2 == 0 ? 78 : 26), m.ends.count < 3 ? s0 / 2 : i < 2 ? 29 : 73, 15, room: 50)
-            }
-            return
-        }
-        if kit > 0 { p.parts(m.ownKit, bar.maxX - kit - 2, 17, s) }
-        p.text(m.title, bar.minX + 4, 17, 16, HudColor.white, room: bar.width - 8 - (kit > 0 ? kit + 10 : 0), low: 0.6)
+        p.text(m.title, bar.minX + 4, 17, 16, HudColor.white, room: bar.width - 8, low: 0.6)
         p.ruler(34, bar.minX + 4, bar.maxX - 2)
         p.ends(m, CGRect(bar.minX, 36, bar.maxX, 98), 18)
     }
 
-    /// The finished draft: the own build and whom to target and avoid. How the set can end stands back for it.
+    /// The island with the duels in the place of the brawler; beside them the builds, later what the set brings.
+    private func island(_ m: HudModel, _ plan: DraftPlan, _ bar: CGRect) {
+        let s: CGFloat = 28, step: CGFloat = 36
+        for (i, d) in plan.pairs.enumerated() { p.duel(d, 6 + CGFloat(i) * step, 50 - HudPen.duelWidth(s) / 2, s, i, down: true) }
+        let x = bar.minX + 8
+        p.rule(x - 5, 10, 90)
+        let w = p.percent("blue", m.blue, x + 2, 17, 21, HudColor.blue)
+        var right = bar.maxX - 2
+        if let foe = plan.avoid {
+            p.avoided(foe, CGRect(x: right - 23, y: 6, width: 23, height: 23))
+            right -= 28
+            right -= p.text(m.avoidWord, right, 17.5, 10.5, HudColor.muted, .right, room: 46, low: 0.7, heavy: false) + 6
+        }
+        p.text(m.title, x + w + 9, 17, 14, HudColor.white, room: right - x - w - 9, low: 0.6)
+        p.ruler(34, x + 2, bar.maxX - 2)
+        let rest = CGRect(x, 36, bar.maxX, 98)
+        if m.eloKnown { p.ends(m, rest, 18) } else if !m.team.isEmpty { p.trio(m, rest) } else {
+            for (i, e) in m.ends.enumerated() {
+                let cx = rest.minX + rest.width / CGFloat(m.ends.count) * (CGFloat(i) + 0.5)
+                p.text(e.label, cx, 57, 12, HudPen.outcomeColors[e.index], .center)
+                p.text("\(e.percent)%", cx, 76, 13, HudColor.white, .center, room: 48)
+            }
+        }
+    }
+
+    /// The finished draft: the builds and who goes on whom. How the set can end stands back for it.
     private func ending(_ m: HudModel, _ bar: CGRect, _ dock: Bool) {
-        let rows = m.plan?.rows ?? []
         let s: CGFloat = 25, kit = p.width(of: m.ownKit, s)
         if dock {
             var cols: [Col] = []
@@ -170,8 +208,7 @@ final class HudStyles {
                 p.text(look.names ? BrawlerCatalog.displayName(for: m.own ?? "") : m.tx("Dein Build", "Your build"), r.midX, r.midY + 17, 11, HudColor.muted, .center, room: r.width - 6, heavy: false)
             }) }
             if m.anyBuild { cols.append(Col(w: 88) { [p] r in p.stack(m, CGRect(r.minX + 8, 2, r.maxX - 6, r.maxY - 2)) }) }
-            cols += rows.map { row in Col(w: 57) { [p] r in p.planCol(m, row, r.midX, r.midY, r.width, 28) } }
-            let start = columns(cols, bar, room: m.anyBuild ? bar.width : bar.width - 70)
+            let start = columns(cols + duelCols(m), bar, room: bar.width)
             if start - bar.minX < 60 { return }
             verdict(m, CGRect(bar.minX + 4, 0, start - 6, bar.maxY))
             return
@@ -181,30 +218,16 @@ final class HudStyles {
             let s0 = bar.maxY
             p.stack(m, CGRect(x: bar.minX, y: 2, width: 102, height: s0 - 4))
             p.rule(bar.minX + 108, 10, s0 - 10)
-            if let plan = m.plan {
-                let h = s0 / CGFloat(plan.rows.count), d = min(28, h - 5)
-                for (i, row) in plan.rows.enumerated() {
-                    let y = (CGFloat(i) + 0.5) * h
-                    p.text(m.word(row.kind), bar.maxX - 114, y, 12, HudPen.color(row), room: 112 - d * (row.other == nil ? 1 : 1.8) - 6, low: 0.6)
-                    p.icon(row.key, .square(bar.maxX - d / 2 - (row.other == nil ? 0 : d * 0.8), y, d))
-                    if let o = row.other { p.round(o, bar.maxX - d * 0.4, y, d * 0.8, HudPen.ring(row)) }
-                }
-            } else { for (i, e) in m.ends.enumerated() { p.text("\(e.label)  \(e.percent)%", bar.maxX - 4, 15 + CGFloat(i) * 23, 13, HudPen.outcomeColors[e.index], .right) } }
+            for (i, e) in m.ends.enumerated() { p.text("\(e.label)  \(e.percent)%", bar.maxX - 4, 15 + CGFloat(i) * 23, 13, HudPen.outcomeColors[e.index], .right) }
             return
         }
         if kit > 0 { p.parts(m.ownKit, bar.maxX - kit - 2, 17, s) }
         p.text(m.title, bar.minX + 4, 17, 16, HudColor.white, room: bar.width - 8 - (kit > 0 ? kit + 10 : 0), low: 0.6)
-        guard !rows.isEmpty else {
-            for (i, e) in m.ends.enumerated() {
-                let cx = bar.minX + 4 + (bar.width - 8) / CGFloat(m.ends.count) * (CGFloat(i) + 0.5)
-                p.text(e.label, cx, 57, 12, HudPen.outcomeColors[e.index], .center)
-                p.text("\(e.percent)%", cx, 76, 13, HudColor.white, .center, room: 48)
-            }
-            return
+        for (i, e) in m.ends.enumerated() {
+            let cx = bar.minX + 4 + (bar.width - 8) / CGFloat(m.ends.count) * (CGFloat(i) + 0.5)
+            p.text(e.label, cx, 57, 12, HudPen.outcomeColors[e.index], .center)
+            p.text("\(e.percent)%", cx, 76, 13, HudColor.white, .center, room: 48)
         }
-        p.ruler(34, bar.minX + 4, bar.maxX - 2)
-        let w = (bar.width - 6) / CGFloat(rows.count)
-        for (i, row) in rows.enumerated() { p.planCol(m, row, bar.minX + 4 + w * (CGFloat(i) + 0.5), 66, w, 33, 12) }
     }
 
     private func verdict(_ m: HudModel, _ r: CGRect) {
@@ -327,43 +350,51 @@ final class HudStyles {
         case .wait:
             p.glyph(HudGlyph.scan, cx, 90, 40, m.calculating ? HudColor.green : HudColor.muted)
             p.lines(m.title, cx, 148, 15, room: room, m.calculating ? HudColor.green : HudColor.white, align: .center)
-            if !m.sub.isEmpty { p.lines(m.sub, cx, 202, 11.5, room: room, HudColor.muted, align: .center) }
+            if let l = m.last {
+                p.text(m.tx("Letzter Satz", "Last set") + " " + l.score, cx, 196, 12.5, HudColor.muted, .center, room: room, heavy: false)
+                p.text(l.eloText + " Elo", cx, 218, 17, l.elo > 0 ? HudColor.green : l.elo < 0 ? HudColor.red : HudColor.white, .center, room: room)
+                if !l.exact { p.text(m.inexactWord, cx, 237, 12, HudColor.muted, .center, room: room, heavy: false) }
+            } else if !m.sub.isEmpty { p.lines(m.sub, cx, 202, 11.5, room: room, HudColor.muted, align: .center) }
         case .done:
             p.percent("blue", m.blue, cx, 42, 48, HudColor.blue, .center)
             p.text(m.title, cx, 78, 17, HudColor.white, .center, room: room)
-            let grid = m.eloKnown && m.plan != nil
-            if grid { p.ends(m, CGRect(4, 90, s.width - 4, 142), 15) } else if let n = m.eloNote { p.text(n, cx, 98, 12.5, HudColor.muted, .center, room: room, heavy: false) }
+            if m.over, let e = m.ends.first {
+                p.ruler(100, 10, s.width - 10)
+                p.text(p.label(m, e), cx, 128, 16, HudColor.muted, .center, room: room, heavy: false)
+                p.text(p.worth(m, e), cx, 166, 40, HudPen.worthColor(e), .center, room: room, low: 0.5)
+                p.text(m.eloNote ?? "Elo", cx, 202, 13, HudColor.muted, .center, room: room, heavy: false)
+                return
+            }
             if m.plan != nil || !m.team.isEmpty {
-                let kit = grid ? 0 : p.width(of: m.ownKit, 28)
-                if kit > 0 { p.parts(m.ownKit, cx - kit / 2, 126, 28) }
-                let any = !grid && m.anyBuild
-                if any { p.stack(m, CGRect(x: cx - 36, y: 96, width: 76, height: 72)) }
-                let top: CGFloat = any ? 172 : grid || kit > 0 ? 148 : 114
-                if let plan = m.plan {
-                    let h = min(60, (s.height - 4 - top) / CGFloat(plan.rows.count)), d = min(30, h - 7)
-                    for (i, row) in plan.rows.enumerated() {
-                        let y = top + (CGFloat(i) + 0.5) * h
-                        p.ruler(y - h / 2, 8, s.width - 8)
-                        p.text(m.word(row.kind), 10, y, 13, HudPen.color(row), room: 53, low: 0.7)
-                        p.icon(row.key, .square(s.width - 10 - d * 0.8 - 6 - d / 2, y, d))
-                        if let o = row.other { p.round(o, s.width - 10 - d * 0.4, y, d * 0.8, HudPen.ring(row)) } else {
-                            p.text(SlengineAnalytics.formatPoints(row.points / 100, english: m.english), s.width - 8, y, 12, HudPen.color(row), .right, room: d * 0.8 + 3, low: 0.6)
-                        }
+                let elo = m.eloKnown, kit = elo ? 0 : p.width(of: m.ownKit, 28), any = !elo && m.anyBuild, foe = m.plan?.avoid
+                if elo { p.ends(m, CGRect(4, 90, s.width - 4, 144), 15) } else if any { p.stack(m, CGRect(x: cx - 36, y: 94, width: 76, height: 72)) }
+                if kit > 0 {
+                    // Beside the own build whom to avoid.
+                    p.parts(m.ownKit, foe == nil ? cx - kit / 2 : 14, 118, 28)
+                    if let foe {
+                        p.avoided(foe, .square(s.width - 30, 112, 26))
+                        p.text(m.avoidWord, s.width - 30, 134, 10, HudColor.muted, .center, room: 48, low: 0.6, heavy: false)
                     }
+                }
+                let top: CGFloat = any ? 170 : elo || kit > 0 ? 147 : 114
+                if let plan = m.plan {
+                    p.ruler(top, 8, s.width - 8)
+                    p.duelList(m, plan, CGRect(10, top, s.width - 9, s.height - 2), most: 34, 14, names: false)
                 } else {
                     for (i, e) in m.ends.enumerated() {
                         let y = top + 12 + CGFloat(i) * (any ? 20 : 25)
                         p.text(e.label, 14, y, 14, HudPen.outcomeColors[e.index])
-                        p.text(HudPen.worth(e), s.width - 14, y, 14, HudPen.worthColor(e), .right)
+                        p.text(p.worth(m, e), s.width - 14, y, 14, HudPen.worthColor(e), .right)
                     }
                 }
                 return
             }
+            if let n = m.eloNote { p.text(n, cx, 98, 12.5, HudColor.muted, .center, room: room, heavy: false) }
             for (i, e) in m.ends.enumerated() {
                 let y = 132 + CGFloat(i) * 34
                 p.ruler(y - 17, 10, s.width - 10)
                 p.text(e.label, 14, y, 16, HudPen.outcomeColors[e.index])
-                p.text(HudPen.worth(e), s.width - 14, y, 16, HudPen.worthColor(e), .right)
+                p.text(p.worth(m, e), s.width - 14, y, 16, HudPen.worthColor(e), .right)
             }
         case .ban, .pick:
             let top = m.top

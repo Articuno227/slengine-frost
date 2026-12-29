@@ -44,6 +44,31 @@ final class HudContext: HudCanvas {
         ctx.translateBy(x: -p.x, y: -p.y)
     }
 
+    func slant(_ a: CGFloat, _ b: CGFloat, _ c: CGFloat, _ d: CGFloat, around p: CGPoint) {
+        ctx.translateBy(x: p.x, y: p.y)
+        ctx.concatenate(CGAffineTransform(a: a, b: b, c: c, d: d, tx: 0, ty: 0))
+        ctx.translateBy(x: -p.x, y: -p.y)
+    }
+
+    func shade(_ path: HudPath, from a: CGPoint, to b: CGPoint, _ colors: [UInt32], _ mix: HudMix) {
+        guard let g = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors.map(color) as CFArray, locations: nil) else { return }
+        ctx.saveGState()
+        ctx.addPath(cgPath(path))
+        ctx.clip()
+        ctx.setBlendMode(mix == .overlay ? .overlay : mix == .screen ? .screen : .normal)
+        ctx.drawLinearGradient(g, start: a, end: b, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+        ctx.restoreGState()
+    }
+
+    func light(_ o: CGPoint, _ far: CGFloat, _ c: UInt32, _ mix: HudMix) {
+        let on = Double(c >> 24) / 255, colors = [1, 0.72, 0.22, 0].map { color(HudColor.alpha(c | 0xFF000000, on * $0)) }
+        guard let g = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors as CFArray, locations: [0, 0.35, 0.7, 1]) else { return }
+        ctx.saveGState()
+        ctx.setBlendMode(mix == .overlay ? .overlay : mix == .screen ? .screen : .normal)
+        ctx.drawRadialGradient(g, startCenter: o, startRadius: 0, endCenter: o, endRadius: far, options: [])
+        ctx.restoreGState()
+    }
+
     func clip(_ path: HudPath) {
         ctx.addPath(cgPath(path))
         ctx.clip()
@@ -72,6 +97,7 @@ final class HudContext: HudCanvas {
             switch image {
             case .portrait(let key): return BrawlerPortraitCache.shared.cachedImage(for: key)
             case .figure(let key): return BrawlerPortraitCache.shared.cachedFigure(for: key)
+            case .role(let role): return OfficialAssetLoader.shared.roleIcon(for: role)
             case .part(let url, let grey): return BrawlerPortraitCache.shared.cachedPart(url, grey: grey)
             }
         }

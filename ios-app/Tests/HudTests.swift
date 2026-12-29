@@ -7,11 +7,40 @@ func runHudTests() {
     let folder = env["SLES_HUD"]
     var pictures: [String: String] = [:], tints: [String: UInt32] = [:]
     if let folder {
-        for kind in ["p", "f", "b", "g"] {
+        for kind in ["p", "f", "b", "g", "r"] {
             for f in (try? FileManager.default.contentsOfDirectory(atPath: folder + "/" + kind)) ?? [] { pictures[kind + ":" + f.replacingOccurrences(of: ".png", with: "") + (kind == "b" || kind == "g" ? (f.hasSuffix(".png") ? ".png" : "") : "")] = kind + "/" + f }
         }
         let colors = (try? String(contentsOfFile: folder + "/tints.txt", encoding: .utf8)) ?? ""
         for l in colors.split(separator: "\n") { let a = l.split(separator: " "); tints[String(a[0])] = UInt32(a[1], radix: 16) }
+    }
+    test("tilt") {
+        for (up, side) in [((0.0, -1.0), (1.0, 0.0)), ((-1.0, 0.0), (0.0, -1.0)), ((1.0, 0.0), (0.0, 1.0))] {
+            var t = HudTilt()
+            for _ in 0..<10 { _ = t.update(up.0 * 0.9, up.1 * 0.9, -0.43) }
+            expect(t.x == 0 && t.y == 0, true, "held still \(up)")
+            // The right edge goes down: the same sign however the phone is held.
+            for _ in 0..<12 { _ = t.update(up.0 * 0.87 + side.0 * 0.25, up.1 * 0.87 + side.1 * 0.25, -0.42) }
+            expect(t.x > 0.5 && abs(t.y) < 0.3, true, "to the side \(up) \(t)")
+            for _ in 0..<400 { _ = t.update(up.0 * 0.87 + side.0 * 0.25, up.1 * 0.87 + side.1 * 0.25, -0.42) }
+            expect(t.x == 0 && t.y == 0, true, "comes back \(up) \(t)")
+            expect(t.update(up.0 * 0.87 + side.0 * 0.25, up.1 * 0.87 + side.1 * 0.25, -0.42), false, "nothing to draw")
+        }
+    }
+    if let folder {
+        for (scene, m, fresh) in HudScenes.all(english: false) where scene == "pick" || scene == "duo" {
+            for (i, at) in [(-0.9, -0.3), (-0.4, 0.2), (0.0, 0.0), (0.45, -0.2), (0.9, 0.4)].enumerated() {
+                for figures in [false, true] {
+                    var look = OverlayLook()
+                    look.style = .cards
+                    look.trading = true
+                    look.figures = figures
+                    let motion = HudMotion(clock: { 1 }), canvas = SVGCanvas(pictures: pictures, tints: tints)
+                    motion.tilt = at
+                    HudStyles(canvas, look, m, fresh: fresh, motion: motion).draw()
+                    try? canvas.document(HudStyles.size(look, m, fresh: fresh)).write(toFile: "\(folder)/holo-\(scene)-\(figures ? 1 : 0)-\(i).svg", atomically: true, encoding: .utf8)
+                }
+            }
+        }
     }
     test("figures") {
         expect(FigureCatalog.of("COLT") != nil, true)
@@ -27,8 +56,9 @@ func runHudTests() {
                     look.mix = variant == 2
                     look.colors = variant == 2 || variant == 3
                     look.names = variant != 3
-                    for card in style == .cards ? [0, 1, 2] : [0] {
-                        look.card = card
+                    for card in style == .cards ? [0, 1, 2, 3] : [0] {
+                        look.card = card % 3
+                        look.trading = card == 3
                         let size = HudStyles.size(look, m, fresh: fresh)
                         let canvas = SVGCanvas(pictures: pictures, tints: tints)
                         HudStyles(canvas, look, m, fresh: fresh).draw()
@@ -83,7 +113,7 @@ func runSetEloTests() {
         for (score, want) in lines {
             let ends = SetEnd.of(0.55, elo(score))
             expect(ends.map(\.label), want)
-            expect(ends.allSatisfy { $0.elo == (score == "0:1" ? nil : [48, 31, -22, -41][$0.index]) }, true, "no numbers below Masters")
+            expect(ends.allSatisfy { $0.elo == [48, 31, -22, -41][$0.index] }, true)
             expect(abs(ends.reduce(0) { $0 + $1.percent } - 100) <= 1, true)
         }
         let before = SetEnd.bluePercent(0.55, nil)
@@ -94,12 +124,26 @@ func runSetEloTests() {
         let p = HudScenes.payload("done", english: true)
         expect(HudModel.from(p, english: false, elo: elo("0:1")).eloNote, "Elo ungenau")
         expect(HudModel.from(p, english: false, elo: elo("1:0")).eloNote == nil, true)
+        let stakes = [107, 98, -97, -106]
+        func got(_ s: String?, _ a: Int?, _ b: Int?) -> String { SetElo.result(s, before: a, after: b, stakes: stakes).map { "\($0.elo) \($0.exact)" } ?? "-" }
+        expect(got("2:1", 9000, 9104), "104 true")
+        expect(got("1:2", 9000, 8905), "-95 true")
+        expect(got("2:1", 9000, 9000), "98 false", "the profile is late")
+        expect(got("2:1", 9000, 8900), "98 false", "it shows another set")
+        expect(got("0:2", 9000, 7000), "-106 false")
+        expect(got("1:1", 9000, 9104), "-")
     }
 }
 
 /// The finished draft with every score, exact and below Masters.
 func setScenes(_ en: Bool) -> [(String, HudModel, HudFresh?)] {
-    [(nil, false), ("1:0", false), ("0:1", true), ("1:1", false)].enumerated().flatMap { i, s -> [(String, HudModel, HudFresh?)] in
+    let now = Date()
+    let over: [(String, HudModel, HudFresh?)] = [("2:1", 104), ("1:2", nil)].map { (s: (String, Int?)) in
+        let last = LastSet(score: s.0, elo: s.1 ?? -97, exact: s.1 != nil, after: s.1.map { 9208 + $0 }, at: now)
+        return ("set-over-\(s.1 == nil ? "rough" : "exact")", HudModel.from(HudScenes.payload("done", english: en), english: en, elo: SetElo(stakes: [107, 98, -97, -106], score: s.0, inexact: s.1 == nil, real: s.1), last: last), nil)
+    }
+    let wait = HudModel.from(HudScenes.payload("wait", english: en), english: en, elo: nil, last: LastSet(score: "2:1", elo: 104, exact: true, after: 9312, at: now))
+    return over + [("set-wait", wait, nil)] + [(nil, false), ("1:0", false), ("0:1", true), ("1:1", false)].enumerated().flatMap { i, s -> [(String, HudModel, HudFresh?)] in
         let m = HudModel.from(HudScenes.payload("done", english: en), english: en, elo: SetElo(stakes: [107, 98, -97, -106], score: s.0, inexact: s.1))
         var plain = m
         plain.plan = nil
@@ -121,7 +165,7 @@ func endings(_ en: Bool) -> [(String, HudModel, HudFresh?)] {
     var first = unknown
     first.ends = SetEnd.of(0.55, nil)
     calm.ends = SetEnd.of(0.55, nil)
-    one.plan = done.plan.map { DraftPlan(rows: [$0.rows[0]]) }
+    one.plan = done.plan.map { DraftPlan(pairs: $0.pairs, avoid: nil) }
     let gear = OwnedGear(powers: ["GUS": 11], buffies: ["GUS": 1], missing: ["GUS": "s"])
     return [("done-unknown", unknown, nil), ("done-unknown-first", first, nil), ("done-calm", calm, nil), ("done-one", one, nil), ("pick-missing", HudModel.from(HudScenes.payload("pick", english: en), english: en, elo: nil, gear: gear), nil)]
 }
@@ -130,10 +174,11 @@ func endings(_ en: Bool) -> [(String, HudModel, HudFresh?)] {
 func runMotionTests() {
     test("moving parts end exactly where the still picture has them") {
         for style in OverlayStyle.allCases where style != .classic {
-            for card in style == .cards ? [0, 1, 2] : [0] {
+            for card in style == .cards ? [0, 1, 2, 3] : [0] {
                 var look = OverlayLook()
                 look.style = style
-                look.card = card
+                look.card = card % 3
+                look.trading = card == 3
                 var time = 100.0
                 let motion = HudMotion(clock: { time })
                 func shot(_ m: HudModel, _ f: HudFresh?, _ motion: HudMotion?) -> String {

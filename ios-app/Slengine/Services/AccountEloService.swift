@@ -113,11 +113,13 @@ struct RankedEloEstimate: Codable, Equatable {
     let enemyAvgElo: Int
     let isFromLobby: Bool
     var setScore: String? // e.g. "1:0", "1:1", "2:1"
-    let actualDelta: Int?
+    var actualDelta: Int?
     /// Own account below Masters.
     var inexact = false
 
-    var setElo: SetElo { SetElo(stakes: values, score: setScore, inexact: inexact) }
+    /// Without the lobby it is a guess from the own Elo; a number read from the profile is never one.
+    var rough: Bool { (inexact || !isFromLobby) && actualDelta == nil }
+    var setElo: SetElo { SetElo(stakes: values, score: setScore, inexact: rough, real: actualDelta) }
     /// What can still happen, without the chances.
     var ends: [SetEnd] { SetEnd.of(0.5, setElo) }
 
@@ -130,7 +132,7 @@ struct RankedEloEstimate: Codable, Equatable {
     }
 
     var compactSummary: String? {
-        inexact ? nil : ends.map { "\($0.label) \($0.eloText ?? "")" }.joined(separator: " · ")
+        ends.map { "\($0.label) \($0.eloText ?? "")" }.joined(separator: " · ")
     }
 
     /// Exact port of `lvEloX(dVerlMinusGew, f, minB)` (Build 753).
@@ -238,11 +240,20 @@ final class AccountEloService: ObservableObject {
     @Published private(set) var lobbyPlayers: [LobbyPlayerElo] = []
     @Published private(set) var eloEstimate: RankedEloEstimate?
 
-    /// Elo prediction only once the real lobby players (and their Elo) are known, never the
-    /// own-Elo-only guess before that.
-    var lobbyEloEstimate: RankedEloEstimate? {
-        guard let est = eloEstimate, est.isFromLobby else { return nil }
-        return est
+    /// From the players of the lobby; without them, once a game is played, from the own Elo and marked as inexact.
+    var shownEloEstimate: RankedEloEstimate? {
+        eloEstimate.flatMap { $0.isFromLobby || ($0.setScore != nil && (activeAccount?.rankedElo ?? 0) > 0) ? $0 : nil }
+    }
+    /// What the last set brought.
+    @Published private(set) var lastSet: LastSet?
+    /// Own Elo before the set of this draft.
+    private var eloBefore: Int?
+    /// This set is already counted.
+    private var setDone = false
+
+    private func keep(_ set: LastSet?) {
+        lastSet = set
+        if let set, let data = try? JSONEncoder().encode(set) { UserDefaults.standard.set(data, forKey: Self.lastSetKey) } else { UserDefaults.standard.removeObject(forKey: Self.lastSetKey) }
     }
     @Published private(set) var isPollingMatch: Bool = false
     @Published private(set) var matchStatusText: String?
@@ -277,6 +288,7 @@ final class AccountEloService: ObservableObject {
     private static let draftEndpoint = "https://slesdrafts.com/.netlify/functions/bs-draft"
     private static let accountsKey = "slengine.connected.accounts.v1"
     private static let activeTagKey = "slengine.active.account.tag.v1"
+    private static let lastSetKey = "slengine.elo.lastset.v1"
     private static let setLobbyKey = "slengine.elo.setlobby.v1"
 
     init() {
@@ -330,6 +342,8 @@ final class AccountEloService: ObservableObject {
     private func clearLobby() {
         lobbyPlayers = []
         eloEstimate = nil
+        eloBefore = nil
+        setDone = false
         lastFinishedStand = nil
         lastFinishedEloDelta = nil
         UserDefaults.standard.removeObject(forKey: Self.setLobbyKey)
@@ -439,7 +453,7 @@ final class AccountEloService: ObservableObject {
                 brawlerMissing: missing
             )
 
-            if let previous = activeAccount, previous.tag != account.tag { clearLobby() }
+            if let previous = activeAccount, previous.tag != account.tag { clearLobby(); keep(nil) }
             activeAccount = account
             if sessionStartElo == nil, let elo = account.rankedElo {
                 sessionStartElo = elo
@@ -457,6 +471,7 @@ final class AccountEloService: ObservableObject {
     }
 
     func switchAccount(to account: ConnectedAccount) {
+        if activeAccount?.tag != account.tag { clearLobby(); keep(nil) }
         activeAccount = account
         persistAccounts()
         Task {
@@ -467,6 +482,8 @@ final class AccountEloService: ObservableObject {
     func disconnectActiveAccount() {
         pollTask?.cancel()
         pollTask = nil
+        keep(nil)
+        eloBefore = nil
         isPollingMatch = false
         activeAccount = nil
         lobbyPlayers = []
@@ -496,12 +513,17 @@ final class AccountEloService: ObservableObject {
                     }
                 }
             }
+            var late = 0
             for delay in delaysSeconds {
                 try? await Task.sleep(nanoseconds: delay * 1_000_000_000)
                 guard !Task.isCancelled else { return }
                 let finished = await self?.fetchMatchLobbyOnce(account: account, draft: draft, sinceMs: lookbackMs) ?? false
                 onUpdate()
-                if finished { return }
+                // The profile can be later than the battle log: a few more looks for the real number.
+                if finished {
+                    if self?.lastSet?.exact != false || late >= 4 { return }
+                    late += 1
+                }
             }
         }
     }
@@ -638,23 +660,40 @@ final class AccountEloService: ObservableObject {
                 }
             }
 
-            var actualDelta: Int? = nil
-            if finished, let after = newMyElo, let before = account.rankedElo, after != before {
-                actualDelta = after - before
+            // The first answer after the draft: later ones may already count this set.
+            if !finished, eloBefore == nil, let e = newMyElo, e > 0 { eloBefore = e }
+            var actualDelta: Int?
+            if finished, let after = newMyElo, let got = SetElo.result(stand, before: eloBefore, after: after, stakes: nil) {
+                actualDelta = got.elo
                 activeAccount?.rankedElo = after
                 persistAccounts()
             }
-            if includePicks, !Task.isCancelled, let won = SharedDraft.won(json) { onResult?(draft, won, stand) }
+            if includePicks, !setDone, !Task.isCancelled, let won = SharedDraft.won(json) { onResult?(draft, won, stand) }
             if finished {
                 lastFinishedStand = stand
                 lastFinishedEloDelta = actualDelta
-                if let s = stand {
+                if let s = stand, !setDone {
                     if s.hasPrefix("2:") {
                         sessionWins += 1
                     } else if s.hasSuffix(":2") {
                         sessionLosses += 1
                     }
                 }
+                setDone = true
+            }
+            /// What the set brought, or as good as it can be worked out.
+            func finish() {
+                guard finished, let est = shownEloEstimate, let got = SetElo.result(stand, before: eloBefore, after: newMyElo, stakes: est.values) else { return }
+                keep(LastSet(score: stand ?? "", elo: got.elo, exact: got.exact || !est.rough, after: got.exact ? newMyElo : nil, at: Date()))
+            }
+
+            if finished, eloEstimate?.isFromLobby == true, eloEstimate?.setScore != nil {
+                // The Elo in this answer can already include the set, so what was known during it stays.
+                eloEstimate?.setScore = stand
+                eloEstimate?.actualDelta = actualDelta
+                matchStatusText = "Satz beendet (\(stand ?? ""))" + (actualDelta.map { " · \(RankedEloEstimate.formatDelta($0)) Elo" } ?? "")
+                finish()
+                return (true, true)
             }
 
             if ourElos.count >= 1 && enemyElos.count >= 1 {
@@ -667,6 +706,7 @@ final class AccountEloService: ObservableObject {
                     actualDelta: actualDelta
                 )
                 if est != nil { eloEstimate = est }
+                finish()
                 saveSetLobby(
                     StoredSetLobby(
                         savedAt: Date().timeIntervalSince1970,
@@ -688,7 +728,9 @@ final class AccountEloService: ObservableObject {
             } else if let stand, stand != "0:0" {
                 matchStatusText = "Stand \(stand) erkannt · lade Lobby-Elos …"
                 recomputeEstimateFromStoredOrAccount()
-                if lobbyEloEstimate != nil { eloEstimate?.setScore = stand }
+                eloEstimate?.setScore = stand
+                eloEstimate?.actualDelta = actualDelta
+                finish()
                 return (false, finished)
             }
 
@@ -701,7 +743,7 @@ final class AccountEloService: ObservableObject {
     private func recomputeEstimateFromStoredOrAccount() {
         // Known lobby Elo stays until the next draft. Falling back to the own-Elo guess here (set finished, account
         // refreshed, rank setting changed) made the prediction disappear from the overlay.
-        if lobbyEloEstimate != nil { return }
+        if let est = eloEstimate, est.isFromLobby || est.setScore != nil { return }
 
         // 1) Active Bo3 set lobby (< 45 min & unfinished)
         if let data = UserDefaults.standard.data(forKey: Self.setLobbyKey),
@@ -757,6 +799,7 @@ final class AccountEloService: ObservableObject {
            let found = savedAccounts.first(where: { $0.tag == tag }) {
             activeAccount = found
         }
+        if activeAccount != nil, let data = UserDefaults.standard.data(forKey: Self.lastSetKey) { lastSet = try? JSONDecoder().decode(LastSet.self, from: data) }
         recomputeEstimateFromStoredOrAccount()
     }
 }

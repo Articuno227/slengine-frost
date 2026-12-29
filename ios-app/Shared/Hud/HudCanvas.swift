@@ -12,18 +12,28 @@ enum HudPath {
     case svg(String, CGPoint, CGFloat)
 }
 
+enum HudMix { case normal, overlay, screen }
+
 enum HudImage: Hashable {
     case portrait(String)
     case figure(String)
     /// Gadget, Star Power or Hypercharge by the address of its icon.
     case part(String, grey: Bool)
+    /// Symbol of the class.
+    case role(BrawlerRole)
 }
 
 protocol HudCanvas: AnyObject {
     func save()
     func restore()
     func rotate(_ degrees: CGFloat, around p: CGPoint)
+    /// Slants and scales around `p`: x' = a x + c y, y' = b x + d y.
+    func slant(_ a: CGFloat, _ b: CGFloat, _ c: CGFloat, _ d: CGFloat, around p: CGPoint)
     func clip(_ path: HudPath)
+    /// Colours at equal distances from `a` to `b`, mixed with what is below.
+    func shade(_ path: HudPath, from a: CGPoint, to b: CGPoint, _ colors: [UInt32], _ mix: HudMix)
+    /// Soft light around `o`, gone at the distance `far`.
+    func light(_ o: CGPoint, _ far: CGFloat, _ color: UInt32, _ mix: HudMix)
     func fill(_ path: HudPath, _ color: UInt32)
     func stroke(_ path: HudPath, _ color: UInt32, _ width: CGFloat, dash: [CGFloat], round: Bool)
     func has(_ image: HudImage) -> Bool

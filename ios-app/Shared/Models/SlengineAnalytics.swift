@@ -154,22 +154,49 @@ struct SetElo: Equatable {
     var score: String?
     /// Below Masters the game counts alone and in a team differently, so the numbers are only close.
     var inexact = false
+    /// What the finished set really brought, as soon as the profile shows it.
+    var real: Int?
+
+    /// The set is over: won or lost; nil while it can still be played.
+    var won: Bool? { score.flatMap { Bo3SetDistribution.labels.firstIndex(of: $0) }.map { $0 < 2 } }
+
+    /// What a set with this score brought, and whether that was read: the profile may be late or already show another set.
+    static func result(_ score: String?, before: Int?, after: Int?, stakes: [Int]?) -> (elo: Int, exact: Bool)? {
+        guard let i = score.flatMap({ Bo3SetDistribution.labels.firstIndex(of: $0) }) else { return nil }
+        if let before, let after, after != before, (after > before) == (i < 2), abs(after - before) <= 250 { return (after - before, true) }
+        guard let stakes, stakes.indices.contains(i) else { return nil }
+        return (stakes[i], false)
+    }
 }
 
-/// A way the set can still end; `elo` = what it brings, nil while the lobby is unknown and below Masters.
+/// The last finished set; `exact` = read from the profile, else worked out. `after` = Elo afterwards.
+struct LastSet: Codable, Equatable {
+    let score: String
+    let elo: Int
+    let exact: Bool
+    let after: Int?
+    let at: Date
+
+    var eloText: String { SetEnd.shown(elo) }
+    var recent: Bool { Date().timeIntervalSince(at) < 12 * 3600 }
+}
+
+/// A way the set can still end; `elo` = what it brings, nil while nothing is known.
 struct SetEnd: Equatable {
     let index: Int
     let percent: Int
     let elo: Int?
 
     var label: String { Bo3SetDistribution.labels[index] }
-    var eloText: String? { elo.map { $0 > 0 ? "+\($0)" : $0 < 0 ? "−\(-$0)" : "±0" } }
+    var eloText: String? { elo.map { Self.shown($0) } }
+
+    static func shown(_ elo: Int) -> String { elo > 0 ? "+\(elo)" : elo < 0 ? "−\(-elo)" : "±0" }
 
     static func of(_ blueWinChance: Double, _ elo: SetElo?) -> [SetEnd] {
-        let known = elo.flatMap { $0.stakes.count == 4 && !$0.inexact ? $0.stakes : nil }
+        let known = elo.flatMap { $0.stakes.count == 4 ? $0.stakes : nil }
         return Bo3SetDistribution.compute(blueGameWinChance: blueWinChance, score: elo?.score).values.enumerated()
             .filter { $0.element > 0 }
-            .map { SetEnd(index: $0.offset, percent: Int(($0.element * 100).rounded()), elo: known?[$0.offset]) }
+            .map { SetEnd(index: $0.offset, percent: Int(($0.element * 100).rounded()), elo: elo?.real ?? known?[$0.offset]) }
     }
 
     /// Chance to win the set now. A set that is over keeps the chance of its draft.
@@ -320,6 +347,8 @@ struct OverlayLook: Codable, Equatable {
     var reduceMotion = false
     /// Cards: 0 suggestions, 1 what happens next, 2 duels.
     var card = 0
+    /// Cards: every suggestion as a trading card with a frame in the colour of its brawler.
+    var trading = false
 
     init() {}
 
@@ -335,6 +364,7 @@ struct OverlayLook: Codable, Equatable {
         pickMessage = flag(.pickMessage, true)
         slimInMatch = flag(.slimInMatch, true)
         reduceMotion = flag(.reduceMotion, false)
+        trading = flag(.trading, false)
         card = min(2, max(0, (try? c.decodeIfPresent(Int.self, forKey: .card)) ?? 0))
     }
 }

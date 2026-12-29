@@ -483,17 +483,15 @@ private fun SetResult(eval: SlengineEvaluation, state: OverlayHudState) {
                 Text("${e.percent} %", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Box(Modifier.fillMaxWidth().height((120f * e.percent / top.percent).coerceAtLeast(4f).dp).clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)).background(colors[e.index]))
                 Text(e.label, color = if (e == top) SlesColors.TextPrimary else SlesColors.TextMuted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                if (e.elo != null) Text(signed(e.elo), color = signColor(e.elo.toDouble()), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                if (e.elo != null) Text(signFirst(e.eloText!!), color = signColor(e.elo.toDouble()), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
         state.eloEstimate?.let { e ->
-            // Below Masters the numbers would not be exact, so none stand there.
             if (e.inexact) Text("Elo " + t("ungenau", "inaccurate"), color = SlesColors.TextSecondary)
         }
     }
 }
 
-private fun signed(v: Int) = signFirst(if (v > 0) "+$v" else if (v < 0) "\u2212${-v}" else "0")
 private fun signColor(v: Double) = if (v > 0.0005) SlesColors.Green else if (v < -0.0005) SlesColors.Red else SlesColors.TextSecondary
 
 @Composable

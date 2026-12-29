@@ -30,6 +30,21 @@ final class SVGCanvas: HudCanvas {
     func save() { open.append(0) }
     func restore() { put(String(repeating: "</g>", count: open.removeLast())) }
     func rotate(_ degrees: CGFloat, around p: CGPoint) { put("<g transform=\"rotate(\(degrees) \(p.x) \(p.y))\">"); open[open.count - 1] += 1 }
+    func slant(_ a: CGFloat, _ b: CGFloat, _ c: CGFloat, _ d: CGFloat, around p: CGPoint) {
+        put("<g transform=\"translate(\(p.x) \(p.y)) matrix(\(a) \(b) \(c) \(d) 0 0) translate(\(-p.x) \(-p.y))\">")
+        open[open.count - 1] += 1
+    }
+    func shade(_ path: HudPath, from a: CGPoint, to b: CGPoint, _ colors: [UInt32], _ mix: HudMix) {
+        id += 1
+        let stops = colors.enumerated().map { "<stop offset=\"\(Double($0) / Double(colors.count - 1))\" stop-color=\"" + color($1).replacingOccurrences(of: "%", with: "stop") + "\"/>" }.joined()
+        put("<linearGradient id=\"g\(id)\" gradientUnits=\"userSpaceOnUse\" x1=\"\(a.x)\" y1=\"\(a.y)\" x2=\"\(b.x)\" y2=\"\(b.y)\">\(stops)</linearGradient>"
+            + shape(path, "fill=\"url(#g\(id))\"" + (mix == .normal ? "" : " style=\"mix-blend-mode:\(mix)\"")))
+    }
+    func light(_ o: CGPoint, _ far: CGFloat, _ color: UInt32, _ mix: HudMix) {
+        id += 1
+        let on = Double(color >> 24) / 255, stops = [(0.0, 1.0), (0.35, 0.72), (0.7, 0.22), (1, 0)].map { "<stop offset=\"\($0.0)\" stop-color=\"\(String(format: "#%06X", color & 0xFFFFFF))\" stop-opacity=\"\(on * $0.1)\"/>" }.joined()
+        put("<radialGradient id=\"g\(id)\" gradientUnits=\"userSpaceOnUse\" cx=\"\(o.x)\" cy=\"\(o.y)\" r=\"\(far)\">\(stops)</radialGradient><circle cx=\"\(o.x)\" cy=\"\(o.y)\" r=\"\(far)\" fill=\"url(#g\(id))\"" + (mix == .normal ? "" : " style=\"mix-blend-mode:\(mix)\"") + "/>")
+    }
     func clip(_ path: HudPath) {
         id += 1
         put("<clipPath id=\"c\(id)\">\(shape(path, ""))</clipPath><g clip-path=\"url(#c\(id))\">")
@@ -41,7 +56,7 @@ final class SVGCanvas: HudCanvas {
             + (dash.isEmpty ? "" : " stroke-dasharray=\"\(dash.map { "\($0)" }.joined(separator: " "))\"") + (round ? " stroke-linecap=\"round\" stroke-linejoin=\"round\"" : "")))
     }
     private func file(_ i: HudImage) -> String? {
-        switch i { case .portrait(let k): return pictures["p:" + k]; case .figure(let k): return pictures["f:" + k]; case .part(let u, let grey): return pictures[(grey ? "g:" : "b:") + (u as NSString).lastPathComponent] }
+        switch i { case .portrait(let k): return pictures["p:" + k]; case .figure(let k): return pictures["f:" + k]; case .part(let u, let grey): return pictures[(grey ? "g:" : "b:") + (u as NSString).lastPathComponent]; case .role(let r): return pictures["r:" + r.rawValue] }
     }
     func has(_ image: HudImage) -> Bool { file(image) != nil }
     func draw(_ image: HudImage, in r: CGRect, alpha: CGFloat) {

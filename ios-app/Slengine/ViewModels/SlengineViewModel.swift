@@ -241,8 +241,9 @@ final class SlengineViewModel: ObservableObject {
     }
 
     func refreshPiPOverlayMetadata() {
-        let est = accountService.lobbyEloEstimate
+        let est = accountService.shownEloEstimate
         pipController.activeLobbyPlayers = accountService.lobbyPlayers
+        pipController.lastSet = accountService.lastSet
         pipController.refreshEloOverlay(est?.compactSummary, elo: est?.setElo)
         pipController.activeEnglish = settings.english
         pipController.gear = accountService.activeAccount?.gear
@@ -324,7 +325,8 @@ final class SlengineViewModel: ObservableObject {
             BackgroundKeepAlive.shared.stop(reason: "broadcast")
         }
         // Keep live ELO stakes in sync BEFORE rendering the PiP frame!
-        if let est = accountService.lobbyEloEstimate {
+        pipController.lastSet = accountService.lastSet
+        if let est = accountService.shownEloEstimate {
             pipController.activeEloSummaryText = est.compactSummary
             pipController.activeElo = est.setElo
         }
@@ -892,7 +894,7 @@ final class SlengineViewModel: ObservableObject {
                 )
             }
             if !isSlengineBroadcastActive {
-                let est = accountService.lobbyEloEstimate
+                let est = accountService.shownEloEstimate
                 let livePayload = LiveBridgePayload.from(
                     draft: snapshot,
                     evaluation: result,

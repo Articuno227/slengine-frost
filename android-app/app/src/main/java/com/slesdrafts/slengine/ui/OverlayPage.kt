@@ -149,6 +149,14 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
                 }
                 1 -> {
                     item("size") { SizeCard(style, scale, covered, { scale = it }) { resize(it) } }
+                    if (style == OverlayStyle.KARTEN) item("trading") {
+                        Group(t("Karten", "Cards")) {
+                            Pair2(
+                                { m -> ChoiceCard(t("Schlicht", "Simple"), !settings.overlayTrading, m, settings.copy(overlayTrading = false), scale) { onUpdate { it.copy(overlayTrading = false) } } },
+                                { m -> ChoiceCard(t("Sammelkarten", "Trading cards"), settings.overlayTrading, m, settings.copy(overlayTrading = true), scale) { onUpdate { it.copy(overlayTrading = true) } } },
+                            )
+                        }
+                    }
                     if (style != OverlayStyle.PIP) item("pictures") {
                         Group(t("Vorschläge", "Suggestions")) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

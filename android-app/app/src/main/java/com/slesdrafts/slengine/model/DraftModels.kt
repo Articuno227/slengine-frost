@@ -397,6 +397,8 @@ data class SlengineSettings(
     val overlayMix: Boolean = false,
     /** Floating window: every brawler in the colour of its own icon, as a frame or behind the figure. */
     val overlayColors: Boolean = false,
+    /** Look "Cards": every suggestion as a trading card with a frame in the colour of its brawler. */
+    val overlayTrading: Boolean = false,
     /** Floating window: names of the brawlers next to their pictures. */
     val overlayNames: Boolean = true,
     /** Floating window and suggestions in the app: which Gadget and Star Power to take, grey = not owned (`BuildAdvice`). */
@@ -441,7 +443,7 @@ data class SlengineSettings(
 
     /** Everything on the overlay page as on the first day; the chosen look stays. */
     fun withDefaultOverlay() = SlengineSettings().let { d ->
-        copy(overlayFigures = d.overlayFigures, overlayMix = d.overlayMix, overlayColors = d.overlayColors, overlayNames = d.overlayNames, showBuild = d.showBuild, pickMessage = d.pickMessage, tapThrough = d.tapThrough,
+        copy(overlayFigures = d.overlayFigures, overlayMix = d.overlayMix, overlayColors = d.overlayColors, overlayTrading = d.overlayTrading, overlayNames = d.overlayNames, showBuild = d.showBuild, pickMessage = d.pickMessage, tapThrough = d.tapThrough,
             hideInMatch = d.hideInMatch, tapFade = d.tapFade, glass = d.glass, seeThrough = d.seeThrough, markGrid = d.markGrid, markStyle = d.markStyle, markDim = d.markDim, reduceMotion = d.reduceMotion)
     }
 
@@ -491,19 +493,29 @@ data class EloEstimate(
     val sourceLabel: String,
     /** Games won and lost so far in this set, "1:0"; null before the first one. */
     val setScore: String? = null,
-    /** Below Masters the game counts alone and in a team differently, so the numbers are only close. */
+    /** Below Masters the game counts alone and in a team differently, so the numbers are only close; the same without the lobby. */
     val inexact: Boolean = false,
+    /** What the finished set really brought, as soon as the profile shows it. */
+    val real: Int? = null,
 )
+
+/** The last finished set; [exact] = read from the profile, else worked out. [after] = Elo afterwards. */
+data class LastSet(val score: String, val elo: Int, val exact: Boolean, val after: Int?, val atMs: Long) {
+    val won get() = Bo3.LABELS.indexOf(score) < 2
+    val eloText get() = SetEnd.shown(elo)
+}
 
 /** A way the set can still end; [elo] = what it brings, null while the lobby is unknown. */
 data class SetEnd(val index: Int, val percent: Int, val elo: Int?) {
     val label get() = Bo3.LABELS[index]
-    val eloText get() = elo?.let { if (it > 0) "+$it" else if (it < 0) "\u2212${-it}" else "\u00B10" }
+    val eloText get() = elo?.let(::shown)
 
     companion object {
+        fun shown(elo: Int) = if (elo > 0) "+$elo" else if (elo < 0) "\u2212${-elo}" else "\u00B10"
+
         fun of(blueWinChance: Double, elo: EloEstimate?): List<SetEnd> =
             Bo3.distribution(blueWinChance, elo?.setScore).withIndex().filter { it.value > 0 }
-                .map { (i, p) -> SetEnd(i, Math.round(p * 100).toInt(), elo?.stakes?.takeIf { it.size == 4 && !elo.inexact }?.get(i)) }
+                .map { (i, p) -> SetEnd(i, Math.round(p * 100).toInt(), elo?.real ?: elo?.stakes?.takeIf { it.size == 4 }?.get(i)) }
 
         /** Chance to win the set now. A set that is over keeps the chance of its draft. */
         fun bluePercent(blueWinChance: Double, elo: EloEstimate?): Int =
@@ -526,6 +538,7 @@ data class OverlayHudState(
     val evaluation: SlengineEvaluation? = null,
     val pickHistory: List<PickHistoryEntry> = emptyList(),
     val eloEstimate: EloEstimate? = null,
+    val lastSet: LastSet? = null,
     val settings: SlengineSettings = SlengineSettings(),
     val account: ConnectedAccount? = null,
     val isEvaluating: Boolean = false,
@@ -541,5 +554,7 @@ data class OverlayHudState(
 ) {
     /** How the set can still end. */
     val setEnds: List<SetEnd> get() = SetEnd.of(evaluation?.blueWinChance ?: .5, eloEstimate)
+    /** The set of this draft is over: won or lost; null while it can still be played. */
+    val setWon: Boolean? get() = eloEstimate?.setScore?.let(Bo3.LABELS::indexOf)?.takeIf { it >= 0 }?.let { it < 2 }
     val setBluePercent: Int? get() = evaluation?.let { SetEnd.bluePercent(it.blueWinChance, eloEstimate) }
 }

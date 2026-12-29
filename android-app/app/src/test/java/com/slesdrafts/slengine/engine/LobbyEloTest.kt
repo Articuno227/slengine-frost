@@ -68,10 +68,35 @@ class LobbyEloTest {
         fun at(elo: Int) = LobbyElo.parse("""{"stand":"0:1","spieler":[{"wir":true,"ich":true,"elo":$elo},{"wir":false,"elo":9000}]}""", null).inexact
         assertTrue(at(8249))
         assertFalse(at(8250))
-        // No numbers then, in none of the looks.
-        assertTrue(SetEnd.of(.55, LobbyElo.parse("""{"stand":"0:1","spieler":[{"wir":true,"ich":true,"elo":7000},{"wir":false,"elo":9000}]}""", null).let { com.slesdrafts.slengine.model.EloEstimate(it.stakes!!, true, "", setScore = it.setScore, inexact = it.inexact) }).all { it.elo == null })
+        // The numbers stand there all the same, marked as close.
+        val rough = LobbyElo.parse("""{"stand":"0:1","spieler":[{"wir":true,"ich":true,"elo":7000},{"wir":false,"elo":7000}]}""", null)
+            .let { EloEstimate(it.stakes!!, true, "", setScore = it.setScore, inexact = it.inexact) }
+        assertEquals(listOf("+98", "\u221297", "\u2212106"), SetEnd.of(.55, rough).map { it.eloText })
         // The own account counts, not the team.
         assertTrue(LobbyElo.parse("""{"elo":7000,"spieler":[{"wir":true,"elo":9000},{"wir":false,"elo":9000}]}""", null).inexact)
+    }
+
+    /** The real number only if it fits to the result, else the one worked out. */
+    @Test
+    fun whatTheSetBrought() {
+        val stakes = listOf(107, 98, -97, -106)
+        assertEquals(104 to true, LobbyElo.result("2:1", 9000, 9104, stakes))
+        assertEquals(-95 to true, LobbyElo.result("1:2", 9000, 8905, stakes))
+        // The profile is late, unknown, or shows another set.
+        assertEquals(98 to false, LobbyElo.result("2:1", 9000, 9000, stakes))
+        assertEquals(98 to false, LobbyElo.result("2:1", null, 9104, stakes))
+        assertEquals(98 to false, LobbyElo.result("2:1", 9000, 8900, stakes))
+        assertEquals(-106 to false, LobbyElo.result("0:2", 9000, 7000, stakes))
+        assertNull(LobbyElo.result("1:1", 9000, 9104, stakes))
+        assertNull(LobbyElo.result(null, 9000, 9104, stakes))
+        assertNull(LobbyElo.result("2:0", 9000, 9000, null))
+        // Then only this number stands there, without the mark.
+        val over = SetEnd.of(.55, EloEstimate(stakes, true, "", "2:1", inexact = false, real = 104))
+        assertEquals(listOf("+104"), over.map { it.eloText })
+        assertEquals(true, com.slesdrafts.slengine.model.OverlayHudState(eloEstimate = EloEstimate(stakes, true, "", "2:1")).setWon)
+        assertNull(com.slesdrafts.slengine.model.OverlayHudState(eloEstimate = EloEstimate(stakes, true, "", "1:1")).setWon)
+        assertEquals(9104, LobbyElo.parse("""{"elo":9104,"spieler":[]}""", 100).myElo)
+        assertNull(LobbyElo.parse("""{"elo":null,"spieler":[]}""", 100).myElo)
     }
 
     @Test

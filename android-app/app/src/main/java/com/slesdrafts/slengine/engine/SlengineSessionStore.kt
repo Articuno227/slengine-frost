@@ -142,7 +142,8 @@ object SlengineSessionStore {
         _state.value = OverlayHudState(
             settings = settings,
             account = accountService.activeAccount,
-            eloEstimate = accountService.lobbyEloEstimate,
+            eloEstimate = accountService.shownEloEstimate,
+            lastSet = accountService.lastSet,
             comfortKeys = archive.comfortKeys,
             savedDrafts = archive.drafts
         )
@@ -247,7 +248,7 @@ object SlengineSessionStore {
                     pickHistory = emptyList(),
                     evaluation = null,
                     newDraftBannerMap = MapCatalog.shownName(effectiveSnap.mapKey, effectiveSnap.mapName),
-                    eloEstimate = accountService.lobbyEloEstimate
+                    eloEstimate = accountService.shownEloEstimate
                 )
             }
             scope.launch {
@@ -281,8 +282,8 @@ object SlengineSessionStore {
         val picks = effectiveSnap.totalPicks
         if (accountService.activeAccount != null && ((picks >= 4 && polledPickCount == 0) || (picks == 6 && polledPickCount < 6))) {
             polledPickCount = picks
-            accountService.startPostMatchPolling(scope, effectiveSnap, onResult = { won, score -> draftShare.result(effectiveSnap, won, score) }) { est, status ->
-                _state.update { it.copy(eloEstimate = est?.takeIf { e -> e.isExactLobby }, statusText = status ?: it.statusText) }
+            accountService.startPostMatchPolling(scope, effectiveSnap, onResult = { won, score -> draftShare.result(effectiveSnap, won, score) }) { _, status ->
+                _state.update { it.copy(eloEstimate = accountService.shownEloEstimate, lastSet = accountService.lastSet, account = accountService.activeAccount ?: it.account, statusText = status ?: it.statusText) }
             }
         }
 
@@ -386,7 +387,7 @@ object SlengineSessionStore {
         lastDraftMapKey = map.key
         accountService.stopPolling()
         accountService.markDraftStarted()
-        _state.update { it.copy(snapshot = next, evaluation = null, pickHistory = emptyList(), eloEstimate = accountService.lobbyEloEstimate) }
+        _state.update { it.copy(snapshot = next, evaluation = null, pickHistory = emptyList(), eloEstimate = accountService.shownEloEstimate) }
         triggerEvaluate(next, force = true)
     }
 
@@ -421,7 +422,7 @@ object SlengineSessionStore {
         saveSettings(updated)
         SlesLang.set(updated.language)
         accountService.syncFallbackRank(updated.rankBlue)
-        _state.update { it.copy(settings = updated, eloEstimate = accountService.lobbyEloEstimate) }
+        _state.update { it.copy(settings = updated, eloEstimate = accountService.shownEloEstimate) }
         _state.value.snapshot?.let { triggerEvaluate(it, force = false) }
     }
 
@@ -429,7 +430,7 @@ object SlengineSessionStore {
         val res = accountService.connect(rawTag)
         res.onSuccess { acc ->
             polledPickCount = 0
-            _state.update { it.copy(account = acc, eloEstimate = accountService.lobbyEloEstimate) }
+            _state.update { it.copy(account = acc, eloEstimate = accountService.shownEloEstimate, lastSet = accountService.lastSet) }
             _state.value.snapshot?.let { triggerEvaluate(it, force = true) }
         }
         return res
@@ -440,7 +441,7 @@ object SlengineSessionStore {
         val acc = accountService.activeAccount ?: return false
         if (onlyIfOld && System.currentTimeMillis() - acc.loadedAtMs < REFRESH_ACCOUNT_MS) return false
         val new = accountService.connect(acc.tag, refresh = true).getOrNull() ?: return false
-        _state.update { if (it.account?.tag == new.tag) it.copy(account = new, eloEstimate = accountService.lobbyEloEstimate) else it }
+        _state.update { if (it.account?.tag == new.tag) it.copy(account = new, eloEstimate = accountService.shownEloEstimate) else it }
         _state.value.snapshot?.let { triggerEvaluate(it, force = false) }
         return true
     }
@@ -449,7 +450,7 @@ object SlengineSessionStore {
 
     fun disconnectAccount() {
         accountService.disconnect()
-        _state.update { it.copy(account = null, eloEstimate = accountService.lobbyEloEstimate) }
+        _state.update { it.copy(account = null, eloEstimate = accountService.shownEloEstimate, lastSet = null) }
         _state.value.snapshot?.let { triggerEvaluate(it, force = true) }
     }
 
@@ -688,6 +689,7 @@ object SlengineSessionStore {
             put("compactOverlay", s.compactOverlay)
             put("overlayFigures", s.overlayFigures)
             put("overlayMix", s.overlayMix)
+            put("overlayTrading", s.overlayTrading)
             put("hideInMatch", s.hideInMatch)
             put("overlayColors", s.overlayColors)
             put("overlayNames", s.overlayNames)
@@ -733,6 +735,7 @@ object SlengineSessionStore {
                 compactOverlay = o.optBoolean("compactOverlay", false),
                 overlayFigures = o.optBoolean("overlayFigures", false),
                 overlayMix = o.optBoolean("overlayMix", false),
+                overlayTrading = o.optBoolean("overlayTrading", false),
                 hideInMatch = o.optBoolean("hideInMatch", true),
                 overlayColors = o.optBoolean("overlayColors", false),
                 overlayNames = o.optBoolean("overlayNames", true),

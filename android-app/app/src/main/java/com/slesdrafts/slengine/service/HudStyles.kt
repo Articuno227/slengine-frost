@@ -29,6 +29,7 @@ import com.slesdrafts.slengine.vision.core.DraftAreas
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlin.math.tan
 
@@ -135,6 +136,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
     private val colors get() = hud.state.settings.overlayColors
     /** The figure leans out of the tile of its flat icon. */
     private val mix get() = figures && hud.state.settings.overlayMix
+    private val trading get() = hud.state.settings.overlayTrading
     private val fresh: PickHistoryEntry? get() = hud.freshGrade
 
     // ── What to show ──
@@ -155,7 +157,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
         val blueNow = eval?.bluePercent ?: 50
         if (snap?.phase == DraftPhase.FINISHED && eval != null) {
             val set = SetEnd.bluePercent(eval.blueWinChance, s.eloEstimate)
-            return HudModel(HudModel.Mode.DONE, hud.verdict(set), "", "", white, false, set, emptyList(), null)
+            return HudModel(HudModel.Mode.DONE, hud.setTitle(set), "", "", white, false, set, emptyList(), null)
         }
         val ban = snap?.phase == DraftPhase.BAN
         val same = eval != null && (ban || eval.activeTeam == snap!!.currentTurnTeam)
@@ -362,10 +364,10 @@ internal class HudStyles(private val hud: FloatingHudView) {
         return type.measureText(s)
     }
 
-    private fun picture(key: String, clip: Path, r: RectF, focusY: Float = .3f, alpha: Int = 255, radius: Float = 0f, skew: Float = 0f, own: Boolean = false) {
+    private fun picture(key: String, clip: Path, r: RectF, focusY: Float = .3f, alpha: Int = 255, radius: Float = 0f, skew: Float = 0f, own: Boolean = false, bare: Boolean = false) {
         val k = BrawlerCatalog.canonicalKey(key)
         // Cut to a band the frame would be lost, so there it stays the plain picture.
-        val bmp = if (skew == 0f) hud.portrait(k) else hud.bitmap("b:$k")
+        val bmp = if (skew == 0f && !bare) hud.portrait(k) else hud.bitmap("b:$k")
         c.save()
         c.clipPath(clip)
         if (alpha > 0) c.drawColor(el)
@@ -473,27 +475,87 @@ internal class HudStyles(private val hud: FloatingHudView) {
         kit(key, left + nw + gap, cy, s)
     }
 
-    /** One line of the plan: word, picture, name, whom it is about, and the points of the duel. */
-    private fun planLine(row: DraftPlan.Row, r: RectF, wordW: Float, s: Float, size: Float) {
-        val cy = r.centerY()
-        text(hud.planWord(row.kind), r.left, cy, size, planColor(row), room = wordW - 6f, low = .7f)
-        icon(row.key, square(r.left + wordW + s / 2, cy, s), 6f)
-        val value = hud.formatPoints(row.points / 100)
-        var right = r.right - text(value, r.right, cy, size, if (row.points > 0) green else red, Paint.Align.RIGHT) - 6f
-        row.other?.let { round(it, right - s * .42f, cy, s * .84f, blue); right -= s * .84f + 5f }
-        val x = r.left + wordW + s + 6f
-        if (named) text(BrawlerCatalog.displayName(row.key), x, cy, size + .5f, white, room = right - x, low = .7f)
+    private fun duelColor(p: DraftPlan.Pair) = if (p.good) green else if (p.bad) red else white
+
+    /**
+     * Ours, an arrow, theirs: who goes on whom. The arrow grows out of ours and brings theirs along.
+     * [down]: one below the other. [n] = its place in the row. Takes [duelW] × [s].
+     */
+    private fun duel(p: DraftPlan.Pair, x: Float, y: Float, s: Float, n: Int, down: Boolean = false) {
+        val gap = s * GAP
+        val t = hud.motion.rise("duel ${p.blue} ${p.red}", n)
+        val color = duelColor(p)
+        icon(p.blue, RectF(x, y, x + s, y + s), s * .26f, if (p.own) white else blue)
+        val from = (if (down) y else x) + s + gap * .2f
+        val tip = from + gap * .62f * t
+        val mid = (if (down) x else y) + s / 2
+        val head = s * .15f
+        stroke.color = color
+        stroke.strokeWidth = max(1.6f, s * .085f)
+        stroke.strokeCap = Paint.Cap.ROUND
+        stroke.strokeJoin = Paint.Join.ROUND
+        c.drawPath(Path().apply {
+            if (down) { moveTo(mid, from); lineTo(mid, tip); moveTo(mid - head, tip - head); lineTo(mid, tip); lineTo(mid + head, tip - head) }
+            else { moveTo(from, mid); lineTo(tip, mid); moveTo(tip - head, mid - head); lineTo(tip, mid); lineTo(tip - head, mid + head) }
+        }, stroke)
+        stroke.strokeCap = Paint.Cap.BUTT
+        stroke.strokeJoin = Paint.Join.MITER
+        if (t <= 0f) return
+        val at = s + gap - gap * .5f * (1f - t)
+        icon(p.red, if (down) RectF(x, y + at, x + s, y + at + s) else RectF(x + at, y, x + at + s, y + s), s * .26f, red, (255 * t).toInt())
     }
 
-    private fun planColor(row: DraftPlan.Row) = when (row.kind) { DraftPlan.Kind.TARGET -> green; DraftPlan.Kind.AVOID -> red; else -> white }
+    private fun duelW(s: Float) = s * (2 + GAP)
 
-    /** The same as a small column: the picture (with its opponent), the word below. */
-    private fun planCol(row: DraftPlan.Row, cx: Float, top: Float, h: Float, w: Float, s: Float = 22f) {
-        val y = top + h * .36f
-        val foe = row.other
-        if (foe == null) icon(row.key, square(cx, y, s), 6f)
-        else { round(foe, cx + s * .52f, y, s * .86f, blue); icon(row.key, square(cx - s * .42f, y, s), 6f) }
-        text(hud.planWord(row.kind), cx, top + h * .8f, 10f, planColor(row), Paint.Align.CENTER, w - 4f, .7f, bold)
+    /** Whom the player keeps away from: struck through. */
+    private fun avoided(key: String, r: RectF) {
+        icon(key, r, r.width() * .26f, 0, 150)
+        stroke.color = red
+        stroke.strokeWidth = max(1.8f, r.width() * .09f)
+        stroke.strokeCap = Paint.Cap.ROUND
+        c.drawLine(r.left + r.width() * .1f, r.bottom - r.height() * .1f, r.right - r.width() * .1f, r.top + r.height() * .1f, stroke)
+        stroke.strokeCap = Paint.Cap.BUTT
+        c.drawRoundRect(r, r.width() * .26f, r.width() * .26f, stroke)
+    }
+
+    /** All three duels in one line and whom to avoid, as large as the line allows, at most [most]. */
+    private fun duelRow(plan: DraftPlan, r: RectF, most: Float) {
+        val n = plan.pairs.size
+        val word = plan.avoid?.let { width(tx("Meiden", "Avoid"), 10.5f, bold) + 5f } ?: 0f
+        fun fit(avoid: Boolean, word: Float) = min(min(most, r.height()), (r.width() - 12f * (n - 1 + if (avoid) 1 else 0) - word) / (n * (2 + GAP) + if (avoid) 1f else 0f))
+        var avoid = plan.avoid != null
+        var w = word
+        if (avoid && fit(true, w) < most * .9f) w = 0f
+        if (avoid && fit(true, w) < min(16f, most)) avoid = false
+        if (!avoid) w = 0f
+        val s = fit(avoid, w)
+        val parts = n + if (avoid) 1 else 0
+        val gap = min(30f, (r.width() - n * duelW(s) - (if (avoid) s + w else 0f)) / max(1, parts - 1))
+        var x = r.left
+        val y = r.centerY() - s / 2
+        plan.pairs.forEachIndexed { i, p ->
+            if (i > 0) rule(x - gap / 2, y + 2f, y + s - 2f)
+            duel(p, x, y, s, i)
+            x += duelW(s) + gap
+        }
+        if (avoid) {
+            rule(x - gap / 2, y + 2f, y + s - 2f)
+            if (w > 0f) text(tx("Meiden", "Avoid"), x, r.centerY(), 10.5f, muted, face = bold)
+            avoided(plan.avoid!!, RectF(x + w, y, x + w + s, y + s))
+        }
+    }
+
+    /** One duel per row with names and points. */
+    private fun duelList(plan: DraftPlan, r: RectF) {
+        val h = min(27f, r.height() / plan.pairs.size)
+        val s = h - 4f
+        plan.pairs.forEachIndexed { i, p ->
+            val y = r.top + i * h
+            val cy = y + h / 2
+            duel(p, r.left, y + 2f, s, i)
+            val value = text(hud.formatPoints(p.points / 100), r.right, cy, 13f, duelColor(p), Paint.Align.RIGHT)
+            if (named) text(BrawlerCatalog.displayName(p.blue) + " \u203A " + BrawlerCatalog.displayName(p.red), r.left + duelW(s) + 9f, cy, 12.5f, if (p.own) white else muted, room = r.width() - duelW(s) - value - 16f, low = .75f, face = if (p.own) heavy else bold)
+        }
     }
 
     /** One row per teammate: brawler, name and build; the own one stands out if it is known. */
@@ -539,25 +601,6 @@ internal class HudStyles(private val hud: FloatingHudView) {
                 icon(b.key, square(r.left + s / 2, cy, s), s * .25f)
                 hud.drawBuild(c, b.parts, r.left + s * 1.3f, cy, s, 1f, 1f)
             }
-        }
-    }
-
-    /** The hints in one line, word and picture. */
-    private fun planShort(plan: DraftPlan, r: RectF, s: Float, size: Float) {
-        val n = plan.rows.size
-        fun faces(row: DraftPlan.Row) = s + 5f + if (row.other != null) s * .84f + 2f else 0f
-        val free = r.width() - 8f * (n - 1) - plan.rows.sumOf { faces(it).toDouble() }.toFloat()
-        val words = plan.rows.map { width(hud.planWord(it.kind), size) }
-        val k = min(1f, free / words.sum())
-        val spare = if (n > 1) max(0f, free - words.sum()) / (n - 1) else 0f
-        var x = r.left
-        plan.rows.forEachIndexed { i, row ->
-            text(hud.planWord(row.kind), x, r.centerY(), size * k, planColor(row))
-            x += words[i] * k + 5f
-            icon(row.key, square(x + s / 2, r.centerY(), s), 6f)
-            x += s
-            row.other?.let { round(it, x + 2f + s * .42f, r.centerY(), s * .84f, blue); x += 2f + s * .84f }
-            x += 8f + spare
         }
     }
 
@@ -843,39 +886,57 @@ internal class HudStyles(private val hud: FloatingHudView) {
     }
 
     private fun ends(): List<SetEnd> = hud.state.setEnds
-    /** Below Masters no numbers stand there, only that they would not be exact. */
+    /** Below Masters and without the lobby the numbers are only close, and that stands beside them. */
     private fun inexact() = hud.state.eloEstimate?.inexact == true
-    private fun eloKnown() = inexact() || ends().any { it.elo != null }
+    private fun eloKnown() = ends().any { it.elo != null }
+    private val over get() = hud.state.setWon != null
 
-    /** What stands at "2:0": the Elo as soon as the lobby is known, else the chance. */
-    private fun worth(e: SetEnd) = e.eloText ?: "${e.percent}%"
+    /** What stands at "2:0": the Elo as soon as it is known, else the chance. What the set brought counts up once. */
+    private fun worth(e: SetEnd): String {
+        val elo = e.elo ?: return "${e.percent}%"
+        if (!over) return e.eloText!!
+        return SetEnd.shown(hud.motion.glide("brought", floatArrayOf(elo.toFloat()), floatArrayOf(0f))[0].roundToInt())
+    }
     private fun worthColor(e: SetEnd) = e.elo?.let { if (it > 0) green else if (it < 0) red else white } ?: white
     private fun inexactWord() = tx("ungenau", "inaccurate")
+    /** "2:1", and at the end the Elo afterwards. */
+    private fun endLabel(e: SetEnd) = e.label + (hud.state.lastSet?.after?.takeIf { over && hud.state.eloEstimate?.real != null }?.let { " · $it" } ?: "")
 
-    /** The Elo of every end still possible as columns of a bar, below Masters one with the hint. */
-    private fun eloCols(w: Float): List<Col> = if (inexact()) listOf(Col(INEXACT) { r ->
+    /** The Elo of every end still possible as columns of a bar; the first says if they are not exact. */
+    private fun eloCols(w: Float): List<Col> = listOfNotNull(if (!inexact()) null else Col(min(w, INEXACT)) { r ->
         text("Elo", r.centerX(), r.top + 13f, 11.5f, muted, Paint.Align.CENTER, face = bold)
-        text(inexactWord(), r.centerX(), r.top + 29f, 13f, white, Paint.Align.CENTER, r.width() - 8f, .7f, bold)
-    }) else ends().map { e -> Col(w) { r ->
-        text(e.label, r.centerX(), r.top + 13f, 11.5f, muted, Paint.Align.CENTER, face = bold)
-        text(worth(e), r.centerX(), r.top + 29f, 14f, worthColor(e), Paint.Align.CENTER, r.width() - 4f)
+        text(inexactWord(), r.centerX(), r.top + 29f, 11f, muted, Paint.Align.CENTER, r.width() - 5f, .7f, bold)
+    }) + ends().map { e -> Col(if (over) 96f else w) { r ->
+        text(endLabel(e), r.centerX(), r.top + 13f, 11.5f, muted, Paint.Align.CENTER, r.width() - 4f, face = bold)
+        text(worth(e), r.centerX(), r.top + 29f, if (over) 17f else 14f, worthColor(e), Paint.Align.CENTER, r.width() - 4f, counts = over)
     } }
 
     /** The same in a field of its own. */
     private fun eloGrid(r: RectF, size: Float) {
-        val y = r.centerY()
-        if (inexact()) {
-            text("Elo", r.centerX(), y - size * .58f, size * .85f, muted, Paint.Align.CENTER, face = bold)
-            text(inexactWord(), r.centerX(), y + size * .58f, size, white, Paint.Align.CENTER, r.width() - 6f, face = bold)
-            return
-        }
+        val rough = inexact()
+        val y = r.centerY() - if (rough) size * .52f else 0f
         val list = ends()
         val step = r.width() / list.size
+        val big = if (over) size * 1.5f else size
         list.forEachIndexed { i, e ->
             val x = r.left + (i + .5f) * step
-            text(e.label, x, y - size * .58f, size * .85f, muted, Paint.Align.CENTER, face = bold)
-            text(worth(e), x, y + size * .58f, size, worthColor(e), Paint.Align.CENTER, step - 3f)
+            text(endLabel(e), x, y - big * .58f, size * .85f, muted, Paint.Align.CENTER, step - 3f, face = bold)
+            text(worth(e), x, y + size * .58f, big, worthColor(e), Paint.Align.CENTER, step - 3f, counts = over)
         }
+        if (rough) text("Elo " + inexactWord(), r.centerX(), y + size * 1.62f, size * .78f, muted, Paint.Align.CENTER, r.width() - 6f, face = bold)
+    }
+
+    /** Below the title while nothing runs: the last set with its Elo, else what to do. */
+    private fun below(m: HudModel, x: Float, cy: Float, size: Float, room: Float, align: Paint.Align = Paint.Align.LEFT) {
+        val last = hud.resting()
+        if (last == null) { text(m.sub, x, cy, size, if (hud.state.evaluationError != null) red else muted, align, room, face = bold); return }
+        val label = tx("Letzter Satz", "Last set") + " ${last.score}"
+        val value = hud.lastElo(last)
+        val k = min(1f, room / (width(label, size, bold) + 6f + width(value, size + 1.5f)))
+        val lw = width(label, size * k, bold)
+        val left = if (align == Paint.Align.CENTER) x - (lw + 6f * k + width(value, (size + 1.5f) * k)) / 2 else x
+        text(label, left, cy, size * k, muted, face = bold)
+        text(value, left + lw + 6f * k, cy, (size + 1.5f) * k, if (last.elo > 0) green else if (last.elo < 0) red else white)
     }
     private fun outcomeColor(i: Int) = intArrayOf(blue, Color.parseColor("#FF9CC3FF"), Color.parseColor("#FFFFB0BC"), red)[i]
 
@@ -927,6 +988,21 @@ internal class HudStyles(private val hud: FloatingHudView) {
                 icon(msg.brawlerKey, square(b / 2, iy, s), ring = if (msg.team == TeamColor.BLUE) blue else red, own = hud.isOwnPick(msg))
                 if (!dock) label(hud.formatPoints(msg.shownPoints / 100.0), b / 2, b - 8f)
             }
+            m.mode == HudModel.Mode.DONE && hud.plan() != null -> {
+                // Three columns: ours above, theirs below; in the dock also whom to avoid.
+                val plan = hud.plan()!!
+                val duels = plan.pairs.size
+                val n = duels + if (dock && plan.avoid != null) 1 else 0
+                val d = if (dock) 23.5f else 29f
+                val step = (b - 16f - d) / max(1, n - 1)
+                val top = (h - duelW(d)) / 2 + if (figures) OUT / 2 else 0f
+                plan.pairs.forEachIndexed { i, p -> duel(p, 8f + i * step, top, d, i, down = true) }
+                if (n > duels) {
+                    rule(8f + 3 * step - (step - d) / 2, top + 4f, top + duelW(d) - 4f)
+                    avoided(plan.avoid!!, RectF(8f + 3 * step, top + 8f, 8f + 3 * step + d, top + 8f + d))
+                    text(tx("Meiden", "Avoid"), 8f + 3 * step + d / 2, top + d + 19f, 9f, muted, Paint.Align.CENTER, step - 2f, .7f, bold)
+                }
+            }
             m.mode == HudModel.Mode.DONE -> {
                 percent(blueOf(m), b / 2, if (dock) 30f else 34f, if (dock) 40f else 34f, blue, Paint.Align.CENTER)
                 text(tx("Satz", "Set"), b / 2, if (dock) 58f else 66f, 12f, muted, Paint.Align.CENTER, b - 10f, face = bold)
@@ -955,25 +1031,24 @@ internal class HudStyles(private val hud: FloatingHudView) {
             notice != null -> { drawNotice(bar, notice!!, 13f); return }
             msg != null -> message(inner, msg, false)
             m.mode == HudModel.Mode.WAIT -> waiting(inner, m)
-            m.mode == HudModel.Mode.DONE && eloKnown() -> {
-                // The first game is over: now it counts what the set brings.
-                val n = ends().size
-                // The island has room for the Elo only, so it gets all of it.
-                val cols = if (!dock) eloCols(min(52f, (inner.width() - 6f) / n)) else eloCols(46f) + hud.plan()?.rows.orEmpty().map { row -> Col(if (row.other != null) 58f else 50f) { r -> planCol(row, r.centerX(), r.top, r.height(), r.width()) } }
-                val end = drawColumns(cols, inner, inner.width() - 6f)
-                if (end - inner.left > 70f) text(m.title, bar.left + 10f, cy, 15f, white, room = end - bar.left - 16f, low = .6f)
-            }
-            m.mode == HudModel.Mode.DONE && hud.plan() != null -> {
-                // The build first, then as many hints as there is room for.
-                val any = anyBuild
-                val parts = hud.ownBuild()?.second?.size ?: 0
-                val size = if (dock) 29f else 24f
-                val own = if (any) (if (dock) 330f else 250f) else if (parts == 0) 0f else parts * (size + 5f) + (if (dock) 118f else 9f)
-                val cols = hud.plan()!!.rows.map { row -> Col(if (row.other != null) 58f else 50f) { r -> planCol(row, r.centerX(), r.top, r.height(), r.width()) } }
-                val end = drawColumns(cols, inner, inner.width() - own)
-                if (any) trio(RectF(inner.left + 4f, inner.top + 4f, end - 4f, inner.bottom - 4f))
-                else if (parts > 0) build(RectF(inner.left + 10f, inner.top + 4f, end - 6f, inner.bottom - 4f), size, words = dock)
-                else if (end - inner.left > 70f) text(m.title, bar.left + 10f, cy, 15f, white, room = end - bar.left - 16f, low = .6f)
+            m.mode == HudModel.Mode.DONE && (eloKnown() || hud.plan() != null) -> {
+                // The duels stand in the block, so the chance moves in here. Until the first game is over the builds
+                // count, then what the set brings.
+                var left = inner.left
+                if (hud.plan() != null) {
+                    percent(blueOf(m), left + 27f, inner.top + 15f, 16f, blue, Paint.Align.CENTER)
+                    text(tx("Satz", "Set"), left + 27f, inner.top + 32f, 10f, muted, Paint.Align.CENTER, 48f, face = bold)
+                    left += 54f
+                    rule(left, inner.top + 9f, inner.bottom - 9f)
+                }
+                val rest = RectF(left + 6f, inner.top + 4f, inner.right - 4f, inner.bottom - 4f)
+                if (eloKnown()) {
+                    val n = ends().size + if (inexact()) 1 else 0
+                    val end = drawColumns(eloCols(if (dock) 50f else min(52f, (inner.right - left - 6f) / n)), inner, inner.right - left - 2f)
+                    if (end - left > 60f) text(m.title, left + 10f, cy, 15f, white, room = end - left - 16f, low = .6f)
+                } else if (anyBuild) trio(rest)
+                else if (hud.ownBuild() != null) build(rest, 29f, words = dock)
+                else text(m.title, left + 10f, cy, 15f, white, room = inner.right - left - 16f, low = .6f)
             }
             m.mode == HudModel.Mode.DONE && anyBuild -> trio(RectF(inner.left + 4f, inner.top + 4f, inner.right - 4f, inner.bottom - 4f))
             m.mode == HudModel.Mode.DONE && hud.ownBuild() != null -> build(RectF(inner.left + 10f, inner.top + 4f, inner.right - 6f, inner.bottom - 4f), 29f)
@@ -1019,7 +1094,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
     private fun waiting(r: RectF, m: HudModel) {
         val two = m.sub.isNotEmpty()
         text(m.title, r.left + 10f, if (two) r.centerY() - 8f else r.centerY(), 13.5f, if (m.calculating) green else white, room = r.width() - 16f)
-        if (two) text(m.sub, r.left + 10f, r.centerY() + 9f, 10.5f, if (hud.state.evaluationError != null) red else muted, room = r.width() - 16f, face = bold)
+        if (two) below(m, r.left + 10f, r.centerY() + 9f, 10.5f, r.width() - 16f)
     }
 
     // ── Side rail: fills the gap between the picks and the list of brawlers ──
@@ -1045,14 +1120,13 @@ internal class HudStyles(private val hud: FloatingHudView) {
             HudModel.Mode.DONE -> {
                 text(tx("Satz", "Set"), cx, 26f, 11f, muted, Paint.Align.CENTER, 37f, face = bold)
                 val plan = hud.plan()
-                if (plan != null) plan.rows.forEachIndexed { i, row ->
-                    val y = 142f + i * 56f
-                    if (i > 0) ruleAt(y - 3f)
-                    if (row.other == null) icon(row.key, square(cx, y + 17f, 27f), 7f)
-                    else { round(row.other, cx + 9f, y + 21f, 18f, blue); icon(row.key, square(cx - 6f, y + 14f, 21f), 6f) }
-                    text(hud.planWord(row.kind), cx, y + 40f, 10.5f, planColor(row), Paint.Align.CENTER, 37f, .7f, bold)
+                if (plan != null) plan.pairs.forEachIndexed { i, p ->
+                    val y = 138f + i * 56f
+                    if (i > 0) ruleAt(y - 3.5f)
+                    duel(p, cx - 9.5f, y, 19f, i, down = true)
                 }
-                else ends().forEachIndexed { i, e ->
+                // What the set brought stands beside it.
+                else if (!over) ends().forEachIndexed { i, e ->
                     val y = 158f + i * 36f
                     ruleAt(y - 18f)
                     text(e.label, cx, y - 7f, 13f, outcomeColor(e.index), Paint.Align.CENTER)
@@ -1114,7 +1188,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
             msg != null -> message(inner, msg, false)
             m.mode == HudModel.Mode.WAIT -> {
                 lines(m.title, 51f, 74f, 13.5f, 118f, if (m.calculating) green else white)
-                if (m.sub.isNotEmpty()) text(m.sub, 51f, 114f, 10.5f, muted, room = 118f, face = bold)
+                if (m.sub.isNotEmpty()) below(m, 51f, 114f, 10.5f, 118f)
             }
             m.mode == HudModel.Mode.DONE -> {
                 if (eloKnown()) {
@@ -1199,7 +1273,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
         if (m.mode == HudModel.Mode.WAIT) {
             glyph(Glyph.Scan, 184f, 74f, 34f, if (m.calculating) green else muted)
             text(m.title, 184f, 116f, 16f, if (m.calculating) green else white, Paint.Align.CENTER, 330f)
-            text(m.sub, 184f, 138f, 11.5f, if (hud.state.evaluationError != null) red else muted, Paint.Align.CENTER, 330f, face = bold)
+            below(m, 184f, 138f, 11.5f, 330f, Paint.Align.CENTER)
         } else {
             val head = if (m.mode == HudModel.Mode.BAN) "${m.title} · ${m.sub}" else if (m.mode == HudModel.Mode.DONE) (if (inexact()) "Elo " + inexactWord() else tx("Draft fertig", "Draft done")) else m.title
             text(snap?.let { com.slesdrafts.slengine.model.MapCatalog.shownName(it.mapKey, it.mapName) }.orEmpty(), 12f, 14f, 10.5f, muted, room = 160f, face = bold)
@@ -1210,7 +1284,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
                     val hints = hud.plan()
                     if (team.isNotEmpty() && hints != null) {
                         text(m.title, 12f, 39f, 18f, white, room = 210f)
-                        planShort(hints, RectF(12f, 54f, 222f, 80f), 22f, 11f)
+                        duelRow(hints, RectF(12f, 55f, 226f, 80f), 21f)
                     } else if (team.isEmpty() && hud.ownBuild() != null) {
                         text(m.title, 12f, 39f, 18f, white, room = 210f)
                         build(RectF(12f, 53f, 212f, 81f), 27f)
@@ -1220,24 +1294,21 @@ internal class HudStyles(private val hud: FloatingHudView) {
                     across(86f)
                     if (team.isNotEmpty()) trio(RectF(10f, 92f, 358f, 146f), 40f)
                     else hud.plan()?.let { plan ->
-                        val w = 344f / plan.rows.size
-                        plan.rows.forEachIndexed { i, row ->
+                        val w = 344f / 3
+                        plan.pairs.forEachIndexed { i, p ->
                             val x = 12f + i * w
                             if (i > 0) rule(x - 6f, 94f, 143f)
-                            text(hud.planWord(row.kind), x, 98f, 11f, planColor(row), room = w - 60f, face = bold)
-                            text(hud.formatPoints(row.points / 100), x + w - 14f, 98f, 11f, if (row.points > 0) green else red, Paint.Align.RIGHT, 40f)
-                            icon(row.key, square(x + 15f, 125f, 30f), 7f)
-                            var right = x + w - 14f
-                            row.other?.let { round(it, right - 11f, 125f, 22f, blue); right -= 27f }
-                            if (named) text(BrawlerCatalog.displayName(row.key), x + 36f, 125f, 13f, white, room = right - x - 36f, low = .7f)
+                            duel(p, x, 93f, 30f, i)
+                            text(hud.formatPoints(p.points / 100), x + duelW(30f) + 5f, 108f, 11.5f, duelColor(p), room = w - duelW(30f) - 13f)
+                            if (named) text(BrawlerCatalog.displayName(p.red), x, 135f, 11.5f, if (p.own) white else muted, room = w - 14f, face = bold)
                         }
                     } ?: drawSteps(m, 113f)
                     across(151f)
                     val list = ends()
                     list.forEachIndexed { i, e ->
                         val x = 12f + (i + .5f) * 344f / list.size
-                        text(worth(e), x, 173f, 17f, if (e.elo != null) worthColor(e) else outcomeColor(e.index), Paint.Align.CENTER)
-                        text(if (e.elo != null) "${e.label} · ${e.percent}%" else e.label, x, 193f, 11f, muted, Paint.Align.CENTER, face = bold)
+                        text(worth(e), x, 173f, if (over) 24f else 17f, if (e.elo != null) worthColor(e) else outcomeColor(e.index), Paint.Align.CENTER)
+                        text(if (over) endLabel(e) else if (e.elo != null) "${e.label} \u00B7 ${e.percent}%" else e.label, x, 193f, 11f, muted, Paint.Align.CENTER, face = bold)
                     }
                 }
                 HudModel.Mode.BAN -> {
@@ -1330,10 +1401,10 @@ internal class HudStyles(private val hud: FloatingHudView) {
             m.mode == HudModel.Mode.WAIT -> {
                 glyph(Glyph.Scan, 128f, 72f, 34f, if (m.calculating) green else muted)
                 text(m.title, 128f, 112f, 15f, if (m.calculating) green else white, Paint.Align.CENTER, 236f)
-                text(m.sub, 128f, 133f, 11f, if (hud.state.evaluationError != null) red else muted, Paint.Align.CENTER, 236f, face = bold)
+                below(m, 128f, 133f, 11f, 236f, Paint.Align.CENTER)
             }
-            card == 2 -> { dealt.clear(); duels(m) }
-            m.mode == HudModel.Mode.DONE -> if (card == 0) result(m) else course(RectF(14f, 40f, 246f, 176f), true)
+            card == 2 && !over -> { dealt.clear(); duels(m) }
+            m.mode == HudModel.Mode.DONE -> if (card == 0 || over) result(m) else course(RectF(14f, 40f, 246f, 176f), true)
             card == 1 && m.mode == HudModel.Mode.PICK -> tree(m)
             else -> hand(m)
         }
@@ -1371,24 +1442,30 @@ internal class HudStyles(private val hud: FloatingHudView) {
     /** The better a suggestion, the bigger its card. A card keeps its identity: it moves up, new ones are dealt from below. */
     private fun hand(m: HudModel) {
         val best = max(.1, m.top.value)
-        val xs = floatArrayOf(8f, 88f, 194f)
+        // The cards lie side by side: every face stays free. Two brawlers share a wide one, the others then wait in a column.
+        val xs = floatArrayOf(8f, 121f, 200f)
+        val pair = m.mode != HudModel.Mode.BAN && m.top.partner != null
         val taken = HashSet<String>()
         val now = m.moves.mapIndexed { i, v ->
-            val q = if (m.mode == HudModel.Mode.BAN) floatArrayOf(1f, .84f, .54f)[i] else sqrt((v.value / best).coerceIn(.0, 1.0)).toFloat().coerceIn(if (i == 1) .72f else .5f, floatArrayOf(1f, .9f, .56f)[i])
+            val q = if (m.mode == HudModel.Mode.BAN) floatArrayOf(1f, .7f, .46f)[i] else sqrt((v.value / best).coerceIn(.0, 1.0)).toFloat().coerceIn(floatArrayOf(1f, .58f, .42f)[i], floatArrayOf(1f, .7f, .46f)[i])
             val w = 108f * q
             val h = 180f * q
-            // The small second card moves out from under the first one, so its number stays free.
-            val x = if (i == 1) max(xs[1], 188f - w) else xs[i]
+            val x = xs[i]
             val ban = m.mode == HudModel.Mode.BAN
-            val size = if (i == 0) (if (ban) 18f else 25f) else if (ban) 13f else if (i == 1) 20f else 14f
+            val size = if (i == 0) (if (ban) 18f else 25f) else if (ban) 13f else if (i == 1) 19f else 14f
             val mid = when {
                 i == 0 -> if (v.replies.isNotEmpty()) 30f else w / 2
-                i == 1 -> if (ban) w / 2 + 9f else w - 9f - min(width(v.gain, size), w - 10f) / 2
                 else -> w / 2
             }
-            val room = if (i == 0) (if (v.replies.isNotEmpty()) 54f else w - 12f) else if (ban) w - (if (i == 1) 26f else 6f) else w - 10f
+            val room = if (i == 0) (if (v.replies.isNotEmpty()) 54f else w - 12f) else w - 6f
+            var at = floatArrayOf(x, 192f - h, w, h, 0f, if (i == 0) 1f else 0f, if (i == 0) 36f else h * .2f, size, mid, room)
+            if (pair || trading) {
+                val r = if (i == 0) RectF(8f, 8f, if (pair) 174f else 122f, 192f) else if (pair) RectF(182f, if (i == 1) 72f else 135f, 249f, if (i == 1) 129f else 192f) else RectF(if (i == 1) 132f else 192f, 104f, if (i == 1) 188f else 248f, 192f)
+                val answered = i == 0 && v.replies.isNotEmpty()
+                at = floatArrayOf(r.left, r.top, r.width(), r.height(), 0f, if (i == 0) 1f else 0f, if (i == 0) 38f else 20f, if (i == 0) 27f else 14f, r.width() / 2 - if (answered) 28f else 0f, r.width() - if (answered) 62f else 8f)
+            }
             // Alone or with a partner: the same brawler keeps its card.
-            (if (taken.add(v.keys[0])) v.keys[0] else v.keys.joinToString("+")) to Triple(v, i, floatArrayOf(x, 192f - h, w, h, if (i == 1) 4f else 0f, if (i == 0) 1f else 0f, if (i == 0) 36f else h * .2f, size, mid, room))
+            (if (taken.add(v.keys[0])) v.keys[0] else v.keys.joinToString("+")) to Triple(v, i, at)
         }.toMap()
         val gone = if (!hud.motion.moving) emptyMap() else dealt.filterKeys { it !in now }
         dealt.clear()
@@ -1405,7 +1482,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
             dealt[k] = d
             card(k, v, i, hud.motion.glide("card $k", at, at.copyOf().also { it[1] += 8f }), m)
         }
-        if (m.mode != HudModel.Mode.BAN) tag(m, 12f, 16f)
+        if (m.mode != HudModel.Mode.BAN) tag(m, if (trading) 17f else 12f, if (trading) (if (named) 34f else 17f) else 16f)
         val hover = hud.hovered()
         if (m.mode == HudModel.Mode.BAN) banned(193f, 10f, 17f, 2f, true)
         else if (hover != null) {
@@ -1428,6 +1505,11 @@ internal class HudStyles(private val hud: FloatingHudView) {
         // In the ban phase the foot of the first card is its red label.
         val light = if (m.mode == HudModel.Mode.BAN) m.tagColor else white
         fun part(name: String) { hud.motion.part = "$key $name" }
+        if (trading || v.keys.size > 1) {
+            if (trading) trade(r, v, rank, m, ::part) else two(r, g, v, rank, m, ::part)
+            hud.motion.part = null
+            return
+        }
         c.save()
         c.rotate(g[4], r.centerX(), r.bottom)
         box(RectF(r.left - 2f, r.top - 2f, r.right + 2f, r.bottom + 2f), 13f, bg)
@@ -1479,11 +1561,165 @@ internal class HudStyles(private val hud: FloatingHudView) {
         text(if (rank > 0 && m.mode == HudModel.Mode.BAN) (if (named) v.name else "${rank + 1}") else if (m.mode == HudModel.Mode.BAN) m.tag else v.gain, r.left + g[8], fy, g[7], ColorUtils.blendARGB(white, ink, first), Paint.Align.CENTER, g[9], if (rank > 0 && m.mode == HudModel.Mode.BAN) .6f else .72f)
         val reply = v.replies.firstOrNull()
         if (rank == 0 && reply != null) {
-            glyph(Glyph.Next, r.left + 66f, fy, 13f, ColorUtils.setAlphaComponent(ink, (first * 255).toInt()))
+            glyph(Glyph.Next, r.right - 42f, fy, 13f, ColorUtils.setAlphaComponent(ink, (first * 255).toInt()))
             part("reply")
             round(reply, r.right - 19f, fy, 28f, if (m.enemy) blue else red)
         }
         hud.motion.part = null
+        c.restore()
+    }
+
+    /** The full figure on the lower edge of [f], never cut at the head. False without its picture and where it would be too small. */
+    private fun stands(key: String, f: RectF, ground: Int?): Boolean {
+        val k = BrawlerCatalog.canonicalKey(key)
+        if (!figures || f.width() < 40f) return false
+        val bmp = hud.bitmap("f:$k") ?: return false
+        val size = FigureCatalog.of(k) ?: return false
+        if (ground != null) { fill.color = ground; c.drawRect(f, fill) }
+        val s = min((f.height() - 8f) / size.height, f.width() * 1.25f / size.width)
+        hud.motion.figure(bmp, f.centerX(), f.bottom, 1f) { b, a ->
+            image.alpha = (a * 255).toInt()
+            c.drawBitmap(b, null, RectF(f.centerX() - size.width * s / 2, f.bottom - size.height * s, f.centerX() + size.width * s / 2, f.bottom), image)
+            image.alpha = 255
+        }
+        return true
+    }
+
+    private fun plus(x: Float, y: Float) {
+        box(RectF(x - 10f, y - 10f, x + 10f, y + 10f), 10f, bg)
+        text("+", x, y - .5f, 16f, white, Paint.Align.CENTER)
+    }
+
+    private fun rounded(r: RectF, radius: Float) = Path().apply { addRoundRect(r, radius, radius, Path.Direction.CW) }
+
+    /** A card for two: side by side, each one whole with its name and its build. */
+    private fun two(r: RectF, g: FloatArray, v: HudMove, rank: Int, m: HudModel, part: (String) -> Unit) {
+        val first = g[5]
+        val foot = g[6]
+        val big = rank == 0
+        val pw = r.width() / 2
+        val builds = big && v.keys.any { kitWidth(it, 25f) > 0f }
+        val shelf = if (big && (builds || v.reason.isNotEmpty())) 30f else 0f
+        val line = if (big && named) 19f else 0f
+        c.save()
+        box(RectF(r.left - 2f, r.top - 2f, r.right + 2f, r.bottom + 2f), 13f, bg)
+        c.clipPath(rounded(r, 12f))
+        c.drawColor(ColorUtils.blendARGB(el, white, first))
+        fill.color = bg
+        c.drawRect(r.left, r.top, r.right, r.bottom - foot, fill)
+        v.keys.forEachIndexed { j, k ->
+            val f = RectF(r.left + j * pw, r.top, r.left + (j + 1) * pw - if (j == 0) 1.5f else 0f, r.bottom - foot - shelf - line)
+            part("picture $j")
+            c.save()
+            c.clipRect(f)
+            if (!stands(k, f, if (mix || colors) hud.iconColor(BrawlerCatalog.canonicalKey(k)) else el)) picture(k, Path().apply { addRect(f, Path.Direction.CW) }, f, .32f)
+            c.restore()
+            if (line > 0f) { part("name $j"); text(v.names[j], f.centerX(), f.bottom + line / 2 + 1f, 13f, white, Paint.Align.CENTER, f.width() - 8f, .6f) }
+            if (builds) { part("build $j"); kit(k, f.centerX() - kitWidth(k, 25f) / 2, r.bottom - foot - shelf / 2, 25f) }
+        }
+        if (shelf > 0f && !builds) { part("reason"); text(v.reason, r.centerX(), r.bottom - foot - shelf / 2, 12f, muted, Paint.Align.CENTER, r.width() - 12f, .75f, bold) }
+        if (big) plus(r.centerX() - .75f, r.top + 46f)
+        val fy = r.bottom - foot / 2
+        val on = ColorUtils.blendARGB(white, ink, first)
+        part("number")
+        text(v.gain, r.left + g[8], fy, g[7], on, Paint.Align.CENTER, g[9])
+        val reply = v.replies.firstOrNull()
+        if (big && reply != null) {
+            glyph(Glyph.Next, r.right - 41f, fy, 13f, on)
+            part("reply")
+            round(reply, r.right - 19f, fy, 28f, if (m.enemy) blue else red)
+        }
+        c.restore()
+    }
+
+    /** The rays behind the figure, once for all cards. */
+    private val rays by lazy {
+        Path().apply {
+            for (a in 0..11) {
+                val from = a * Math.PI / 6
+                moveTo(0f, 0f)
+                lineTo((300 * Math.cos(from)).toFloat(), (300 * Math.sin(from)).toFloat())
+                lineTo((300 * Math.cos(from + .26)).toFloat(), (300 * Math.sin(from + .26)).toFloat())
+                close()
+            }
+        }
+    }
+
+    /** A trading card: frame in the colour of the brawler, name, picture, reason, build, number, reply. */
+    private fun trade(r: RectF, v: HudMove, rank: Int, m: HudModel, part: (String) -> Unit) {
+        val big = rank == 0
+        val n = v.keys.size
+        val pw = r.width() / n
+        val tints = v.keys.map { hud.iconColor(BrawlerCatalog.canonicalKey(it)) }
+        val ban = m.mode == HudModel.Mode.BAN
+        val reply = if (big && !ban) v.replies.firstOrNull() else null
+        fun frame(f: RectF, radius: Float, alpha: Int, width: Float) {
+            stroke.color = ColorUtils.setAlphaComponent(white, alpha)
+            stroke.strokeWidth = width
+            c.drawRoundRect(f, radius, radius, stroke)
+        }
+        box(RectF(r.left - 2f, r.top - 2f, r.right + 2f, r.bottom + 2f), 13f, bg)
+        c.save()
+        c.clipPath(rounded(r, 11f))
+        tints.forEachIndexed { j, t -> fill.color = t; c.drawRect(r.left + j * pw, r.top, r.left + (j + 1) * pw + .5f, r.bottom, fill) }
+        frame(RectF(r.left + 1f, r.top + 1f, r.right - 1f, r.bottom - 1f), 10f, 153, 1.4f)
+        val edge = if (big) 5f else 3.5f
+        val i = RectF(r.left + edge, r.top + edge, r.right - edge, r.bottom - edge)
+        c.save()
+        c.clipPath(rounded(i, if (big) 7f else 6f))
+        tints.forEachIndexed { j, t -> fill.color = ColorUtils.blendARGB(t, bg, .72f); c.drawRect(r.left + j * pw, i.top, r.left + (j + 1) * pw + .5f, i.bottom, fill) }
+        val head = if (big && named) 19f else 3f
+        val why = if (big && v.reason.isNotEmpty()) 17f else 0f
+        // Alone the build stands on the picture, for two under each picture.
+        val row = if (big && n > 1 && v.keys.any { kitWidth(it, 21f) > 0f }) 25f else 0f
+        val foot = if (big) 34f else if (n > 1) 18f else 23f
+        val art = RectF(i.left + 3f, i.top + head, i.right - 3f, i.bottom - foot - row - why)
+        // One ground under what counts for both.
+        if (n > 1) { fill.color = bg; c.drawRect(i.left, art.bottom + 3f, i.right, i.bottom, fill) }
+        v.keys.forEachIndexed { j, k ->
+            val w = art.width() / n
+            val f = RectF(art.left + j * w, art.top, art.left + (j + 1) * w - if (j < n - 1) 1.5f else 0f, art.bottom)
+            if (head > 10f) { part("name $j"); text(v.names[j], f.centerX(), i.top + head / 2 + .5f, 13f, white, Paint.Align.CENTER, f.width() - 2f, .55f) }
+            part("picture $j")
+            c.save()
+            c.clipPath(rounded(f, 3f))
+            fill.color = tints[j]
+            c.drawRect(f, fill)
+            c.save()
+            c.translate(f.centerX(), f.centerY() + f.height() * .15f)
+            fill.color = ColorUtils.setAlphaComponent(white, 41)
+            c.drawPath(rays, fill)
+            c.restore()
+            if (!stands(k, f, null)) picture(k, rounded(f, 3f), f, .32f, bare = true)
+            c.restore()
+            frame(RectF(f.left + .5f, f.top + .5f, f.right - .5f, f.bottom - .5f), 3f, 191, 1.2f)
+            if (row > 0f) { part("build $j"); kit(k, f.centerX() - kitWidth(k, 21f) / 2, art.bottom + why + row / 2 + 1f, 21f) }
+        }
+        if (why > 0f) { part("reason"); text(v.reason, i.centerX(), art.bottom + why / 2 + .5f, 10.5f, white, Paint.Align.CENTER, i.width() - 8f, .8f, bold) }
+        if (big && n == 1) kitWidth(v.key, 23f).takeIf { it > 0f }?.let { kw ->
+            val w = kw + 8f
+            part("build 0")
+            box(RectF(art.centerX() - w / 2, art.bottom - 28f, art.centerX() + w / 2, art.bottom - 2f), 8f, bg)
+            kit(v.key, art.centerX() - w / 2 + 4f, art.bottom - 15f, 23f)
+        }
+        val y = i.bottom - foot / 2
+        part("number")
+        if (!big) text(if (ban) (if (named) v.name else "${rank + 1}") else v.gain, i.centerX(), y, if (n > 1) 13f else 15f, white, Paint.Align.CENTER, i.width() - 4f, .55f)
+        else if (reply != null) {
+            text(v.gain, i.left + (i.width() - 48f) / 2 + 1f, y, if (n > 1) 26f else 23f, white, Paint.Align.CENTER, i.width() - 52f, .6f)
+            glyph(Glyph.Next, i.right - 39f, y, 12f, white)
+            part("reply")
+            round(reply, i.right - 17f, y, 26f, if (m.enemy) blue else red)
+        } else text(if (ban) m.tag else v.gain, i.centerX(), y, if (ban) 17f else 26f, if (ban) m.tagColor else white, Paint.Align.CENTER, i.width() - 8f, .6f)
+        c.restore()
+        if (big && n > 1) plus(r.centerX(), art.centerY())
+        // Light runs over the best card once when it comes up.
+        val t = if (big) hud.motion.rise("shine " + v.keys.joinToString()) else 1f
+        if (t < 1f) {
+            val x = r.left - 60f + (r.width() + 120f) * t
+            fill.color = ColorUtils.setAlphaComponent(white, 97)
+            c.drawPath(Path().apply { moveTo(x, r.top); lineTo(x + 26f, r.top); lineTo(x - 24f, r.bottom); lineTo(x - 50f, r.bottom); close() }, fill)
+        }
         c.restore()
     }
 
@@ -1553,6 +1789,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
         }
         val cells = s.evaluation?.matchups?.cells ?: emptyList()
         val most = max(3.0, cells.maxOfOrNull { abs(it.points) } ?: 3.0)
+        val pairs = hud.plan()?.pairs
         for (i in own.indices.take(3)) for (j in foe.indices.take(3)) {
             val v = cells.firstOrNull { BrawlerCatalog.canonicalKey(it.blueKey) == BrawlerCatalog.canonicalKey(own[i]) && BrawlerCatalog.canonicalKey(it.redKey) == BrawlerCatalog.canonicalKey(foe[j]) }?.points ?: continue
             val q = sqrt(abs(v) / most).toFloat()
@@ -1561,13 +1798,16 @@ internal class HudStyles(private val hud: FloatingHudView) {
             val a = 12f + 7f * q
             val w = 15f + 11f * q
             val even = abs(v) < .05
+            // Who goes on whom stands out, the other duels step back.
+            val mine = pairs == null || pairs.any { it.blue == BrawlerCatalog.canonicalKey(own[i]) && it.red == BrawlerCatalog.canonicalKey(foe[j]) }
             fill.color = if (even) el else if (v > 0) blue else red
+            if (!mine && !even) fill.alpha = 82
             if (even) c.drawRoundRect(RectF(x - w, y - a, x + w, y + a), 4f, 4f, fill) else c.drawPath(Path().apply {
                 if (v > 0) { moveTo(x - w, y + a); lineTo(x - w, y - a + 8f); lineTo(x, y - a - 1f); lineTo(x + w, y - a + 8f); lineTo(x + w, y + a) }
                 else { moveTo(x + w, y - a); lineTo(x - w + 8f, y - a); lineTo(x - w - 1f, y); lineTo(x - w + 8f, y + a); lineTo(x + w, y + a) }
                 close()
             }, fill)
-            text(hud.formatPoints(abs(v) / 100).drop(1), x + if (v < 0) 3f else 0f, y + if (v > 0) 2.5f else 0f, 11f + 3f * q, if (even) white else ink, Paint.Align.CENTER)
+            text(hud.formatPoints(abs(v) / 100).drop(1), x + if (v < 0) 3f else 0f, y + if (v > 0) 2.5f else 0f, 11f + 3f * q, if (even || !mine) white else ink, Paint.Align.CENTER)
         }
     }
 
@@ -1581,6 +1821,13 @@ internal class HudStyles(private val hud: FloatingHudView) {
         if (inexact()) text("Elo " + inexactWord(), 244f, if (tight) 53f else 72f, 12f, muted, Paint.Align.RIGHT, 88f, face = bold)
         val o = ends()
         val plan = hud.plan()
+        if (over) {
+            val e = o.first()
+            text(endLabel(e), 130f, 104f, 15f, muted, Paint.Align.CENTER, 230f, face = bold)
+            text(worth(e), 130f, 142f, 44f, worthColor(e), Paint.Align.CENTER, 230f, counts = true)
+            text("Elo", 130f, 178f, 13f, muted, Paint.Align.CENTER, face = bold)
+            return
+        }
         if (tight) {
             fill.color = line
             c.drawRect(14f, 65f, 246f, 66f, fill)
@@ -1593,10 +1840,11 @@ internal class HudStyles(private val hud: FloatingHudView) {
             if (team.isNotEmpty()) {
                 val places = hud.shares(team, 88f, if (plan == null) 192f else 164f)
                 team.forEachIndexed { i, b -> val at = RectF(14f, places[i].first, 246f, places[i].second); hud.coming(c, at, i, 12f) { teamRow(b, at, at.height() - 2f, if (at.height() > 30f) 15f else 13f) } }
-                plan?.let { fill.color = line; c.drawRect(14f, 165f, 246f, 166f, fill); planShort(it, RectF(14f, 168f, 226f, 194f), 21f, 11.5f) }
+                plan?.let { fill.color = line; c.drawRect(14f, 165f, 246f, 166f, fill); duelRow(it, RectF(14f, 169f, 228f, 194f), 21f) }
                 return
             }
-            plan!!.rows.forEachIndexed { i, row -> val lh = min(36f, 75f / plan.rows.size); val at = RectF(14f, 88f + i * lh, 246f, 88f + (i + 1) * lh); hud.coming(c, at, i, 12f) { planLine(row, at, 54f, lh - 4f, if (lh > 30f) 14f else 12.5f) } }
+            duelList(plan!!, RectF(14f, 86f, 246f, 164f))
+            if (plan.avoid != null && hud.ownBuild() == null) { text(tx("Meiden", "Avoid"), 14f, 180f, 12f, muted, face = bold); avoided(plan.avoid, RectF(18f + width(tx("Meiden", "Avoid"), 12f, bold), 169f, 40f + width(tx("Meiden", "Avoid"), 12f, bold), 191f)) }
             if (hud.ownBuild() != null) build(RectF(14f, 165f, 224f, 193f), 24f)
             return
         }
@@ -1714,7 +1962,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
             plate(0f, 700f, y0, h, bg)
             glyph(Glyph.Scan, at(0f, 76f) + 34f, 76f, 34f, if (m.calculating) green else muted)
             text(m.title, at(0f, 76f) + 68f, 66f, 20f, if (m.calculating) green else white, room = 440f)
-            text(m.sub, at(0f, 76f) + 68f, 90f, 12.5f, if (hud.state.evaluationError != null) red else muted, room = 440f, face = bold)
+            below(m, at(0f, 76f) + 68f, 90f, 12.5f, 440f)
             return
         }
 
@@ -1849,8 +2097,9 @@ internal class HudStyles(private val hud: FloatingHudView) {
             val w = 62f + (total - o.size * 62f) * e.percent / max(1, o.sumOf { it.percent })
             plate(x, if (i == o.size - 1) 700f else w - 2f, 76f, 32f, outcomeColor(e.index))
             val left = at(x, 92f) + 9f
-            val lw = text(e.label, left, 92f, 13.5f, ink)
-            text(worth(e), left + lw + 5f, 92f, 13.5f, ink, room = w - lw - 14f, face = bold)
+            val size = if (over) 18f else 13.5f
+            val lw = text(endLabel(e), left, 92f, size, ink)
+            text(worth(e), left + lw + if (over) 14f else 5f, 92f, size, ink, room = w - lw - 14f, face = if (over) heavy else bold)
             x += w
         }
         c.restore()
@@ -1859,8 +2108,8 @@ internal class HudStyles(private val hud: FloatingHudView) {
         val picks = (snap?.bluePicks ?: emptyList()).take(3) + (snap?.redPicks ?: emptyList()).take(3)
         val byKey = s.pickHistory.associateBy { BrawlerCatalog.canonicalKey(it.brawlerKey) }
         val w = 86f
-        val hints = hud.plan()?.rows.orEmpty()
-        fun hint(k: String, own: Boolean) = hints.firstOrNull { !own && BrawlerCatalog.canonicalKey(it.key) == BrawlerCatalog.canonicalKey(k) }
+        // Every place says at its head whom it goes on; at the other team who comes.
+        val pairs = hud.plan()?.pairs.orEmpty()
         picks.forEachIndexed { i, k ->
             val px = i * (w + 1.5f) + if (i > 2) 5f else 0f
             val own = i < 3
@@ -1870,12 +2119,19 @@ internal class HudStyles(private val hud: FloatingHudView) {
             plate(px, pw, 182f, 36f, if (me) white else if (own) blue else red)
             val name = (if (me) tx("Du", "You") + " · " else "") + BrawlerCatalog.displayName(k)
             text(name, at(px + w / 2, 191f), 191f, 11f, ink, Paint.Align.CENTER, w - 8f, .6f)
-            hint(k, own)?.let { row ->
-                val word = hud.planWord(row.kind)
-                val tw = min(w - 10f, width(word, 12f) + 14f)
-                val left = at(px + w / 2, 119f) - tw / 2
-                box(RectF(left, 111f, left + tw, 128f), 5f, planColor(row))
-                text(word, left + tw / 2, 119.5f, 12f, ink, Paint.Align.CENTER, tw - 8f, .7f)
+            val key = BrawlerCatalog.canonicalKey(k)
+            pairs.firstOrNull { (if (own) it.blue else it.red) == key }?.let { p ->
+                val t = hud.motion.rise("duel ${p.blue} ${p.red}", i % 3)
+                val left = at(px + w / 2, 122f) - 23f
+                box(RectF(left, 110f, left + 46f, 134f), 7f, bg)
+                stroke.color = duelColor(p)
+                stroke.strokeWidth = 2f
+                val dir = if (own) 1f else -1f
+                val start = left + if (own) 5f else 18f
+                val tip = start + dir * 13f * t
+                c.drawLine(start, 122f, tip, 122f, stroke)
+                c.drawPath(Path().apply { moveTo(tip - dir * 4f, 118f); lineTo(tip, 122f); lineTo(tip - dir * 4f, 126f) }, stroke)
+                icon(if (own) p.red else p.blue, RectF(left + 23f, 112f, left + 43f, 132f), 6f, if (own) red else blue)
             }
             val h = byKey[BrawlerCatalog.canonicalKey(k)]
             if (h != null) {
@@ -2027,11 +2283,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
             m.mode == HudModel.Mode.DONE -> {
             hud.plan()?.let { plan -> part(RectF(w - 236f, ey - 77f, w - 4f, ey - 31f)) { r ->
                 panel(r)
-                val step = r.width() / plan.rows.size
-                plan.rows.forEachIndexed { i, row ->
-                    if (i > 0) rule(r.left + i * step, r.top + 9f, r.bottom - 9f)
-                    planCol(row, r.left + (i + .5f) * step, r.top + 1f, r.height() - 2f, step, 24f)
-                }
+                duelRow(plan, RectF(r.left + 9f, r.top + 8f, r.right - 9f, r.bottom - 8f), 25f)
             } }
             if (anyBuild) part(RectF(w - 112f, ey + 31f, w - 4f, min(h - 2f, ey + 121f))) { r -> panel(r); stack(RectF(r.left + 8f, r.top + 4f, r.right - 6f, r.bottom - 4f)) }
             else if (hud.ownBuild() != null) part(RectF(w - 236f, ey + 31f, w - 4f, ey + 73f)) { r -> panel(r); build(RectF(r.left + 7f, r.top + 4f, r.right - 8f, r.bottom - 4f), 29f) }
@@ -2085,8 +2337,10 @@ internal class HudStyles(private val hud: FloatingHudView) {
  */
 /** How far a figure looks out of its place. */
 private const val OUT = 8f
-/** Width of the column "Elo inaccurate". */
-private const val INEXACT = 76f
+/** Most width of the column "Elo inaccurate". */
+private const val INEXACT = 52f
+/** Room for the arrow between two brawlers, in widths of a brawler. */
+private const val GAP = .72f
 
 internal fun drawMix(c: Canvas, b: android.graphics.Bitmap, f: com.slesdrafts.slengine.model.FigureCatalog.Figure, color: Int, r: RectF, alpha: Float, fill: Paint, image: Paint) {
     val s = min(r.width() * .92f, r.height() * .8f)

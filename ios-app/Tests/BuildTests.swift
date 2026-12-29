@@ -55,12 +55,20 @@ func runBuildTests() {
     }
     test("plan") {
         func d(_ a: String, _ b: String, _ v: Double) -> LiveDuel { LiveDuel(own: a, enemy: b, points: v) }
-        let all = [d("GUS", "BERRY", 4.1), d("GUS", "PEARL", -1.8), d("GUS", "NAJIA", 1.2), d("MAX", "PEARL", -3.1), d("MAX", "BERRY", 5)]
-        expect(DraftPlan.of(all, own: "Gus")?.rows, [
-            .init(kind: .target, key: "BERRY", other: nil, points: 4.1), .init(kind: .avoid, key: "PEARL", other: nil, points: -1.8)
-        ])
-        expect(DraftPlan.of(all, own: nil)?.rows, [.init(kind: .target, key: "BERRY", other: "MAX", points: 5)])
-        expect(DraftPlan.of([d("GUS", "BERRY", 0.9), d("MAX", "BERRY", -0.9)], own: "GUS"), nil, "nothing is clear")
+        func cells(_ p: [Double]) -> [LiveDuel] { p.enumerated().map { d(["STU", "TICK", "COLT"][$0 / 3], ["RICO", "SURGE", "EDGAR"][$0 % 3], $1) } }
+        func text(_ p: DraftPlan?) -> String { (p?.pairs ?? []).map { "\($0.blue)>\($0.red)" }.joined(separator: " ") }
+        let all = cells([2, -1.4, 0.3, 0.2, 0.1, -3, 4, 0, -5])
+        // Not everybody the best duel, but the best for the team; the own one first.
+        let plan = DraftPlan.of(all, own: "Stu")
+        expect(text(plan), "STU>EDGAR TICK>SURGE COLT>RICO")
+        expect(plan?.pairs.map(\.own), [true, false, false])
+        expect(plan?.avoid, "SURGE")
+        expect(text(DraftPlan.of(all, own: "COLT")), "COLT>RICO STU>EDGAR TICK>SURGE")
+        expect(DraftPlan.of(all, own: "COLT")?.avoid, "EDGAR")
+        expect(text(DraftPlan.of(all, own: nil)), "STU>EDGAR TICK>SURGE COLT>RICO")
+        expect(DraftPlan.of(all, own: nil)?.avoid, nil)
+        expect(DraftPlan.of(Array(all.dropLast()), own: "STU"), nil)
+        expect(DraftPlan.of(cells([4, 4.1, 4.2, 0.1, 0.2, 0, -3, -3, -3.1]), own: "STU"), nil, "it makes no difference")
         expect(DraftPlan.of([], own: "GUS"), nil)
     }
     test("model with build") {
@@ -83,6 +91,17 @@ func runBuildTests() {
         p.myBlueSlot = nil
         let open = HudModel.from(p, english: false, elo: nil)
         expect(open.anyBuild && open.team.count == 3 && !open.team.contains { $0.own || $0.dim }, true, "nobody stands out if the own pick is not known")
-        expect(done.plan?.rows.map(\.kind), [.target, .avoid])
+        expect(done.plan?.pairs.count, 3)
+        expect(done.plan?.pairs.first?.blue, "GUS")
+        // The set is over: only its result, no hints for a match that is played.
+        let over = HudModel.from(HudScenes.payload("done", english: false), english: false, elo: SetElo(stakes: [48, 31, -22, -41], score: "2:1", real: 33), last: LastSet(score: "2:1", elo: 33, exact: true, after: 9241, at: Date()))
+        expect(over.title, "Satz gewonnen")
+        expect(over.ends.map(\.eloText), ["+33"])
+        expect(over.after, 9241)
+        expect(over.plan == nil && over.team.isEmpty, true)
+        let last = LastSet(score: "1:2", elo: -97, exact: false, after: nil, at: Date())
+        expect(last.eloText, "−97")
+        expect(HudModel.from(HudScenes.payload("wait", english: false), english: false, elo: nil, last: last).last, last)
+        expect(HudModel.from(HudScenes.payload("wait", english: false), english: false, elo: nil, last: LastSet(score: "1:2", elo: -97, exact: false, after: nil, at: Date(timeIntervalSinceNow: -50_000))).last, nil)
     }
 }

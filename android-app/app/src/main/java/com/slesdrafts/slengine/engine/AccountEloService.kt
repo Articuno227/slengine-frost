@@ -6,6 +6,7 @@ import com.slesdrafts.slengine.model.BrawlerCatalog
 import com.slesdrafts.slengine.model.ConnectedAccount
 import com.slesdrafts.slengine.model.DraftSnapshot
 import com.slesdrafts.slengine.model.EloEstimate
+import com.slesdrafts.slengine.model.LastSet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,8 +41,16 @@ class AccountEloService(private val context: Context) {
     var eloEstimate: EloEstimate? = null
         private set
 
-    /** iOS 33e9be4 `lobbyEloEstimate`: only a prediction from the real lobby players, never from our own Elo alone. */
-    val lobbyEloEstimate: EloEstimate? get() = eloEstimate?.takeIf { it.isExactLobby }
+    /** From the players of the lobby; without them, once a game is played, from the own Elo and marked as inexact. */
+    val shownEloEstimate: EloEstimate? get() = eloEstimate?.takeIf { it.isExactLobby || (it.setScore != null && activeAccount?.rankedElo != null) }
+
+    /** What the last set brought. */
+    @Volatile
+    var lastSet: LastSet? = null
+        private set
+
+    /** Own Elo before the set of this draft. */
+    private var eloBefore: Int? = null
 
     @Volatile
     var matchStatusText: String? = null
@@ -57,6 +66,7 @@ class AccountEloService(private val context: Context) {
 
     init {
         loadPersistedAccount()
+        if (activeAccount != null) loadLastSet()
         recomputePreGameEstimate()
     }
 
@@ -77,6 +87,7 @@ class AccountEloService(private val context: Context) {
     /** New draft = new lobby: the Elo of the previous set must not show up here. */
     fun markDraftStarted() {
         draftStartedAtMs = System.currentTimeMillis()
+        eloBefore = null
         eloEstimate = null
         matchStatusText = null
         recomputePreGameEstimate()
@@ -91,6 +102,8 @@ class AccountEloService(private val context: Context) {
         stopPolling()
         activeAccount = null
         eloEstimate = null
+        eloBefore = null
+        keepLastSet(null)
         matchStatusText = null
         prefs.edit().remove("account_json").apply()
         recomputePreGameEstimate()
@@ -113,7 +126,7 @@ class AccountEloService(private val context: Context) {
                     if (!resp.isSuccessful) throw IllegalStateException(problem(resp.code, runCatching { JSONObject(text).optString("error") }.getOrDefault("")))
                     val account = parseAccount(JSONObject(text), cleaned)
                     if (refresh && (activeAccount?.tag != account.tag || account.brawlerPowers.isEmpty())) return@withContext Result.failure(lastErr)
-                    if (activeAccount?.tag != account.tag) eloEstimate = null
+                    if (activeAccount?.tag != account.tag) { eloEstimate = null; eloBefore = null; keepLastSet(null) }
                     activeAccount = account
                     persistAccount(account)
                     recomputePreGameEstimate()
@@ -144,6 +157,8 @@ class AccountEloService(private val context: Context) {
         val lookbackMs = maxOf(0L, maxOf(draftStartedAtMs - 12L * 60_000L, nowMs - 20L * 60_000L))
 
         pollJob = scope.launch(Dispatchers.IO) {
+            var told = false
+            var late = 0
             for (sec in POLL_DELAYS_SEC) {
                 delay(sec * 1000L)
                 val answer = fetchMatchLobbyOnce(acc, draft, lookbackMs) ?: continue
@@ -151,25 +166,65 @@ class AccountEloService(private val context: Context) {
                 withContext(Dispatchers.Main) {
                     apply(answer)
                     onUpdated(eloEstimate, matchStatusText)
-                    answer.won?.let { onResult(it, answer.setScore) }
+                    if (!told) answer.won?.let { told = true; onResult(it, answer.setScore) }
                 }
-                if (answer.setFinished) break
+                // The profile can be later than the battle log: a few more looks for the real number.
+                if (answer.setFinished && (lastSet?.exact == true || late++ >= LATE_LOOKS)) break
             }
         }
     }
 
     private fun apply(answer: LobbyElo.Answer) {
         val score = answer.setScore
+        // The first answer after the draft: later ones may already count this set.
+        if (!answer.setFinished && eloBefore == null) eloBefore = answer.myElo
+        if (answer.setFinished) {
+            finish(answer)
+            return
+        }
         if (answer.stakes != null) {
             eloEstimate = EloEstimate(answer.stakes, isExactLobby = true, sourceLabel = tx("Exakte Lobby-Elo", "Exact lobby Elo"), setScore = score, inexact = answer.inexact)
-            matchStatusText = when {
-                score == null -> "Lobby-Elo (Ø ${answer.ourAverage} vs ${answer.enemyAverage})"
-                answer.setFinished -> tx("Satz beendet", "Set finished") + " ($score)"
-                else -> "Live · $score"
-            }
+            matchStatusText = if (score == null) "Lobby-Elo (Ø ${answer.ourAverage} vs ${answer.enemyAverage})" else "Live · $score"
         } else if (score != null) {
-            eloEstimate = lobbyEloEstimate?.copy(setScore = score) ?: eloEstimate
+            eloEstimate = eloEstimate?.takeIf { it.isExactLobby }?.copy(setScore = score) ?: guess(eloBefore ?: activeAccount?.rankedElo, score)
             matchStatusText = "$score · " + tx("lädt Lobby-Elo …", "loading lobby Elo …")
+        }
+    }
+
+    private fun finish(answer: LobbyElo.Answer) {
+        val score = answer.setScore ?: return
+        // The Elo in this answer can already include the set, so what was known during it goes first.
+        val known = eloEstimate?.takeIf { it.isExactLobby }
+            ?: answer.stakes?.let { EloEstimate(it, isExactLobby = true, sourceLabel = tx("Exakte Lobby-Elo", "Exact lobby Elo"), inexact = answer.inexact) }
+            ?: guess(eloBefore ?: activeAccount?.rankedElo, score)
+        val got = LobbyElo.result(score, eloBefore, answer.myElo, known?.stakes)
+        eloEstimate = known?.copy(setScore = score, real = got?.first?.takeIf { got.second }, inexact = known.inexact && got?.second != true)
+        matchStatusText = tx("Satz beendet", "Set finished") + " ($score)"
+        if (got == null || activeAccount?.rankedElo == null && !got.second) return
+        val (elo, exact) = got
+        keepLastSet(LastSet(score, elo, exact || known?.inexact == false, answer.myElo?.takeIf { exact }, System.currentTimeMillis()))
+        if (exact) activeAccount?.copy(rankedElo = answer.myElo)?.let { activeAccount = it; persistAccount(it) }
+    }
+
+    /** Without the lobby: as if everybody had the own Elo. */
+    private fun guess(elo: Int?, score: String?): EloEstimate? {
+        val e = elo ?: return null
+        return EloEstimate(LobbyElo.stakes(listOf(e), listOf(e), e), isExactLobby = false, sourceLabel = "Account-Elo ($e)", setScore = score, inexact = true)
+    }
+
+    private fun keepLastSet(set: LastSet?) {
+        lastSet = set
+        val json = set?.let { JSONObject().put("score", it.score).put("elo", it.elo).put("exact", it.exact).put("after", it.after ?: 0).put("at", it.atMs).toString() }
+        prefs.edit().apply { if (json == null) remove("last_set") else putString("last_set", json) }.apply()
+    }
+
+    private fun loadLastSet() {
+        lastSet = try {
+            prefs.getString("last_set", null)?.let(::JSONObject)?.let { o ->
+                LastSet(o.getString("score"), o.getInt("elo"), o.getBoolean("exact"), o.optInt("after").takeIf { it > 0 }, o.getLong("at"))
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -190,11 +245,11 @@ class AccountEloService(private val context: Context) {
 
     private fun recomputePreGameEstimate() {
         // iOS 5b774a3: known lobby Elo stays until the next draft (account refresh, rank setting).
-        if (lobbyEloEstimate != null) return
+        if (eloEstimate?.let { it.isExactLobby || it.setScore != null } == true) return
         val myElo = activeAccount?.rankedElo ?: fallbackRankElo
         val stakes = LobbyElo.stakes(listOf(myElo), listOf(myElo), myElo)
         val label = if (activeAccount?.rankedElo != null) "Account-Elo ($myElo)" else tx("Schätzung", "Estimate") + " (~$myElo)"
-        eloEstimate = EloEstimate(stakes, isExactLobby = false, sourceLabel = label)
+        eloEstimate = EloEstimate(stakes, isExactLobby = false, sourceLabel = label, inexact = true)
     }
 
     private fun persistAccount(account: ConnectedAccount) {
@@ -296,6 +351,7 @@ class AccountEloService(private val context: Context) {
 
         fun isTag(cleaned: String) = cleaned.length in 3..14 && cleaned.all { it in "0289PYLQGRJCUV" }
 
+        private const val LATE_LOOKS = 4
         private val POLL_DELAYS_SEC = longArrayOf(10, 15, 20, 20, 25, 25, 30, 30, 35, 35, 35, 35, 35, 35, 45, 45, 60, 60, 60, 60, 60, 60)
     }
 }

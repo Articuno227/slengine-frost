@@ -24,6 +24,8 @@ final class HudMotion {
     private(set) var until = 0.0
     /// The cards of the last picture, by brawler.
     var cards: [String: Card] = [:]
+    /// The trading cards follow the phone: -1...1 to the side and forwards.
+    var tilt = (x: 0.0, y: 0.0)
     var off = false { didSet { if off != oldValue { forget() } } }
 
     /// The pick of the player. A new one is framed once, wherever it is drawn first within a moment.
@@ -95,6 +97,17 @@ final class HudMotion {
         let end = since + Double(n) * Self.riseStep + Self.riseTime
         if now < end { until = max(until, end) }
         return now >= end ? 1 : Self.ease((now - since - Double(n) * Self.riseStep) / Self.riseTime)
+    }
+
+    /// A new card swings once from side to side: -1...1, 0 when it is at rest.
+    func swing(_ id: String) -> Double {
+        guard recording else { return 0 }
+        let since = rises["swing " + id]?.since ?? (settle ? now - 60 : now)
+        rises["swing " + id] = (since, frame)
+        let t = (now - since) / 1.1
+        guard t < 1 else { return 0 }
+        until = max(until, since + 1.1)
+        return sin(t * 2 * .pi) * (1 - t)
     }
 
     /// A portrait was drawn here.

@@ -1,6 +1,7 @@
 import AVFoundation
 import AVKit
 import CoreMedia
+import CoreMotion
 import CoreVideo
 import SwiftUI
 import UIKit
@@ -84,18 +85,20 @@ final class FloatingPiPController: NSObject, ObservableObject {
     }
     private let motion = HudMotion(clock: CACurrentMediaTime)
     private let fade = HudFade()
+    private let sensor = CMMotionManager()
+    private var tilt = HudTilt()
     private var motionTimer: Timer?
     private var lastPicture: CGImage?
     private var lastDrawn: (model: HudModel, fresh: HudFresh?, look: OverlayLook)?
     private var completeSince: CFTimeInterval?
 
     private var hudModel: HudModel {
-        HudModel.from(currentPayload, english: currentPayload.english ?? activeEnglish, elo: activeElo, gear: gear)
+        HudModel.from(currentPayload, english: currentPayload.english ?? activeEnglish, elo: activeElo, gear: gear, last: lastSet)
     }
 
     /// "Classic" draws from the payload and takes only the build and the plan from here.
     private func classicModel(_ payload: LiveBridgePayload) -> HudModel {
-        HudModel.from(payload, english: payload.english ?? activeEnglish, elo: activeElo, gear: gear).dressed(build: look.build)
+        HudModel.from(payload, english: payload.english ?? activeEnglish, elo: activeElo, gear: gear, last: lastSet).dressed(build: look.build)
     }
 
     private func prefetchParts() {
@@ -127,6 +130,26 @@ final class FloatingPiPController: NSObject, ObservableObject {
         if !keys.isEmpty { BrawlerPortraitCache.shared.prefetchFigures(keys: keys) { [weak self] in self?.renderAndEnqueueFrame() } }
     }
 
+    /// The trading cards lean with the phone. The sensor runs only while they are to be seen, and a phone held still draws nothing.
+    private func followTilt(_ on: Bool) {
+        guard on != sensor.isDeviceMotionActive, sensor.isDeviceMotionAvailable else { return }
+        guard on else {
+            sensor.stopDeviceMotionUpdates()
+            tilt = HudTilt()
+            motion.tilt = (0, 0)
+            return
+        }
+        sensor.deviceMotionUpdateInterval = HudTilt.interval
+        sensor.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in
+            guard let g = data?.gravity else { return }
+            MainActor.assumeIsolated {
+                guard let self, self.tilt.update(g.x, g.y, g.z) else { return }
+                self.motion.tilt = (self.tilt.x, self.tilt.y)
+                if self.motionTimer == nil { self.renderAndEnqueueFrame() }
+            }
+        }
+    }
+
     /// Draws at full speed while something moves, then stops.
     private func keepMoving() {
         guard motionTimer == nil, motion.until > CACurrentMediaTime() else { return }
@@ -155,6 +178,7 @@ final class FloatingPiPController: NSObject, ObservableObject {
         lastDrawn = (model, fresh, look)
         motion.ownPick = currentPayload.myBlueSlot.flatMap { currentPayload.bluePicks.indices.contains($0) ? currentPayload.bluePicks[$0] : nil }.flatMap { $0.isEmpty ? nil : BrawlerCatalog.canonicalKey($0) }
         if fresh != nil, !look.reduceMotion { motion.wake(max(0, gradeToastStart + 0.3 - CACurrentMediaTime())) }
+        followTilt(isPiPActive && look.trading && look.style == .cards && look.card == 0 && !look.reduceMotion && !slim && !model.moves.isEmpty && (model.mode == .pick || model.mode == .ban))
         let s = HudStyles.size(look, model, fresh: fresh)
         let age = (CACurrentMediaTime() - gradeToastStart) / 0.3
         let enter = look.reduceMotion || fresh == nil ? 1 : CGFloat(1 - pow(1 - min(1, max(0, age)), 3))
@@ -228,6 +252,7 @@ final class FloatingPiPController: NSObject, ObservableObject {
     /// Latest `eloSummaryText`, Elo of the running set and language supplied by the main app.
     var activeEloSummaryText: String?
     var activeElo: SetElo?
+    var lastSet: LastSet?
     var activeEnglish: Bool = false
     /// Lobby players (name + Elo) from the Battlelog, shown under the matching picks.
     var activeLobbyPlayers: [LobbyPlayerElo] = []
@@ -564,7 +589,10 @@ final class FloatingPiPController: NSObject, ObservableObject {
         } else if look.style != .classic {
             drawLook(ctx, whole.size)
         } else {
+            motion.begin()
             if isCompactMode { drawCompactSlesdraftsOverlay(in: whole, payload: payload) } else { drawSlesdraftsOverlay(in: whole, payload: payload) }
+            motion.end()
+            keepMoving()
             if look.pickMessage { drawGradeToastOverlayIfActive(in: whole) }
         }
         UIGraphicsPopContext()
@@ -995,10 +1023,12 @@ final class FloatingPiPController: NSObject, ObservableObject {
                 : payload.isBroadcastActive && !payload.isDraftScreen
                 ? (eng ? L("Live is on. Open the game.") : "Live läuft. Öffne das Spiel.")
                 : (eng && payload.isDraftScreen && payload.statusText != SlesdraftsApp.noAnswerText(english: eng) ? "" : payload.statusText)
-            (subText as NSString).draw(
+            if let last = model.last, let ctx = UIGraphicsGetCurrentContext() {
+                HudPen(HudContext(ctx), OverlayLook()).below(last, model, heroCard.minX + 16, heroCard.minY + 82, 16, room: heroCard.width - 32)
+            } else { (subText as NSString).draw(
                 in: CGRect(x: heroCard.minX + 16, y: heroCard.minY + 72, width: heroCard.width - 32, height: 42),
                 withAttributes: [.font: OverlayFont.ui(14, .medium), .foregroundColor: cLightMuted]
-            )
+            ) }
         }
 
         // ── 4) TOP-3 BIG, CLEAN ALTERNATIVES (#2, #3, #4 — spacious & effortlessly readable in PiP!) ──
@@ -1501,7 +1531,7 @@ final class FloatingPiPController: NSObject, ObservableObject {
 
         // Card only as tall as its content (no empty block between set chance and Elo).
         var contentH: CGFloat = 14 + 89 + 14
-        let eloH: CGFloat = model.eloKnown ? 42 : 0
+        let eloH: CGFloat = model.eloKnown ? (model.eloNote == nil ? 42 : 58) + (model.over ? 10 : 0) : 0
         contentH += eloH
         let box = CGRect(x: card.minX, y: card.minY, width: card.width, height: min(card.height, contentH))
         drawRoundedCard(box, radius: 18, fill: cSurface, stroke: cHairline)
@@ -1542,8 +1572,9 @@ final class FloatingPiPController: NSObject, ObservableObject {
         else if setBlue > 46 { verdictPrefix = eng ? L("Even · most likely ") : "Ausgeglichen · am ehesten " }
         else if setBlue > 40 { verdictPrefix = eng ? L("Slightly behind · most likely ") : "Leicht hinten · am ehesten " }
         else { verdictPrefix = eng ? L("Clearly behind · most likely ") : "Klar hinten · am ehesten " }
-        let spacedLikely = (ends.max { $0.percent < $1.percent }?.label ?? "").replacingOccurrences(of: ":", with: " : ")
-        ("\(verdictPrefix)\(spacedLikely)" as NSString).draw(
+        let over = model.over
+        let spacedLikely = over ? "" : (ends.max { $0.percent < $1.percent }?.label ?? "").replacingOccurrences(of: ":", with: " : ")
+        (over ? model.title as NSString : "\(verdictPrefix)\(spacedLikely)" as NSString).draw(
             in: CGRect(x: box.minX + padX, y: barY + 13, width: innerW, height: 18),
             withAttributes: [.font: OverlayFont.ui(13, .bold), .foregroundColor: cWhite.withAlphaComponent(0.92), .paragraphStyle: centerStyle]
         )
@@ -1553,14 +1584,14 @@ final class FloatingPiPController: NSObject, ObservableObject {
         if eloH > 0, let ctx = UIGraphicsGetCurrentContext() {
             UIColor(white: 1.0, alpha: 0.10).setFill()
             UIRectFill(CGRect(x: box.minX + padX, y: y - 7, width: innerW, height: 1))
-            HudPen(HudContext(ctx), OverlayLook()).ends(model, CGRect(x: box.minX + padX, y: y - 4, width: innerW, height: eloH), 18)
+            HudPen(HudContext(ctx), OverlayLook(), motion: motion).ends(model, CGRect(x: box.minX + padX, y: y - 4, width: innerW, height: eloH), 18)
         }
         drawPreparation(in: CGRect(x: card.minX, y: box.maxY + 8, width: card.width, height: card.maxY - box.maxY - 8), model: model, fill: cSurface, stroke: cHairline)
     }
 
     // MARK: The build and the plan in "Classic"
 
-    /// Below the result: the own build and whom to target and avoid.
+    /// Below the result: the builds and who goes on whom.
     private func drawPreparation(in room: CGRect, model: HudModel, fill: UIColor, stroke: UIColor) {
         if !model.team.isEmpty, let ctx = UIGraphicsGetCurrentContext() {
             let count = model.team.count + (model.plan == nil ? 0 : 1)
@@ -1573,31 +1604,15 @@ final class FloatingPiPController: NSObject, ObservableObject {
             if let plan = model.plan {
                 let r = row(model.team.count)
                 pen.ruler(r.minY, r.minX, r.maxX)
-                pen.planShort(model, plan, r, h - 12, 16)
+                pen.duelRow(model, plan, r, most: h - 10, word: 15)
             }
             return
         }
-        let rows = model.plan?.rows ?? [], built = !model.ownKit.isEmpty
-        let count = rows.count + (built ? 1 : 0)
-        guard count > 0, let ctx = UIGraphicsGetCurrentContext() else { return }
-        let h = min(48, (room.height - 8) / CGFloat(count))
-        let box = CGRect(x: room.minX, y: room.minY, width: room.width, height: h * CGFloat(count) + 8)
+        guard let plan = model.plan, let ctx = UIGraphicsGetCurrentContext() else { return }
+        let h = min(48, (room.height - 8) / CGFloat(plan.pairs.count))
+        let box = CGRect(x: room.minX, y: room.minY, width: room.width, height: h * CGFloat(plan.pairs.count) + 8)
         drawRoundedCard(box, radius: 18, fill: fill, stroke: stroke)
-        let pen = HudPen(HudContext(ctx), OverlayLook())
-        let left = box.minX + 14, right = box.maxX - 14, s = h - 8
-        var y = box.minY + 4 + h / 2
-        if built, let own = model.own {
-            let kit = pen.width(of: model.ownKit, s)
-            pen.icon(own, CGRect(x: left, y: y - s / 2, width: s, height: s))
-            pen.text(BrawlerCatalog.displayName(for: own), left + s + 10, y, 18, HudColor.white, room: right - kit - 10 - left - s - 10)
-            pen.parts(model.ownKit, right - kit, y, s)
-            y += h
-        }
-        for (i, row) in rows.enumerated() {
-            if i > 0 || built { pen.ruler(y - h / 2, left, right) }
-            pen.planLine(model, row, CGRect(x: left, y: y - h / 2, width: right - left, height: h), wordW: 86, s, 17)
-            y += h
-        }
+        HudPen(HudContext(ctx), OverlayLook(), motion: motion).duelList(model, plan, box.insetBy(dx: 14, dy: 4), most: h, 17)
     }
 
     private func drawParts(_ kit: [BuildPart], centeredAt cx: CGFloat, y: CGFloat, size: CGFloat) {
@@ -1915,36 +1930,22 @@ final class FloatingPiPController: NSObject, ObservableObject {
                 }
             }
         } else if model.plan != nil || !model.team.isEmpty, let ctx = UIGraphicsGetCurrentContext() {
-            // The own build and whom to target and avoid.
+            // The builds and who goes on whom.
             drawRoundedCard(botRect, radius: 13, fill: cSurface, stroke: cHairline)
-            let pen = HudPen(HudContext(ctx), OverlayLook()), rows = model.plan?.rows ?? []
-            var x = botRect.minX + 14
-            if let own = model.own, !model.ownKit.isEmpty {
-                pen.icon(own, CGRect(x: x, y: botRect.midY - 23, width: 46, height: 46))
-                pen.parts(model.ownKit, x + 56, botRect.midY, 40)
-                x += 56 + pen.width(of: model.ownKit, 40) + 14
-            }
-            if model.anyBuild {
-                let w = (botRect.width - 16) * (rows.isEmpty ? 1 : 0.62)
-                pen.trio(model, CGRect(x: botRect.minX + 8, y: botRect.minY, width: w, height: botRect.height), most: 40)
-                if let plan = model.plan {
-                    pen.rule(botRect.minX + 14 + w, botRect.minY + 12, botRect.maxY - 12)
-                    pen.planShort(model, plan, CGRect(x: botRect.minX + 24 + w, y: botRect.minY, width: botRect.width - w - 36, height: botRect.height), 30, 13)
-                }
+            let pen = HudPen(HudContext(ctx), OverlayLook(), motion: motion)
+            guard !model.team.isEmpty else {
+                if let plan = model.plan { pen.duelRow(model, plan, botRect.insetBy(dx: 16, dy: 0), most: 46, word: 14) }
                 return
             }
-            let w = (botRect.maxX - 8 - x) / CGFloat(max(1, rows.count))
-            for (i, row) in rows.enumerated() {
-                let left = x + CGFloat(i) * w
-                if left > botRect.minX + 20 { pen.rule(left, botRect.minY + 12, botRect.maxY - 12) }
-                pen.icon(row.key, CGRect(x: left + 12, y: botRect.midY - 21, width: 42, height: 42))
-                var at = left + 62
-                if let o = row.other { pen.round(o, at + 13, botRect.midY, 28, HudPen.ring(row)); at += 34 }
-                pen.text(model.word(row.kind), at, botRect.midY, 16, HudPen.color(row), room: left + w - at - 6, low: 0.65)
+            let w = (botRect.width - 16) * (model.plan == nil ? 1 : 0.5)
+            pen.trio(model, CGRect(x: botRect.minX + 8, y: botRect.minY, width: w, height: botRect.height), most: 40)
+            if let plan = model.plan {
+                pen.rule(botRect.minX + 14 + w, botRect.minY + 12, botRect.maxY - 12)
+                pen.duelRow(model, plan, CGRect(x: botRect.minX + 26 + w, y: botRect.minY, width: botRect.width - w - 40, height: botRect.height), most: 40, word: 13)
             }
         } else {
             drawRoundedCard(botRect, radius: 13, fill: cSurface, stroke: cHairline)
-            let footer = (payload.eloSummaryText ?? activeEloSummaryText).map { "ELO · \($0)" } ?? "slesdrafts.com · Slengine Kompakt"
+            let footer = (payload.eloSummaryText ?? activeEloSummaryText).map { "ELO · \($0)" + (model.eloNote == nil ? "" : " · " + model.inexactWord) } ?? "slesdrafts.com · Slengine Kompakt"
             (footer as NSString).draw(in: CGRect(x: botRect.minX + 18, y: botRect.midY - 11, width: botRect.width - 36, height: 22), withAttributes: [.font: OverlayFont.digits(15, .bold), .foregroundColor: cGreen, .paragraphStyle: centerStyle])
         }
     }
@@ -2360,6 +2361,7 @@ extension FloatingPiPController: AVPictureInPictureControllerDelegate {
     nonisolated func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
         Task { @MainActor in
             self.isPiPActive = false
+            self.followTilt(false)
         }
     }
 
@@ -2369,6 +2371,7 @@ extension FloatingPiPController: AVPictureInPictureControllerDelegate {
     ) {
         Task { @MainActor in
             self.isPiPActive = false
+            self.followTilt(false)
         }
     }
 }

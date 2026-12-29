@@ -187,6 +187,18 @@ class HudStylesTest {
                 evaluation = if (plain) end.evaluation!!.copy(matchups = null) else end.evaluation,
                 settings = SlengineSettings().withLanguage(lang),
             )
+            // Over: won and read from the profile, lost and only worked out; then waiting for the next one.
+            val now = System.currentTimeMillis()
+            fun over(score: String, real: Int?, rough: Boolean) = scene("de", score, rough, false).let { it.copy(eloEstimate = it.eloEstimate!!.copy(real = real), lastSet = com.slesdrafts.slengine.model.LastSet(score, real ?: -97, real != null, real?.let { r -> 9208 + r }, now)) }
+            val won = over("2:1", 104, false)
+            val lost = over("1:2", null, true)
+            for (style in OverlayStyle.entries) {
+                fun look(s: OverlayHudState) = view(style, s.copy(settings = s.settings.copy(overlayStyle = style)))
+                look(won).let { v -> assertEquals(style.id, null, v.plan()); assertTrue(style.id, v.teamBuilds().isEmpty()); shot("satz-${style.id}-1", v) }
+                shot("satz-${style.id}-2", look(lost))
+                look(won.copy(snapshot = null, evaluation = null, eloEstimate = null)).let { v -> assertEquals(style.id, 104, v.resting()?.elo); shot("satz-${style.id}-3", v) }
+                look(won.copy(snapshot = null, evaluation = null, lastSet = won.lastSet!!.copy(atMs = now - 13 * 3_600_000L))).let { v -> assertEquals(style.id, null, v.resting()) }
+            }
             listOf(scene("de", null, true, false), scene("en", "1:0", false, false), scene("en", "0:1", true, true), scene("pl", "1:1", true, false), scene("de", null, true, true)).forEachIndexed { i, s ->
                 SlesLang.set(s.settings.lang)
                 for (style in OverlayStyle.entries) shot("elo-${style.id}-$i", view(style, s.copy(settings = s.settings.copy(overlayStyle = style))))
@@ -452,10 +464,10 @@ class HudStylesTest {
             assertEquals(style.id, "VINCE", view(style, done).ownBuild()?.first)
             // At the end the game asks for the build: it is there for the first suggestion too.
             assertEquals(style.id, "VINCE", view(style, states.toMap3("fertig").copy(account = owner)).ownBuild()?.first)
-            // Clear duels: whom to target and avoid. One line, or nobody known: fewer hints, the rest stays.
+            // Clear duels: who goes on whom.
             fun duels(vararg p: Double) = done.evaluation!!.let { e -> e.copy(matchups = com.slesdrafts.slengine.model.MatchupSummary(0, 0, 0, cells = p.toList().chunked(3).flatMapIndexed { i, r -> r.mapIndexed { j, v -> com.slesdrafts.slengine.model.MatchupCell(done.snapshot!!.bluePicks[i], done.snapshot!!.redPicks[j], v) } })) }
             val clear = done.copy(evaluation = duels(.2, -2.6, .4, .1, .3, -1.2, 1.8, -.4, -3.1))
-            assertEquals(style.id, 2, view(style, clear).plan()?.rows?.size)
+            view(style, clear).plan()!!.let { p -> assertEquals(style.id, 3, p.pairs.size); assertEquals(style.id, "VINCE", p.pairs[0].blue); assertTrue(style.id, p.avoid != null) }
             shot("plan-${style.id}-1", view(style, clear))
             shot("plan-${style.id}-2", view(style, clear.copy(settings = clear.settings.copy(overlayNames = false, showBuild = false))))
             shot("plan-${style.id}-3", view(style, clear.copy(evaluation = duels(.2, .6, .4, .1, .3, .2, 1.8, -.4, -.1))))
@@ -484,6 +496,8 @@ class HudStylesTest {
             if (name == "ban") shots("flach") { it }
             if (name in listOf("solo", "duo", "ban")) shots("figur") { it.copy(overlayFigures = true) }
             if (name in listOf("solo", "duo", "ban", "gegner", "auswahl", "meldung")) shots("ohne") { it.copy(overlayNames = false) }
+            if (style == OverlayStyle.KARTEN && name in listOf("solo", "duo", "ban", "gegner")) shots("sammel") { it.copy(overlayTrading = true) }
+            if (style == OverlayStyle.KARTEN && name in listOf("solo", "duo")) shots("sammel3d") { it.copy(overlayTrading = true, overlayFigures = true) }
             if (name in listOf("solo", "duo", "ban")) shots("mix") { it.copy(overlayFigures = true, overlayMix = true) }
             if (name in listOf("solo", "ban")) shots("farbe") { it.copy(overlayColors = true) }
             if (name in listOf("solo", "duo")) shots("farbe3d") { it.copy(overlayColors = true, overlayFigures = true) }

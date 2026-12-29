@@ -134,6 +134,15 @@ struct OverlayPage: View {
                         view(1, .viewTree, en ? L("What's next") : "Wie es weitergeht")
                         view(2, .viewDuels, en ? L("Matchups") : "Duelle")
                     }
+                    if look.card != 2 {
+                        HStack(spacing: 10) {
+                            ForEach([false, true], id: \.self) { trading in
+                                ChoiceCard(title: trading ? (en ? L("Trading cards") : "Sammelkarten") : (en ? L("Simple") : "Schlicht"), selected: look.trading == trading) {
+                                    OverlayPicture(look: with { $0.trading = trading; $0.card = 0 }, compact: false, scene: "pick", room: 0.94).frame(height: 104)
+                                } action: { change { $0.trading = trading; $0.card = 0 } }
+                            }
+                        }
+                    }
                 }
             }
             group(en ? L("Suggestions") : "Vorschläge") {

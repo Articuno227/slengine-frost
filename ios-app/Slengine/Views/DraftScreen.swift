@@ -229,7 +229,7 @@ struct DraftCard: View {
                 snap: snap,
                 blue: StageSide(picks: viewModel.blueSlots, bans: Array(viewModel.banSlots.prefix(3)), hover: viewModel.hoveringBlueKey, hoverGrade: viewModel.hoverBlueGrade, hoverText: viewModel.hoverBlueDeltaText),
                 red: StageSide(picks: viewModel.redSlots, bans: Array(viewModel.banSlots.dropFirst(3)), hover: viewModel.hoveringRedKey, hoverGrade: viewModel.hoverRedGrade, hoverText: viewModel.hoverRedDeltaText),
-                chance: finished ? eval.map { SetEnd.bluePercent($0.blueWinChance, accountService.lobbyEloEstimate?.setElo) } : eval?.blueWinPercent,
+                chance: finished ? eval.map { SetEnd.bluePercent($0.blueWinChance, accountService.shownEloEstimate?.setElo) } : eval?.blueWinPercent,
                 history: viewModel.orderedHistory,
                 players: accountService.lobbyPlayers,
                 actions: StageActions(
@@ -365,7 +365,7 @@ struct SetResult: View {
     @ObservedObject var accountService: AccountEloService
     @Environment(\.slesEnglish) private var en
 
-    private var elo: SetElo? { accountService.lobbyEloEstimate?.setElo }
+    private var elo: SetElo? { accountService.shownEloEstimate?.setElo }
 
     private var verdict: String {
         let blue = SetEnd.bluePercent(chance, elo)
@@ -383,8 +383,7 @@ struct SetResult: View {
                 + Text(top.label).font(.sles(14, .bold)).foregroundStyle(top.index < 2 ? SlesdraftsTheme.blue : SlesdraftsTheme.red))
                 .font(.sles(14))
             bars(ends, top: top)
-            // Below Masters the numbers would not be exact, so none stand there.
-            if accountService.lobbyEloEstimate?.inexact == true {
+            if accountService.shownEloEstimate?.rough == true {
                 Text("Elo " + (en ? L("inaccurate") : "ungenau")).font(.sles(14)).foregroundStyle(SlesdraftsTheme.textSecondary)
             }
             if accountService.activeAccount != nil { matchLine }
@@ -403,8 +402,8 @@ struct SetResult: View {
                     Text(e.label)
                         .font(.sles(13, .bold))
                         .foregroundStyle(e == top ? SlesdraftsTheme.textPrimary : SlesdraftsTheme.textMuted)
-                    if let v = e.elo {
-                        Text(RankedEloEstimate.formatDelta(v)).font(.sles(12, .bold)).foregroundStyle(SlesdraftsTheme.sign(Double(v)))
+                    if let v = e.elo, let text = e.eloText {
+                        Text(text).font(.sles(12, .bold)).foregroundStyle(SlesdraftsTheme.sign(Double(v)))
                     }
                 }
                 .frame(maxWidth: .infinity)

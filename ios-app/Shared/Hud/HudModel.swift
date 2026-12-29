@@ -47,7 +47,7 @@ struct HudModel: Equatable {
     var hoverGrade: PickGrade?
     /// How the set can still end, with the Elo as soon as the lobby is known.
     var ends: [SetEnd] = []
-    /// "Elo inaccurate" for an account below Masters, instead of the numbers.
+    /// "Elo inaccurate" beside the numbers: below Masters and without the lobby they are only close.
     var eloNote: String?
     var blueBans: [String] = []
     var redBans: [String] = []
@@ -66,11 +66,16 @@ struct HudModel: Equatable {
     struct TeamBuild: Equatable { let key: String, kit: [BuildPart], own: Bool, dim: Bool }
     /// The builds are there, but none of them is surely the own one.
     var anyBuild: Bool { ownKit.isEmpty && !team.isEmpty }
-    /// Whom to target and avoid in the finished draft.
+    /// The set is over: then only its result stands there, with what it brought and the Elo afterwards.
+    var over = false
+    var after: Int?
+    /// While nothing runs: the last set.
+    var last: LastSet?
+    /// Who goes on whom in the finished draft, and whom to avoid.
     var plan: DraftPlan?
 
     var top: HudMove { moves[0] }
-    var eloKnown: Bool { eloNote != nil || ends.contains { $0.elo != nil } }
+    var eloKnown: Bool { ends.contains { $0.elo != nil } }
 
     func tx(_ de: String, _ en: String) -> String { english ? L(en) : de }
 
@@ -94,14 +99,10 @@ struct HudModel: Equatable {
     /// Icons that have to be loaded.
     var partURLs: [(url: String, plain: String)] { (kits.values.flatMap { $0 } + ownKit + team.flatMap(\.kit)).map { ($0.url, $0.plain) } }
 
-    func word(_ k: DraftPlan.Kind) -> String {
-        switch k {
-        case .target: return tx("Ziel", "Target")
-        case .avoid: return tx("Meiden", "Avoid")
-        }
-    }
+    var avoidWord: String { tx("Meiden", "Avoid") }
+    var inexactWord: String { tx("ungenau", "inaccurate") }
 
-    static func from(_ p: LiveBridgePayload, english: Bool, elo: SetElo?, gear: OwnedGear? = nil) -> HudModel {
+    static func from(_ p: LiveBridgePayload, english: Bool, elo: SetElo?, gear: OwnedGear? = nil, last: LastSet? = nil) -> HudModel {
         func tx(_ de: String, _ en: String) -> String { english ? L(en) : de }
         let blue = min(99, max(1, Int((p.blueWinChance * 100).rounded())))
         var m = HudModel(mode: .wait, title: "", blue: blue, english: english)
@@ -118,7 +119,13 @@ struct HudModel: Equatable {
             m.blue = SetEnd.bluePercent(p.blueWinChance, elo)
             m.title = verdict(m.blue, english: english)
             m.ends = SetEnd.of(p.blueWinChance, elo)
-            if elo?.inexact == true { m.eloNote = "Elo " + tx("ungenau", "inaccurate") }
+            if elo?.inexact == true { m.eloNote = "Elo " + m.inexactWord }
+            if let won = elo?.won {
+                m.over = true
+                m.title = won ? tx("Satz gewonnen", "Set won") : tx("Satz verloren", "Set lost")
+                if elo?.real != nil { m.after = last?.after }
+                return m
+            }
             if let i = p.myBlueSlot, p.bluePicks.indices.contains(i), !p.bluePicks[i].isEmpty { m.own = p.bluePicks[i] }
             // Every brawler has one Hypercharge only: once picked there is nothing to choose. It counts for the suggestions.
             func chosen(_ k: String, _ gear: OwnedGear?) -> [BuildPart] { BuildAdvice.of(k, map: p.mapKey, gear: gear).filter { $0.kind != .hypercharge } }
@@ -139,7 +146,7 @@ struct HudModel: Equatable {
             let map = p.mapName.map { n in MapCatalog.shared.map(forKey: p.mapKey ?? n).map { MapCatalog.prettifyName(key: $0.key, rawName: $0.name) } ?? n } ?? ""
             if !p.isDraftScreen {
                 m.title = tx("Warte auf Brawl Stars …", "Waiting for Brawl Stars …")
-                if !p.isBroadcastActive { m.sub = tx("Erst Live starten, dann ins Spiel.", "Start live first, then open the game.") }
+                if p.isBroadcastActive { m.last = last.flatMap { $0.recent ? $0 : nil } } else { m.sub = tx("Erst Live starten, dann ins Spiel.", "Start live first, then open the game.") }
             } else if map.isEmpty {
                 m.title = tx("Draft erkannt · Lese Map …", "Draft detected · Reading map …")
             } else if p.isEvaluating {

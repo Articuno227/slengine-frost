@@ -40,9 +40,9 @@ extension HudStyles {
         if m.mode == .wait {
             b.plate(-40, 700, y0, h, HudColor.bg)
             p.glyph(HudGlyph.scan, 44, y0 + h / 2, 38, m.calculating ? HudColor.green : HudColor.muted)
-            let two = !m.sub.isEmpty
+            let two = !m.sub.isEmpty || m.last != nil
             p.text(m.title, 82, y0 + h / 2 - (two ? 12 : 0), 21, m.calculating ? HudColor.green : HudColor.white, room: s.width - 96)
-            if two { p.text(m.sub, 82, y0 + h / 2 + 13, 13, HudColor.muted, room: s.width - 96, heavy: false) }
+            if let l = m.last { p.below(l, m, 82, y0 + h / 2 + 14, 14, room: s.width - 96) } else if two { p.text(m.sub, 82, y0 + h / 2 + 13, 13, HudColor.muted, room: s.width - 96, heavy: false) }
             return
         }
         // Chance now, its way there and where the suggestion leads.
@@ -187,7 +187,7 @@ extension HudStyles {
             let w = least + (s.width - least * CGFloat(m.ends.count)) * CGFloat(e.percent) / sum
             b.plate(i == 0 ? -60 : x - 20, i == m.ends.count - 1 ? 700 : w - 2 + (i == 0 ? 40 : 0), y, h, HudPen.outcomeColors[e.index])
             let cx = b.at(x - 20 + w / 2, y + h / 2)
-            p.text(w > 74 ? "\(e.label)  \(HudPen.worth(e))" : e.label, cx + (i == 0 ? 4 : 0), y + h / 2, 14, HudColor.ink, .center, room: w - 8, low: 0.6)
+            p.text(w > 74 ? "\(p.label(m, e))  \(p.worth(m, e))" : e.label, m.over ? s.width / 2 : cx + (i == 0 ? 4 : 0), y + h / 2, m.over ? 19 : 14, HudColor.ink, .center, room: w - 8, low: 0.6)
             x += w
         }
         p.c.restore()
@@ -201,10 +201,15 @@ extension HudStyles {
             let first = i == 0, last = i == list.count - 1
             b.head(e.0, first ? left - 30 : left, last ? w + 60 : first ? w + 28 : w - 2, 108, 68, focus: 0.34, seen: last ? w - 10 : nil)
             b.plate(first ? left - 30 : left, last ? w + 60 : first ? w + 28 : w - 2, 176, 24, e.1 ? HudColor.blue : HudColor.red)
-            if let row = m.plan?.rows.first(where: { BrawlerCatalog.canonicalKey($0.key) == BrawlerCatalog.canonicalKey(e.0) }) {
-                let word = m.word(row.kind), tw = min(w - 8, p.c.width(word, 11.5, heavy: true) + 12)
-                b.plate(left + 2, tw, 108, 18, HudPen.color(row))
-                p.text(word, b.at(left + 2 + tw / 2, 117), 117, 11.5, HudColor.ink, .center, room: tw - 8, low: 0.7)
+            // Every place says at its head whom it goes on; at the other team who comes.
+            let k = BrawlerCatalog.canonicalKey(e.0)
+            if let d = m.plan?.pairs.first(where: { (e.1 ? $0.blue : $0.red) == k }) {
+                let q = p.rise("duel \(d.blue) \(d.red)", i % 3), x = b.at(left + w / 2, 122) - 23, tip = x + 5 + 13 * q
+                p.box(CGRect(x: x, y: 110, width: 46, height: 24), 7, HudColor.bg)
+                let from = e.1 ? x + 5 : x + 18, to = e.1 ? tip : from - 13 * q, back: CGFloat = e.1 ? -4 : 4
+                p.c.stroke(.poly([CGPoint(x: from, y: 122), CGPoint(x: to, y: 122)], closed: false), HudPen.color(d), 2, dash: [], round: true)
+                p.c.stroke(.poly([CGPoint(x: to + back, y: 118), CGPoint(x: to, y: 122), CGPoint(x: to + back, y: 126)], closed: false), HudPen.color(d), 2, dash: [], round: true)
+                p.icon(e.1 ? d.red : d.blue, CGRect(x: x + 23, y: 112, width: 20, height: 20), ring: e.1 ? HudColor.red : HudColor.blue)
             }
             let t = e.2.map { "\($0)%" } ?? BrawlerCatalog.displayName(for: e.0)
             p.text(t, b.at(left + w / 2, 188), 188, 13.5, HudColor.ink, .center, room: w - 10, low: 0.6)

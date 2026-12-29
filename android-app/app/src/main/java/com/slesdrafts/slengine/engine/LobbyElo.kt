@@ -17,7 +17,21 @@ object LobbyElo {
     /** [setScore] e.g. "1:0", null while no game was found. [stakes] = 2:0, 2:1, 1:2, 0:2. */
     class Answer(val stakes: List<Int>?, val ourAverage: Int, val enemyAverage: Int, val setScore: String?, val setFinished: Boolean, val inexact: Boolean = false,
         /** Of the finished set, only if map and all six brawlers of the draft are those of the battle log. */
-        val won: Boolean? = null)
+        val won: Boolean? = null,
+        /** Elo of the player right now, null when the server did not get it. */
+        val myElo: Int? = null)
+
+    /** What a set with this score brought, and whether that was read: the profile may be late or already show another set. */
+    fun result(score: String?, before: Int?, after: Int?, stakes: List<Int>?): Pair<Int, Boolean>? {
+        val i = com.slesdrafts.slengine.model.Bo3.LABELS.indexOf(score)
+        if (i < 0) return null
+        val real = if (before != null && after != null) after - before else 0
+        if (real != 0 && (real > 0) == (i < 2) && kotlin.math.abs(real) <= MOST) return real to true
+        return stakes?.getOrNull(i)?.let { it to false }
+    }
+
+    /** No set brings or costs more. */
+    private const val MOST = 250
 
     fun url(tag: String, draft: DraftSnapshot, sinceMs: Long, includePicks: Boolean): String {
         fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
@@ -34,13 +48,14 @@ object LobbyElo {
         fun elo(o: JSONObject): Int? = if (o.isNull("elo")) null else o.optInt("elo", 0).takeIf { it > 0 }
         val ours = ArrayList<Int>()
         val enemies = ArrayList<Int>()
-        var mine = elo(root) ?: accountElo
+        var fresh = elo(root)
+        var mine = fresh ?: accountElo
         val players = root.optJSONArray("spieler")
         if (players != null) for (i in 0 until players.length()) {
             val p = players.optJSONObject(i) ?: continue
             val e = elo(p) ?: continue
             if (p.optBoolean("wir", false)) ours.add(e) else enemies.add(e)
-            if (p.optBoolean("ich", false)) mine = e
+            if (p.optBoolean("ich", false)) { mine = e; fresh = e }
         }
         val known = ours.isNotEmpty() && enemies.isNotEmpty()
         return Answer(
@@ -51,6 +66,7 @@ object LobbyElo {
             setFinished = root.optBoolean("fertig", false),
             won = if (root.optBoolean("fertig") && root.optBoolean("geprueft") && !root.isNull("sieg")) root.optBoolean("sieg") else null,
             inexact = known && (mine ?: ours.average().roundToInt()) < MASTERS,
+            myElo = fresh,
         )
     }
 

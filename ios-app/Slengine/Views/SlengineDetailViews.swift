@@ -380,18 +380,19 @@ struct MePage: View {
     /// Elo of the running lobby and the result of the last game.
     @ViewBuilder private func active(_ acc: ConnectedAccount) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let elo = accountService.lobbyEloEstimate {
+            if let elo = accountService.shownEloEstimate {
                 Caps(text: elo.isFromLobby ? (english ? L("Elo in this lobby") : "Elo in dieser Lobby") : (english ? L("Elo, exact after game 1") : "Elo, genau nach Spiel 1"))
-                if elo.inexact { Text("Elo " + (english ? L("inaccurate") : "ungenau")).font(.sles(18, .heavy)).foregroundStyle(SlesdraftsTheme.textSecondary) } else { HStack(spacing: 8) {
+                if elo.rough { Text(english ? L("inaccurate") : "ungenau").font(.sles(13)).foregroundStyle(SlesdraftsTheme.textSecondary) }
+                HStack(spacing: 8) {
                     ForEach(elo.ends, id: \.index) { e in
                         let d = e.elo ?? 0
                         VStack(spacing: 3) {
                             Text(e.label).font(.sles(12)).foregroundStyle(SlesdraftsTheme.textMuted)
-                            Text(RankedEloEstimate.formatDelta(d)).font(.sles(18, .heavy)).monospacedDigit().foregroundStyle(d >= 0 ? SlesdraftsTheme.green : SlesdraftsTheme.red)
+                            Text(e.eloText ?? "").font(.sles(18, .heavy)).monospacedDigit().foregroundStyle(d >= 0 ? SlesdraftsTheme.green : SlesdraftsTheme.red)
                         }
                         .frame(maxWidth: .infinity)
                     }
-                } }
+                }
             }
             if let status = accountService.matchStatusText {
                 Text(status).font(.sles(13)).foregroundStyle(SlesdraftsTheme.textSecondary)

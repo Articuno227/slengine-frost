@@ -64,6 +64,8 @@ final class HudPen {
         if w > room {
             at = max(size * low, at * room / w)
             w = c.width(t, at, heavy: heavy)
+            // Smaller letters stand further apart: once more before anything is cut.
+            if w > room { at = max(size * low, at * room / w); w = c.width(t, at, heavy: heavy) }
             if w > room + 0.5 {
                 while t.count > 1, c.width(t + "…", at, heavy: heavy) > room { t.removeLast() }
                 t = t.trimmingCharacters(in: .whitespaces) + "…"
@@ -85,7 +87,8 @@ final class HudPen {
         for (i, l) in out.enumerated() { text(l, x, cy + (CGFloat(i) - CGFloat(out.count - 1) / 2) * size * 1.22, size, color, align, room: room) }
     }
 
-    func percent(_ name: String, _ v: Int, _ x: CGFloat, _ cy: CGFloat, _ size: CGFloat, _ color: UInt32, _ align: Align = .left) {
+    @discardableResult
+    func percent(_ name: String, _ v: Int, _ x: CGFloat, _ cy: CGFloat, _ size: CGFloat, _ color: UInt32, _ align: Align = .left) -> CGFloat {
         text("\(Int(roll(name, Double(v)).rounded()))%", x, cy, size, color, align)
     }
 
@@ -205,30 +208,49 @@ final class HudPen {
     // The build and the plan
 
     static let partGap: CGFloat = 2
-    /// What stands at "2:0": the Elo as soon as the lobby is known, else the chance.
-    static func worth(_ e: SetEnd) -> String { e.eloText ?? "\(e.percent)%" }
     static func worthColor(_ e: SetEnd) -> UInt32 { (e.elo ?? 0) > 0 ? HudColor.green : (e.elo ?? 0) < 0 ? HudColor.red : HudColor.white }
 
-    /// One end of the set: the result, below it what it brings.
-    func end(_ e: SetEnd, _ x: CGFloat, _ cy: CGFloat, _ size: CGFloat, room: CGFloat) {
-        text(e.label, x, cy - size * 0.6, size * 0.85, HudColor.muted, .center, room: room, heavy: false)
-        text(Self.worth(e), x, cy + size * 0.6, size, Self.worthColor(e), .center, room: room)
+    /// What stands at "2:0": the Elo as soon as it is known, else the chance. What the set brought counts up once.
+    func worth(_ m: HudModel, _ e: SetEnd) -> String {
+        guard let elo = e.elo else { return "\(e.percent)%" }
+        let now = m.over ? motion?.glide("brought", [Double(elo)], from: [0])[0] ?? Double(elo) : Double(elo)
+        return SetEnd.shown(Int(now.rounded()))
     }
 
-    /// All of them side by side, below Masters only the hint.
+    /// "2:1", and at the end the Elo afterwards.
+    func label(_ m: HudModel, _ e: SetEnd) -> String { e.label + (m.over ? m.after.map { " · \($0)" } ?? "" : "") }
+
+    /// One end of the set: the result, below it what it brings.
+    func end(_ m: HudModel, _ e: SetEnd, _ x: CGFloat, _ cy: CGFloat, _ size: CGFloat, room: CGFloat) {
+        let big = m.over ? size * 1.4 : size
+        text(label(m, e), x, cy - big * 0.6, size * 0.85, HudColor.muted, .center, room: room, heavy: false)
+        text(worth(m, e), x, cy + size * 0.6, big, Self.worthColor(e), .center, room: room, low: 0.5)
+    }
+
+    /// All of them side by side; below them if they are not exact.
     func ends(_ m: HudModel, _ r: CGRect, _ size: CGFloat) {
-        if m.eloNote != nil { noteColumn(m, r.midX, r.midY, size, room: r.width - 6); return }
         let step = r.width / CGFloat(max(1, m.ends.count))
         // The widest number sets the size for all of them.
-        let widest = m.ends.map { c.width(Self.worth($0), size, heavy: true) }.max() ?? 1
-        let size = size * min(1, (step - 4) / max(1, widest))
-        for (i, e) in m.ends.enumerated() { end(e, r.minX + (CGFloat(i) + 0.5) * step, r.midY, size, room: step - 3) }
+        let widest = m.ends.map { c.width($0.eloText ?? "\($0.percent)%", size, heavy: true) }.max() ?? 1
+        let size = size * min(1, (step - 5) / max(1, widest))
+        let y = r.midY - (m.eloNote == nil ? 0 : size * 0.55)
+        for (i, e) in m.ends.enumerated() { end(m, e, r.minX + (CGFloat(i) + 0.5) * step, y, size, room: step - 3) }
+        if let n = m.eloNote { text(n, r.midX, y + size * 1.75, max(10.5, size * 0.75), HudColor.muted, .center, room: r.width - 6, heavy: false) }
     }
 
-    /// "Elo" over "inaccurate", where the ends would stand.
+    /// "Elo" over "inaccurate" as a column of its own.
     func noteColumn(_ m: HudModel, _ x: CGFloat, _ cy: CGFloat, _ size: CGFloat, room: CGFloat) {
         text("Elo", x, cy - size * 0.6, size * 0.85, HudColor.muted, .center, heavy: false)
-        text(m.tx("ungenau", "inaccurate"), x, cy + size * 0.6, size * 0.95, HudColor.white, .center, room: room, low: 0.7, heavy: false)
+        text(m.inexactWord, x, cy + size * 0.6, size * 0.85, HudColor.muted, .center, room: room, low: 0.6, heavy: false)
+    }
+
+    /// "Last set 2:1 +104 Elo", while nothing runs.
+    func below(_ last: LastSet, _ m: HudModel, _ x: CGFloat, _ cy: CGFloat, _ size: CGFloat, _ align: Align = .left, room: CGFloat) {
+        let word = m.tx("Letzter Satz", "Last set") + " " + last.score, value = last.eloText + " Elo" + (last.exact ? "" : " · " + m.inexactWord)
+        let all = c.width(word, size, heavy: false) + size * 0.5 + c.width(value, size * 1.1, heavy: true), k = min(1, room / all)
+        let left = align == .center ? x - all * k / 2 : x
+        let w = text(word, left, cy, size * k, HudColor.muted, heavy: false)
+        text(value, left + w + size * 0.5 * k, cy, size * 1.1 * k, last.elo > 0 ? HudColor.green : last.elo < 0 ? HudColor.red : HudColor.white)
     }
 
     func width(of kit: [BuildPart], _ s: CGFloat) -> CGFloat { kit.isEmpty ? 0 : CGFloat(kit.count) * (s + Self.partGap) - Self.partGap }
@@ -256,18 +278,66 @@ final class HudPen {
         parts(kit, left + drawn + gap, cy, s)
     }
 
-    static func color(_ row: DraftPlan.Row) -> UInt32 { row.kind == .target ? HudColor.green : row.kind == .avoid ? HudColor.red : HudColor.white }
-    /// Colour of the team that `other` belongs to.
-    static func ring(_ row: DraftPlan.Row) -> UInt32 { HudColor.blue }
+    static func color(_ p: DraftPlan.Pair) -> UInt32 { p.good ? HudColor.green : p.bad ? HudColor.red : HudColor.white }
+    /// Room for the arrow between two brawlers, in widths of a brawler.
+    private static let arrow: CGFloat = 0.72
+    static func duelWidth(_ s: CGFloat) -> CGFloat { s * (2 + arrow) }
 
-    /// One line of the plan: word, picture, name, whom it is about, and the points of the duel.
-    func planLine(_ m: HudModel, _ row: DraftPlan.Row, _ r: CGRect, wordW: CGFloat, _ s: CGFloat, _ size: CGFloat) {
-        let cy = r.midY
-        text(m.word(row.kind), r.minX, cy, size, Self.color(row), room: wordW - 6, low: 0.7)
-        icon(row.key, CGRect(x: r.minX + wordW, y: cy - s / 2, width: s, height: s))
-        var right = r.maxX - text(SlengineAnalytics.formatPoints(row.points / 100, english: m.english), r.maxX, cy, size, row.points > 0 ? HudColor.green : HudColor.red, .right) - 8
-        if let o = row.other { round(o, right - s * 0.4, cy, s * 0.8, Self.ring(row)); right -= s * 0.8 + 6 }
-        if look.names { text(BrawlerCatalog.displayName(for: row.key), r.minX + wordW + s + 7, cy, size, HudColor.white, room: right - r.minX - wordW - s - 7) }
+    /// Ours, an arrow, theirs: who goes on whom. The arrow grows out of ours and brings theirs along.
+    /// `down`: one below the other. `n` = its place in the row. Takes `duelWidth(s)` × `s`.
+    func duel(_ p: DraftPlan.Pair, _ x: CGFloat, _ y: CGFloat, _ s: CGFloat, _ n: Int, down: Bool = false) {
+        let gap = s * Self.arrow, t = rise("duel \(p.blue) \(p.red)", n), head = s * 0.15
+        icon(p.blue, CGRect(x: x, y: y, width: s, height: s), ring: p.own ? HudColor.white : HudColor.blue)
+        let from = s + gap * 0.2, tip = from + gap * 0.62 * t
+        func pt(_ along: CGFloat, _ across: CGFloat) -> CGPoint { down ? CGPoint(x: x + s / 2 + across, y: y + along) : CGPoint(x: x + along, y: y + s / 2 + across) }
+        let color = Self.color(p), width = max(1.6, s * 0.085)
+        c.stroke(.poly([pt(from, 0), pt(tip, 0)], closed: false), color, width, dash: [], round: true)
+        c.stroke(.poly([pt(tip - head, -head), pt(tip, 0), pt(tip - head, head)], closed: false), color, width, dash: [], round: true)
+        guard t > 0 else { return }
+        let at = s + gap - gap * 0.5 * (1 - t)
+        icon(p.red, CGRect(x: down ? x : x + at, y: down ? y + at : y, width: s, height: s), ring: HudColor.alpha(HudColor.red, Double(t)), alpha: t)
+    }
+
+    /// Whom the player keeps away from: struck through.
+    func avoided(_ key: String, _ r: CGRect) {
+        let w = max(1.8, r.width * 0.09), q = r.width * 0.1
+        icon(key, r, alpha: 0.6)
+        c.stroke(.poly([CGPoint(x: r.minX + q, y: r.maxY - q), CGPoint(x: r.maxX - q, y: r.minY + q)], closed: false), HudColor.red, w, dash: [], round: true)
+        c.stroke(.round(r, r.width * 0.24), HudColor.red, w, dash: [], round: false)
+    }
+
+    /// All three duels in one line and whom to avoid, as large as the line allows, at most `most`.
+    func duelRow(_ m: HudModel, _ plan: DraftPlan, _ r: CGRect, most: CGFloat, word size: CGFloat = 11) {
+        let n = CGFloat(plan.pairs.count)
+        func fit(_ word: CGFloat, avoid: Bool) -> CGFloat { min(most, r.height, (r.width - 12 * (avoid ? n : n - 1) - word) / (n * (2 + Self.arrow) + (avoid ? 1 : 0))) }
+        var foe = plan.avoid, w = foe == nil ? 0 : c.width(m.avoidWord, size, heavy: false) + 6
+        if foe != nil, fit(w, avoid: true) < most * 0.9 { w = 0 }
+        if foe != nil, fit(w, avoid: true) < min(16, most) { foe = nil; w = 0 }
+        let s = fit(w, avoid: foe != nil)
+        let gap = min(34, (r.width - n * Self.duelWidth(s) - (foe == nil ? 0 : s + w)) / max(1, foe == nil ? n - 1 : n))
+        var x = r.minX
+        let y = r.midY - s / 2
+        for (i, p) in plan.pairs.enumerated() {
+            if i > 0 { rule(x - gap / 2, y + 2, y + s - 2) }
+            duel(p, x, y, s, i)
+            x += Self.duelWidth(s) + gap
+        }
+        guard let foe else { return }
+        rule(x - gap / 2, y + 2, y + s - 2)
+        if w > 0 { text(m.avoidWord, x, r.midY, size, HudColor.muted, heavy: false) }
+        avoided(foe, CGRect(x: x + w, y: y, width: s, height: s))
+    }
+
+    /// One duel per row with names and points.
+    func duelList(_ m: HudModel, _ plan: DraftPlan, _ r: CGRect, most: CGFloat, _ size: CGFloat, names: Bool = true) {
+        let h = min(most, r.height / CGFloat(plan.pairs.count)), s = h - 5
+        for (i, p) in plan.pairs.enumerated() {
+            let y = r.minY + CGFloat(i) * h, cy = y + h / 2, x = r.minX + Self.duelWidth(s) + size * 0.7
+            if i > 0 { ruler(y, r.minX, r.maxX) }
+            duel(p, r.minX, y + 2.5, s, i)
+            let v = text(SlengineAnalytics.formatPoints(p.points / 100, english: m.english), r.maxX, cy, size, Self.color(p), .right)
+            if names { text(BrawlerCatalog.displayName(for: p.blue) + " › " + BrawlerCatalog.displayName(for: p.red), x, cy, size * 0.95, p.own ? HudColor.white : HudColor.muted, room: r.maxX - v - 8 - x) }
+        }
     }
 
     private static let dim: CGFloat = 0.62
@@ -315,32 +385,6 @@ final class HudPen {
             icon(b.key, .square(r.minX + s / 2, cy, s), alpha: a)
             parts(b.kit, r.minX + s * 1.3, cy, s, alpha: a)
         }
-    }
-
-    /// The hints in one line, word and picture.
-    func planShort(_ m: HudModel, _ plan: DraftPlan, _ r: CGRect, _ s: CGFloat, _ size: CGFloat) {
-        let gaps = 8 * CGFloat(plan.rows.count - 1)
-        let faces = plan.rows.reduce(CGFloat(0)) { $0 + s + 5 + ($1.other == nil ? 0 : s * 0.84 + 2) }
-        let words = plan.rows.map { c.width(m.word($0.kind), size, heavy: true) }, all = words.reduce(0, +)
-        let free = r.width - gaps - faces, k = min(1, free / all)
-        let spare = plan.rows.count > 1 ? max(0, free - all) / CGFloat(plan.rows.count - 1) : 0
-        var x = r.minX
-        for (i, row) in plan.rows.enumerated() {
-            text(m.word(row.kind), x, r.midY, size * k, Self.color(row))
-            x += words[i] * k + 5
-            icon(row.key, .square(x + s / 2, r.midY, s))
-            x += s
-            if let o = row.other { round(o, x + 2 + s * 0.42, r.midY, s * 0.84, Self.ring(row)); x += 2 + s * 0.84 }
-            x += 8 + spare
-        }
-    }
-
-    /// The same as a column: pictures above, the word below.
-    func planCol(_ m: HudModel, _ row: DraftPlan.Row, _ cx: CGFloat, _ cy: CGFloat, _ w: CGFloat, _ s: CGFloat, _ size: CGFloat = 11) {
-        let small = s * 0.72, all = s + (row.other == nil ? 0 : small + 2)
-        icon(row.key, CGRect(x: cx - all / 2, y: cy - s / 2 - size * 0.7, width: s, height: s))
-        if let o = row.other { round(o, cx + all / 2 - small / 2, cy - size * 0.7, small, Self.ring(row)) }
-        text(m.word(row.kind), cx, cy + s / 2 + 3, size, Self.color(row), .center, room: w - 4)
     }
 
     // Shared contents
@@ -411,9 +455,9 @@ final class HudPen {
     }
 
     func waiting(_ m: HudModel, _ r: CGRect) {
-        let two = !m.sub.isEmpty
+        let two = !m.sub.isEmpty || m.last != nil
         text(m.title, r.minX, two ? r.midY - 9 : r.midY, 14, m.calculating ? HudColor.green : HudColor.white, room: r.width)
-        if two { text(m.sub, r.minX, r.midY + 9, 11, HudColor.muted, room: r.width, heavy: false) }
+        if let l = m.last { below(l, m, r.minX, r.midY + 10, 12, room: r.width) } else if two { text(m.sub, r.minX, r.midY + 9, 11, HudColor.muted, room: r.width, heavy: false) }
     }
 
     static let outcomeColors: [UInt32] = [HudColor.blue, 0xFF9CC3FF, 0xFFFFB0BC, HudColor.red]

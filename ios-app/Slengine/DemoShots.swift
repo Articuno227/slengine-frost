@@ -281,7 +281,7 @@ enum DemoShots {
 
     private static func screen(_ name: String, _ vm: SlengineViewModel, _ size: CGSize, tab: AppTab = .draft) async {
         let payload = vm.evaluation.map {
-            LiveBridgePayload.from(draft: vm.currentSnapshot, evaluation: $0, history: vm.pickHistory, english: vm.settings.english, eloStakes: vm.accountService.lobbyEloEstimate?.values)
+            LiveBridgePayload.from(draft: vm.currentSnapshot, evaluation: $0, history: vm.pickHistory, english: vm.settings.english, eloStakes: vm.accountService.shownEloEstimate?.values)
         } ?? LiveBridgePayload.pendingEvaluation(from: vm.currentSnapshot)
         _ = vm.pipController.update(payload: payload)
         await shot(name, ContentView(tab: tab).environmentObject(vm).environment(\.horizontalSizeClass, size.width > 700 ? .regular : .compact), size)
