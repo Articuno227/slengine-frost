@@ -3,7 +3,8 @@ import Foundation
 import CoreGraphics
 #endif
 
-/// The pictures of the trading cards: a figure behind black glass, its class as splinters of foil behind it.
+/// The pictures of the trading cards: a figure behind black glass, its class behind it: engraved, as splinters of foil,
+/// as a gemstone or as gold (`CardLevel`).
 /// Everything that does not change with the angle is worked out once per card. The same steps as in CardArt.kt.
 enum CardArt {
     enum Kind: String, Hashable {
@@ -13,6 +14,11 @@ enum CardArt {
             switch self { case .big: return CGSize(width: 122, height: 184); case .big_duo: return CGSize(width: 176, height: 184); case .small: return CGSize(width: 57, height: 88); case .small_duo: return CGSize(width: 68, height: 63) }
         }
         var horizon: CGFloat { switch self { case .big, .big_duo: return 107; case .small: return 61; case .small_duo: return 41 } }
+        /// Without the number the picture is higher.
+        func horizon(bare: Bool) -> CGFloat {
+            guard bare else { return horizon }
+            switch self { case .big: return 124; case .big_duo: return 117; case .small: return 77; case .small_duo: return 52 }
+        }
         var large: Bool { self == .big || self == .big_duo }
         var radius: CGFloat { large ? 9 : 6 }
         /// Everything fine is finer on a small card.
@@ -23,14 +29,35 @@ enum CardArt {
         }
     }
     enum Layer: Hashable { case body, left, right, under }
-    struct Figure: Hashable { let kind: Kind; let keys: [String]; let tints: [UInt32] }
+    struct Figure: Hashable {
+        let kind: Kind; let keys: [String]; let tints: [UInt32]
+        var level = CardLevel.solid, bare = false
+        var horizon: CGFloat { kind.horizon(bare: bare) }
+        var zoom: CGFloat { level == .top ? 0.86 : level == .strong ? 0.88 : 1 }
+        /// The light along a figure in front of gold is gold.
+        func light(_ i: Int) -> UInt32 { level == .top ? 0xFFD79A3C : tints[i] }
+    }
+    /// The class behind the figure under several lights; `splinters`: foil over the whole card, behind the gold.
+    struct Sheet: Hashable {
+        let role: BrawlerRole?; let level: CardLevel; let tint: UInt32
+        static func splinters(_ tint: UInt32) -> Sheet { Sheet(role: nil, level: .top, tint: tint) }
+        var file: String {
+            guard let role else { return "folie_voll" }
+            return ["rauch_", "folie_", "stein_", "gold_"][level.rawValue] + (role == .assassin ? "assassin" : role.rawValue.lowercased())
+        }
+        /// Two pictures for the engraving, one for each side of its light.
+        var frames: Int { role == nil ? 5 : [2, 7, 5, 5][level.rawValue] }
+        /// Colour for every brightness; nil: the sheet has its own colours.
+        func colors(_ frame: Int) -> [UInt32]? { role == nil || level == .solid ? CardArt.ramp(tint) : level == .strong ? CardArt.gem(tint, swing: frame % 2 == 0 ? 13 : -13) : nil }
+        /// The same for all colours, so that it is kept once only.
+        var key: String { file + (role == nil || level == .solid || level == .strong ? " \(tint)" : "") }
+    }
     /// RGBA, multiplied with its opacity.
     struct Pixels { let w: Int, h: Int; var px: [UInt8] }
 
     static let edge: CGFloat = 8
-    /// One picture of the foil in the sheet: size and centre of the symbol, which is 150 wide there.
-    static let foil = (w: CGFloat(136), h: CGFloat(130), x: CGFloat(68), y: CGFloat(62))
-    static let frames = 7
+    /// One picture in a sheet; the symbol stands in its middle and is 150 wide there.
+    static let sheet: CGFloat = 136
 
     // MARK: Place of the head
 
@@ -39,10 +66,10 @@ enum CardArt {
     static var testData: Data?
     private static let heads: Heads? = (Bundle.main.url(forResource: "koepfe", withExtension: "json").flatMap { try? Data(contentsOf: $0) } ?? testData).flatMap { try? JSONDecoder().decode(Heads.self, from: $0) }
 
-    /// The head as large as its field allows, the chin just above the horizon.
-    static func place(_ kind: Kind, _ key: String, _ n: Int, ratio: CGFloat) -> CGRect {
+    /// The head as large as its field allows, the chin just above the horizon `hz`; `zoom` makes it smaller.
+    static func place(_ kind: Kind, _ key: String, _ n: Int, ratio: CGFloat, hz: CGFloat, zoom: CGFloat) -> CGRect {
         let id = BrawlerCatalog.info(for: key)?.brawlifyId.map { "\($0)" } ?? ""
-        let b = (kind.two ? heads?.g[id] : nil) ?? heads?.k[id] ?? [0.12, 0, 0.88, 0.5], hz = kind.horizon
+        let b = (kind.two ? heads?.g[id] : nil) ?? heads?.k[id] ?? [0.12, 0, 0.88, 0.5]
         let f: (mid: CGFloat, top: CGFloat, low: CGFloat, wide: CGFloat)
         switch kind {
         case .big: f = (61, 6.5, hz - 7, 97)
@@ -50,8 +77,8 @@ enum CardArt {
         case .big_duo: f = n == 0 ? (45, 14, hz - 7, 76) : (128, 9, hz - 13, 80)
         case .small_duo: f = (n == 0 ? 18.5 : 49.5, 4, hz - 1, 33)
         }
-        let h = min((f.low - f.top) / (b[3] - b[1]), f.wide / ((b[2] - b[0]) * ratio)), w = h * ratio
-        let free = f.low - f.top - (b[3] - b[1]) * h
+        let full = min((f.low - f.top) / (b[3] - b[1]), f.wide / ((b[2] - b[0]) * ratio)), h = full * zoom, w = h * ratio
+        let free = f.low - f.top - (b[3] - b[1]) * full
         return CGRect(x: f.mid - (b[0] + b[2]) / 2 * w, y: f.low - free * 0.38 - b[3] * h, width: w, height: h)
     }
 
@@ -59,13 +86,13 @@ enum CardArt {
 
     /// `draw` lays the figure of a brawler into a picture of the size, `k` pixels per unit. Any thread.
     static func layers(_ f: Figure, k: CGFloat, ratio: (String) -> CGFloat, draw: (String, CGRect, Int, Int) -> [UInt8]?) -> [Layer: Pixels]? {
-        let w = Int(((f.kind.size.width + 2 * edge) * k).rounded()), h = Int(((f.kind.horizon + edge) * k).rounded())
+        let w = Int(((f.kind.size.width + 2 * edge) * k).rounded()), h = Int(((f.horizon + edge) * k).rounded())
         var all: [[Float]]?
         for (i, key) in f.keys.enumerated() {
-            let at = place(f.kind, key, i, ratio: ratio(key))
+            let at = place(f.kind, key, i, ratio: ratio(key), hz: f.horizon, zoom: f.zoom)
             guard let px = draw(key, CGRect(x: (at.minX + edge) * k, y: (at.minY + edge) * k, width: at.width * k, height: at.height * k), w, h) else { return nil }
             let x0 = Float((f.kind.size.width * 0.45 + edge) * k), x1 = Float((f.kind.size.width * 0.51 + edge) * k)
-            let one = carve(px, w, h, Float(k), Float(f.kind.e), f.tints[i], i == 0 ? nil : (x0, x1))
+            let one = carve(px, w, h, Float(k), Float(f.kind.e), f.light(i), i == 0 ? nil : (x0, x1))
             guard var under = all else { all = one; continue }
             // The second one stands in front and covers the light of the first.
             for p in 0..<(w * h) {
@@ -76,7 +103,7 @@ enum CardArt {
         }
         guard let all else { return nil }
         func bytes(_ v: [Float]) -> [UInt8] { v.map { UInt8(max(0, min(255, $0 * 255))) } }
-        let deep = Int((f.kind.size.height - f.kind.horizon) * 0.62 * k)
+        let deep = Int((f.kind.size.height - f.horizon) * 0.62 * k)
         var under = [Float](repeating: 0, count: w * deep * 4)
         for y in 0..<min(deep, h) {
             let t = Float(y) / Float(deep), on = t < 0.3 ? 0.30 - t / 0.3 * 0.21 : 0.09 * (1 - (t - 0.3) / 0.7)
@@ -189,5 +216,19 @@ enum CardArt {
     static func ramp(_ tint: UInt32) -> [UInt32] {
         let v = lch(tint), c: Float = v.c < 0.09 ? 0.014 : min(0.19, max(0.11, v.c))
         return (0..<256).map { let l = min(0.97, cbrtf(linear(Float($0) / 255)) * 1.28); return color(l, c * min(1, l / 0.4) * min(1, max(0, (1 - l) / 0.15)), v.h + (l - 0.5) * 55) }
+    }
+
+    /// Colour for every brightness of a gemstone; `swing` turns the hue from light to light, that is its fire.
+    static func gem(_ tint: UInt32, swing: Float) -> [UInt32] {
+        let v = lch(tint), pale = v.c < 0.09, c: Float = pale ? 0.020 : min(0.20, max(0.12, v.c)), h: Float = pale ? 82 : v.h
+        let at: [Float] = [0, 0.10, 0.28, 0.54, 0.78, 0.93, 1]
+        let steps: [[Float]] = [[0, 0, 0], rgb(0.17, c * 0.7, h - 6), rgb(0.46, c * 1.15, h - swing * 0.6), rgb(0.72, c * 1.05, h + swing), rgb(0.91, c * 0.42, h + swing), [1, 1, 1], [1, 1, 1]]
+        return (0..<256).map { n in
+            let q = Float(n) / 255
+            var k = 1
+            while k < at.count - 1, q > at[k] { k += 1 }
+            let f = min(1, max(0, (q - at[k - 1]) / (at[k] - at[k - 1])))
+            return (0..<3).reduce(UInt32(0xFF)) { $0 << 8 | UInt32((steps[k - 1][$1] + (steps[k][$1] - steps[k - 1][$1]) * f) * 255) }
+        }
     }
 }

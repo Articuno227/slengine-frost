@@ -26,7 +26,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * The pictures of the trading cards: a figure behind black glass, its class as splinters of foil behind it.
+ * The pictures of the trading cards: a figure behind black glass, its class behind it: engraved, as splinters of
+ * foil, as a gemstone or as gold ([CardLevel]).
  * Everything that does not change with the angle is worked out once per card, next to the main thread.
  * The same steps as in CardArt.swift.
  */
@@ -36,19 +37,20 @@ internal object CardArt {
         BIG(122f, 184f, 9f, 107f, 1f, listOf(floatArrayOf(60f, 55f, 150f))),
         BIG_DUO(176f, 184f, 9f, 107f, 1f, listOf(floatArrayOf(34f, 52f, 128f), floatArrayOf(142f, 52f, 128f))),
         SMALL(57f, 88f, 6f, 61f, .55f, listOf(floatArrayOf(28.5f, 31f, 74f))),
-        SMALL_DUO(68f, 63f, 6f, 41f, .55f, listOf(floatArrayOf(14f, 21f, 52f), floatArrayOf(54f, 21f, 52f)))
+        SMALL_DUO(68f, 63f, 6f, 41f, .55f, listOf(floatArrayOf(14f, 21f, 52f), floatArrayOf(54f, 21f, 52f)));
+
+        /** Without the number the picture is higher. */
+        fun horizon(bare: Boolean) = if (!bare) horizon else when (this) { BIG -> 124f; BIG_DUO -> 117f; SMALL -> 77f; SMALL_DUO -> 52f }
     }
 
     /** Figure with its light from the left and from the right, and its reflection. All with [EDGE] around them. */
     class Figure(val body: Bitmap, val left: Bitmap, val right: Bitmap, val under: Bitmap)
 
     const val EDGE = 8f
-    /** One picture of the foil in the sheet: size and centre of the symbol, which is 150 wide there. */
-    const val FOIL_W = 136f
-    const val FOIL_H = 130f
-    const val FOIL_X = 68f
-    const val FOIL_Y = 62f
-    const val FRAMES = 7
+    /** One picture in a sheet; the symbol stands in its middle and is 150 wide there. */
+    const val FOIL = 136f
+    /** The light along a figure in front of gold. */
+    const val GOLD = 0xFFD79A3C.toInt()
 
     /** Tests wait for the pictures. */
     var direct = false
@@ -81,19 +83,35 @@ internal object CardArt {
         foils.evictAll()
     }
 
-    /** The ground edge of the glass under two lamps ("a", "b"), white. */
+    /** The ground edge of the glass under two lamps ("a", "b"), white; "c", "d": the wide edge of a gold card. */
     fun rim(context: Context, kind: Kind, lamp: String): Bitmap? = rims.getOrPut("$kind $lamp") {
         runCatching { context.assets.open("karten/kante_${kind.name.lowercase()}_$lamp.webp").use { BitmapFactory.decodeStream(it) } }.getOrNull()
     }
 
-    fun foil(context: Context, role: BrawlerRole, tint: Int, small: Boolean, ready: () -> Unit): List<Bitmap>? = get(foils, "$role $tint $small", ready) {
+    /** The class behind the figure, under several lights. Two pictures for the engraving, one for each side of its light. */
+    fun symbol(context: Context, level: CardLevel, role: BrawlerRole, tint: Int, small: Boolean, ready: () -> Unit): List<Bitmap>? {
         val name = if (role == BrawlerRole.ANTI_TANK) "antitank" else role.name.lowercase()
+        return when (level) {
+            CardLevel.WEAK -> sheet(context, "rauch_$name", 2, small, null, ready)
+            CardLevel.SOLID -> sheet(context, name, 7, small, tint, ready)
+            CardLevel.STRONG -> sheet(context, "stein_$name", 5, small, tint, ready)
+            CardLevel.TOP -> sheet(context, "gold_$name", 5, small, null, ready)
+        }
+    }
+
+    /** Splinters of foil over the whole card, behind the gold. */
+    fun splinters(context: Context, tint: Int, small: Boolean, ready: () -> Unit) = sheet(context, "voll", 5, small, tint, ready)
+
+    private fun sheet(context: Context, name: String, frames: Int, small: Boolean, tint: Int?, ready: () -> Unit): List<Bitmap>? = get(foils, "$name $tint $small", ready) {
         val sheet = context.assets.open("karten/$name.webp").use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = if (small) 2 else 1 }) } ?: return@get null
-        val w = sheet.width / FRAMES
+        val w = sheet.width / frames
         val h = sheet.height
-        val colors = ramp(tint)
+        val stone = name.startsWith("stein")
+        val foil = if (tint == null || stone) null else ramp(tint)
         val px = IntArray(w * h)
-        List(FRAMES) { n ->
+        List(frames) { n ->
+            if (tint == null) return@List Bitmap.createBitmap(sheet, n * w, 0, w, h)
+            val colors = foil ?: gem(tint, if (n % 2 == 0) 13f else -13f)
             sheet.getPixels(px, 0, w, n * w, 0, w, h)
             for (i in px.indices) px[i] = colors[Color.green(px[i])]
             Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
@@ -101,21 +119,22 @@ internal object CardArt {
     }
 
     /** [pictures]: the brawlers of the card with their full-body figures. [k]: pixels per layout unit. */
-    fun figure(context: Context, kind: Kind, pictures: List<Triple<String, Bitmap, Int>>, k: Float, ready: () -> Unit): Figure? =
-        get(figures, "$kind $k " + pictures.joinToString { "${it.first} ${it.third} ${it.second.width}" }, ready) {
+    fun figure(context: Context, kind: Kind, pictures: List<Triple<String, Bitmap, Int>>, k: Float, level: CardLevel = CardLevel.SOLID, bare: Boolean = false, ready: () -> Unit): Figure? =
+        get(figures, "$kind $k $level $bare " + pictures.joinToString { "${it.first} ${it.third} ${it.second.width}" }, ready) {
             val w = ((kind.w + 2 * EDGE) * k).roundToInt()
-            val h = ((kind.horizon + EDGE) * k).roundToInt()
+            val hz = kind.horizon(bare)
+            val h = ((hz + EDGE) * k).roundToInt()
             var all: Layers? = null
             pictures.forEachIndexed { i, (key, bmp, tint) ->
-                val at = place(context, kind, key, i, bmp.width.toFloat() / bmp.height)
+                val at = place(context, kind, key, i, bmp.width.toFloat() / bmp.height, hz, if (level == CardLevel.TOP) .86f else if (level == CardLevel.STRONG) .88f else 1f)
                 val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                 Canvas(b).apply { scale(k, k); translate(EDGE, EDGE) }.drawBitmap(smaller(bmp, at.width() * k), null, at, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
                 val px = IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h) }
-                val one = carve(px, w, h, k, kind.e, tint, if (i == 0) null else (kind.w * .45f + EDGE) * k to (kind.w * .51f + EDGE) * k)
+                val one = carve(px, w, h, k, kind.e, if (level == CardLevel.TOP) GOLD else tint, if (i == 0) null else (kind.w * .45f + EDGE) * k to (kind.w * .51f + EDGE) * k)
                 all = all?.also { stack(it, one) } ?: one
             }
             val a = all ?: return@get null
-            val deep = ((kind.h - kind.horizon) * .62f * k).toInt()
+            val deep = ((kind.h - hz) * .62f * k).toInt()
             fun picture(px: IntArray, high: Int) = Bitmap.createBitmap(px, w, high, Bitmap.Config.ARGB_8888)
             Figure(picture(a.body, h), picture(a.left, h), picture(a.right, h), picture(mirror(a.body, w, h, deep), deep))
         }
@@ -127,14 +146,13 @@ internal object CardArt {
         return out
     }
 
-    /** The head as large as its field allows, the chin just above the horizon. */
-    private fun place(context: Context, kind: Kind, key: String, n: Int, ratio: Float): RectF {
+    /** The head as large as its field allows, the chin just above the horizon [hz]; [zoom] makes it smaller. */
+    private fun place(context: Context, kind: Kind, key: String, n: Int, ratio: Float, hz: Float, zoom: Float): RectF {
         val table = heads ?: JSONObject(context.assets.open("karten/koepfe.json").use { it.readBytes().toString(Charsets.UTF_8) }).also { heads = it }
         val id = BrawlerCatalog.info(key)?.brawlifyId?.toString() ?: ""
         val duo = kind == Kind.BIG_DUO || kind == Kind.SMALL_DUO
         val a = (if (duo) table.getJSONObject("g").optJSONArray(id) else null) ?: table.getJSONObject("k").optJSONArray(id)
         val b = if (a == null) floatArrayOf(.12f, 0f, .88f, .5f) else FloatArray(4) { a.getDouble(it).toFloat() }
-        val hz = kind.horizon
         // Middle, top, bottom, width of the field.
         val f = when (kind) {
             Kind.BIG -> floatArrayOf(61f, 6.5f, hz - 7, 97f)
@@ -142,9 +160,10 @@ internal object CardArt {
             Kind.BIG_DUO -> if (n == 0) floatArrayOf(45f, 14f, hz - 7, 76f) else floatArrayOf(128f, 9f, hz - 13, 80f)
             Kind.SMALL_DUO -> floatArrayOf(if (n == 0) 18.5f else 49.5f, 4f, hz - 1, 33f)
         }
-        val h = min((f[2] - f[1]) / (b[3] - b[1]), f[3] / ((b[2] - b[0]) * ratio))
+        val full = min((f[2] - f[1]) / (b[3] - b[1]), f[3] / ((b[2] - b[0]) * ratio))
+        val free = f[2] - f[1] - (b[3] - b[1]) * full
+        val h = full * zoom
         val w = h * ratio
-        val free = f[2] - f[1] - (b[3] - b[1]) * h
         val x = f[0] - (b[0] + b[2]) / 2 * w
         val y = f[2] - free * .38f - b[3] * h
         return RectF(x, y, x + w, y + h)
@@ -299,6 +318,25 @@ internal object CardArt {
         return IntArray(256) {
             val l = min(.97f, cbrt(linear(it)) * 1.28f)
             color(l, c * min(1f, l / .4f) * ((1f - l) / .15f).coerceIn(0f, 1f), h + (l - .5f) * 55f)
+        }
+    }
+
+    /** Colour for every brightness of a gemstone; [swing] turns the hue from light to light, that is its fire. */
+    private fun gem(tint: Int, swing: Float): IntArray {
+        val (_, c0, h0) = lch(tint)
+        val pale = c0 < .09f
+        val c = if (pale) .020f else c0.coerceIn(.12f, .20f)
+        val h = if (pale) 82f else h0
+        val at = floatArrayOf(0f, .10f, .28f, .54f, .78f, .93f, 1f)
+        val white = intArrayOf(255, 255, 255)
+        val steps = listOf(IntArray(3), rgb(.17f, c * .7f, h - 6f), rgb(.46f, c * 1.15f, h - swing * .6f), rgb(.72f, c * 1.05f, h + swing), rgb(.91f, c * .42f, h + swing), white, white)
+        return IntArray(256) {
+            val v = it / 255f
+            var k = 1
+            while (k < at.size - 1 && v > at[k]) k++
+            val f = ((v - at[k - 1]) / (at[k] - at[k - 1])).coerceIn(0f, 1f)
+            fun part(j: Int) = (steps[k - 1][j] + (steps[k][j] - steps[k - 1][j]) * f).toInt()
+            Color.rgb(part(0), part(1), part(2))
         }
     }
 }

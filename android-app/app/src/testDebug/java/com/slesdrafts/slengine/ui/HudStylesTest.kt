@@ -509,7 +509,7 @@ class HudStylesTest {
         shot("sammel-ohne", view(OverlayStyle.KARTEN, solo.copy(settings = solo.settings.copy(overlayTrading = true, overlayNames = false, showBuild = false))))
     }
 
-    /** The four levels of the trading cards, with the number and with the word only. */
+    /** The four levels of the trading cards, with and without the number. */
     @Test fun cardLevels() {
         fun of(v: Double) = com.slesdrafts.slengine.service.CardLevel.of(v).ordinal
         assertEquals(listOf(0, 0, 0, 1, 1, 1, 2, 2, 3), listOf(-3.0, 0.0, 1.94, 1.96, 2.0, 4.94, 4.96, 9.94, 9.96).map(::of))

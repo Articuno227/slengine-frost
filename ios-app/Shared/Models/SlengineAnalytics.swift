@@ -349,7 +349,7 @@ struct OverlayLook: Codable, Equatable {
     var card = 0
     /// Cards: every suggestion as a trading card with a frame in the colour of its brawler.
     var trading = false
-    /// Trading cards: the gain as a number; off = only the stones of the level (`CardLevel`).
+    /// Trading cards: the gain as a number; off = only what the card is made of (`CardLevel`).
     var score = true
 
     init() {}

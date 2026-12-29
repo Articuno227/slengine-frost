@@ -38,6 +38,11 @@ final class HudContext: HudCanvas {
             var t = CGAffineTransform(translationX: at.x, y: at.y).scaledBy(x: k, y: k)
             let path = MainActor.assumeIsolated { SVGPath.path(d).cgPath }
             return path.copy(using: &t) ?? path
+        case let .ring(r, width, radius):
+            // The inner edge runs the other way round, so it is a hole.
+            let path = UIBezierPath(rect: r)
+            path.append(UIBezierPath(roundedRect: r.insetBy(dx: width, dy: width), cornerRadius: radius).reversing())
+            return path.cgPath
         }
     }
 
@@ -105,7 +110,7 @@ final class HudContext: HudCanvas {
             case .figure(let key): return BrawlerPortraitCache.shared.cachedFigure(for: key)
             case .role(let role): return OfficialAssetLoader.shared.roleIcon(for: role)
             case .part(let url, let grey): return BrawlerPortraitCache.shared.cachedPart(url, grey: grey)
-            case .foil(let role, let tint, let small, let n): return CardStore.shared.foil(role, tint, small: small, frame: n, direct: direct)
+            case .foil(let sheet, let small, let n): return CardStore.shared.foil(sheet, small: small, frame: n, direct: direct)
             case .card(let figure, let layer): return CardStore.shared.layer(figure, layer, direct: direct)
             case .rim(let kind, let lamp): return CardStore.shared.rim(kind, lamp)
             }

@@ -10,6 +10,8 @@ enum HudPath {
     case curve(CGPoint, CGPoint, CGPoint, CGPoint)
     /// SVG path data, drawn at a point in a scale.
     case svg(String, CGPoint, CGFloat)
+    /// The outer edge of a rectangle: width and inner radius.
+    case ring(CGRect, CGFloat, CGFloat)
 }
 
 enum HudMix { case normal, overlay, screen }
@@ -21,8 +23,8 @@ enum HudImage: Hashable {
     case part(String, grey: Bool)
     /// Symbol of the class.
     case role(BrawlerRole)
-    /// Trading cards: foil of a class in a colour under one of the lights, layers of the figure, ground edge under a lamp.
-    case foil(BrawlerRole, UInt32, small: Bool, Int)
+    /// Trading cards: the class under one of the lights, layers of the figure, ground edge under a lamp.
+    case foil(CardArt.Sheet, small: Bool, Int)
     case card(CardArt.Figure, CardArt.Layer)
     case rim(CardArt.Kind, String)
 }

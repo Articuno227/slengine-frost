@@ -24,6 +24,9 @@ final class SVGCanvas: HudCanvas {
         case let .poly(pts, closed): return "<\(closed ? "polygon" : "polyline") points=\"\(pts.map { "\($0.x),\($0.y)" }.joined(separator: " "))\" \(attrs)/>"
         case let .curve(a, b, c, d): return "<path d=\"M\(a.x) \(a.y)C\(b.x) \(b.y) \(c.x) \(c.y) \(d.x) \(d.y)\" \(attrs)/>"
         case let .svg(d, at, k): return "<path d=\"\(d)\" transform=\"translate(\(at.x) \(at.y)) scale(\(k))\" vector-effect=\"non-scaling-stroke\" \(attrs)/>"
+        case let .ring(r, w, q):
+            let n = r.insetBy(dx: w, dy: w), i = n.width - 2 * q, j = n.height - 2 * q
+            return "<path clip-rule=\"evenodd\" d=\"M\(r.minX) \(r.minY)h\(r.width)v\(r.height)h\(-r.width)zM\(n.minX + q) \(n.minY)h\(i)a\(q) \(q) 0 0 1 \(q) \(q)v\(j)a\(q) \(q) 0 0 1 \(-q) \(q)h\(-i)a\(q) \(q) 0 0 1 \(-q) \(-q)v\(-j)a\(q) \(q) 0 0 1 \(q) \(-q)z\" \(attrs)/>"
         }
     }
 

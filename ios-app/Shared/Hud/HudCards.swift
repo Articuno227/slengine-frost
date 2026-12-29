@@ -181,13 +181,14 @@ extension HudStyles {
 
     private static let glass: UInt32 = 0xFF060608
 
-    /// A trading card: black glass, behind it the class of the brawler as splinters of foil, before it the figure.
-    /// It turns with the phone; the light on foil, figure and edge wanders with it.
+    /// A trading card: black glass, behind it the class of the brawler, before it the figure. How good the pick is shows
+    /// in the material (`CardLevel`): engraved smoked glass, splinters of foil, a gemstone, gold in splinters.
+    /// It turns with the phone; the light on class, figure and edge wanders with it.
     private func trade(_ r: CGRect, _ v: HudMove, _ rank: Int, _ m: HudModel) {
         let c = p.c, big = rank == 0, two = v.keys.count > 1, ban = m.mode == .ban
         let kind: CardArt.Kind = big ? (two ? .big_duo : .big) : two ? .small_duo : .small
-        let w = kind.size.width, h = kind.size.height, hz = kind.horizon, keys = v.keys.map(BrawlerCatalog.canonicalKey)
-        let level = ban ? nil : CardLevel.of(gain: v.gain)
+        let w = kind.size.width, h = kind.size.height, keys = v.keys.map(BrawlerCatalog.canonicalKey)
+        let level = ban ? CardLevel.solid : CardLevel.of(gain: v.gain) ?? .solid, bare = !ban && !look.score, hz = kind.horizon(bare: bare)
         let swing = p.motion?.swing("card " + keys.joined()) ?? 0
         let x = CGFloat(min(1, max(-1, (p.motion?.tilt.x ?? 0) + swing))), y = CGFloat(min(1, max(-1, (p.motion?.tilt.y ?? 0) + swing * 0.35)))
         c.save()
@@ -205,105 +206,146 @@ extension HudStyles {
         c.save()
         c.clip(.round(whole, kind.radius))
         p.rect(whole, Self.glass)
-        // Foil: two neighbouring pictures of its light, one over the other.
-        let s = min(1, max(0, (x * 0.62 + y * 0.38 + 1) / 2)) * (CGFloat(CardArt.frames) - 1.001), n = Int(s)
-        func foil(_ strong: CGFloat, mirrored: Bool) {
-            for (i, k) in keys.enumerated() {
-                guard let role = BrawlerCatalog.info(for: k)?.role else { continue }
-                let at = kind.symbols[i], z = at.size / 150
-                let f = box(0, 0, CardArt.foil.w * z, CardArt.foil.h * z).offsetBy(dx: at.x - CardArt.foil.x * z - x * 2 * kind.e, dy: at.y - CardArt.foil.y * z - y * 1.6 * kind.e)
+        if level == .weak {
+            c.shade(.round(whole, 0), from: whole.origin, to: CGPoint(x: r.minX + w * 0.35, y: whole.maxY), [0xFF34363C, 0xFF25272C, 0xFF191A1E], .normal)
+            p.rect(box(0, hz, w, h), 0x570C0C0F)
+        }
+        let turn = min(1, max(0, (x * 0.62 + y * 0.38 + 1) / 2))
+        // Two neighbouring pictures of the light, one over the other.
+        func lit(_ sheet: CardArt.Sheet, _ at: CGRect, _ strong: CGFloat, _ mix: HudMix) {
+            if level == .weak {
+                let lamp = min(1, max(0, 0.5 - x * 0.35 - y * 0.35))
+                c.draw(.foil(sheet, small: !big, 0), in: at, alpha: 0.16 + 0.5 * lamp)
+                c.draw(.foil(sheet, small: !big, 1), in: at, alpha: 0.16 + 0.5 * (1 - lamp))
+                return
+            }
+            let s = turn * (CGFloat(sheet.frames) - 1.001), n = Int(s)
+            c.draw(.foil(sheet, small: !big, n), in: at, alpha: strong, mix: mix)
+            c.draw(.foil(sheet, small: !big, n + 1), in: at, alpha: strong * (s - CGFloat(n)), mix: mix)
+        }
+        func halves(_ draw: (Int) -> Void) {
+            for i in keys.indices {
                 c.save()
-                if two { c.clip(.round(i == 0 ? box(0, 0, w / 2, hz) : box(w / 2, 0, w, hz), 0)) }
-                c.draw(.foil(role, tints[i], small: !big, n), in: f, alpha: strong, mix: mirrored ? .screen : .normal)
-                c.draw(.foil(role, tints[i], small: !big, n + 1), in: f, alpha: strong * (s - CGFloat(n)), mix: mirrored ? .screen : .normal)
+                if two { c.clip(.round(i == 0 ? box(0, 0, w / 2, h) : box(w / 2, 0, w, h), 0)) }
+                draw(i)
                 c.restore()
             }
         }
+        let grow = hz / kind.horizon
+        func classes(_ strong: CGFloat, _ mix: HudMix) {
+            halves { i in
+                guard let role = BrawlerCatalog.info(for: keys[i])?.role else { return }
+                let at = kind.symbols[i], size = CardArt.sheet / 150 * at.size * (1 + (grow - 1) * 0.5)
+                lit(CardArt.Sheet(role: role, level: level, tint: tints[i]), .square(r.minX + at.x - x * 2 * kind.e, r.minY + at.y * grow - y * 1.6 * kind.e, size), strong, mix)
+            }
+        }
+        // Over the whole card, so large that nothing shows beside it when the card turns.
+        func splinters(_ strong: CGFloat, _ mix: HudMix) {
+            let share = w / CGFloat(keys.count)
+            halves { i in lit(.splinters(tints[i]), .square(r.minX + share * (CGFloat(i) + 0.5) - x * 2 * kind.e, r.minY + hz / 2 - y * 1.6 * kind.e, max(share, hz) + 8), strong, mix) }
+        }
+        func middle(_ from: CGFloat, _ to: CGFloat, _ dark: Double) {
+            let d = box(w * 0.34, from, w * 0.66, to)
+            c.shade(.round(d, 0), from: d.origin, to: CGPoint(x: d.maxX, y: d.minY), [HudColor.alpha(Self.glass, 0), HudColor.alpha(Self.glass, dark), HudColor.alpha(Self.glass, 0)], .normal)
+        }
         c.save()
         c.clip(.round(box(0, 0, w, hz), 0))
-        foil(1, mirrored: false)
-        // Between two foils it is dark.
-        if two { let d = box(w * 0.34, 0, w * 0.66, hz); c.shade(.round(d, 0), from: d.origin, to: CGPoint(x: d.maxX, y: d.minY), [HudColor.alpha(Self.glass, 0), HudColor.alpha(Self.glass, 0.9), HudColor.alpha(Self.glass, 0)], .normal) }
-        // A weaker pick has duller foil.
-        if let level, level.shade > 0 { p.rect(box(0, 0, w, hz), HudColor.alpha(0xFF000000, level.shade)) }
+        if level == .top { splinters(1, .normal) }
+        classes(1, .normal)
+        // Between the two classes it is dark.
+        if two, level != .weak { middle(0, hz, level == .top ? 0.78 : 0.9) }
         c.restore()
+        // What stands above the horizon lies once more on the glass in front of it.
+        if level != .weak {
+            let more = min(1, hypot(x, y)), low = box(0, hz, w, h)
+            c.save()
+            c.clip(.round(low, 0))
+            c.slant(1, 0, 0, -1, around: CGPoint(x: r.minX, y: r.minY + hz))
+            switch level {
+            case .top: splinters(0.24 + 0.10 * more, .screen)
+            case .strong: classes(0.42 + 0.08 * more, .screen)
+            default: classes(0.10 + 0.12 * more, .screen)
+            }
+            c.restore()
+            if two, level == .top { middle(hz, h, 0.9) }
+            if level == .strong { c.shade(.round(low, 0), from: low.origin, to: CGPoint(x: low.minX, y: low.maxY), [0x20060608, 0xA0060608, 0xD8060608], .normal) }
+        }
         // The figure, and how it lies on the glass below.
-        let figure = CardArt.Figure(kind: kind, keys: keys, tints: tints)
+        let figure = CardArt.Figure(kind: kind, keys: keys, tints: tints, level: level, bare: bare)
         if c.has(.card(figure, .body)) {
             let e = CardArt.edge, at = box(-e, -e, w + e, hz).offsetBy(dx: x * 1.3 * kind.e, dy: y * 0.5 * kind.e)
-            c.draw(.card(figure, .under), in: CGRect(x: at.minX, y: r.minY + hz, width: at.width, height: (h - hz) * 0.62), alpha: 1)
+            if level != .weak { c.draw(.card(figure, .under), in: CGRect(x: at.minX, y: r.minY + hz, width: at.width, height: (h - hz) * 0.62), alpha: 1) }
             c.save()
             c.clip(.round(box(0, 0, w, hz), 0))
             c.draw(.card(figure, .body), in: at, alpha: 1)
-            c.draw(.card(figure, .left), in: at, alpha: min(1, max(0.1, 0.62 - x * 0.55)), mix: .screen)
-            c.draw(.card(figure, .right), in: at, alpha: min(1, max(0.1, 0.62 + x * 0.55)), mix: .screen)
+            let lamp: CGFloat = level == .weak ? 0.4 : 1
+            c.draw(.card(figure, .left), in: at, alpha: lamp * min(1, max(0.1, 0.62 - x * 0.55)), mix: .screen)
+            c.draw(.card(figure, .right), in: at, alpha: lamp * min(1, max(0.1, 0.62 + x * 0.55)), mix: .screen)
             c.restore()
         } else {
             // Without the figure its portrait, as large as the field allows.
             let share = w / CGFloat(keys.count), d = min(hz * 0.62, share * 0.8)
             for (i, k) in v.keys.enumerated() { p.icon(k, .square(r.minX + share * (CGFloat(i) + 0.5), r.minY + hz * 0.54, d), radius: d * 0.16) }
         }
-        // Horizon with its spot of light, and the foil once more on the glass in front.
+        // Horizon with its spot of light.
         let line = box(0, hz - 0.2, w, hz + 0.25), spot = r.minX + w * min(0.94, max(0.06, 0.5 + x * 0.38))
         c.shade(.round(line, 0), from: CGPoint(x: spot - w * 0.5, y: 0), to: CGPoint(x: spot + w * 0.5, y: 0), [0x08FFFFFF, 0x1AFFFFFF, 0x90FFFFFF, 0x1AFFFFFF, 0x08FFFFFF], .normal)
-        c.save()
-        c.clip(.round(box(0, hz, w, h), 0))
-        c.slant(1, 0, 0, -1, around: CGPoint(x: r.minX, y: r.minY + hz))
-        foil(0.10 + 0.12 * min(1, hypot(x, y)), mirrored: true)
-        c.restore()
-        if big { face(v, rank, m, whole, two, level) } else {
-            // The left foot of these cards lies under the one before.
-            let mid = whole.midX + (two ? 0 : 3.5), low = whole.maxY - (two ? 11.5 : 14.5), room = w - (two ? 8 : 14)
-            if let level {
-                if look.score {
-                    p.text(v.gain, mid, low - (two ? 3.4 : 3.2), two ? 14.5 : 18, HudColor.white, .center, room: room, low: 0.45)
-                    gems(level, mid, whole.maxY - (two ? 4.6 : 5.4), 3.7)
-                } else { gems(level, mid, r.minY + (hz + h) / 2, 7.4) }
-            } else { p.text(!ban ? v.gain : look.names ? v.name : "\(rank + 1)", mid, low, two ? 17 : 19, HudColor.white, .center, room: room, low: 0.45) }
-        }
-        // The metal of its level, under the light of the ground edge.
-        if let level { let t: CGFloat = big ? 1.5 : 1; c.stroke(.round(whole.insetBy(dx: t / 2, dy: t / 2), kind.radius - t / 2), level.metal, t, dash: [], round: false) }
-        // The ground edge between two lamps.
         let g = min(1, max(0, 0.5 + (x * 0.6 + y * 0.4) * 0.75))
-        c.draw(.rim(kind, "a"), in: whole, alpha: 1 - g * 0.75)
-        c.draw(.rim(kind, "b"), in: whole, alpha: 0.28 + g * 0.72)
+        if level == .top {
+            // The wide edge of thick glass: what lies behind it is bent and larger.
+            let b: CGFloat = big ? 4.8 : 2.7
+            c.save()
+            c.clip(.ring(whole, b, kind.radius - b * 0.7))
+            p.rect(whole, 0x80050508)
+            c.slant(1.085, 0, 0, 1.085, around: CGPoint(x: whole.midX, y: whole.midY))
+            splinters(0.8, .screen)
+            c.restore()
+            c.draw(.rim(kind, "c"), in: whole, alpha: 1 - g * 0.7, mix: .screen)
+            c.draw(.rim(kind, "d"), in: whole, alpha: 0.3 + g * 0.7, mix: .screen)
+        }
+        if big { face(v, rank, m, whole, two, bare) } else {
+            if !two, let role = BrawlerCatalog.info(for: keys[0])?.role { symbol(role, r.minX + 15, r.minY + 10, 9.5) }
+            // The left foot of these cards lies under the one before.
+            if !bare { p.text(!ban ? v.gain : look.names ? v.name : "\(rank + 1)", whole.midX + (two ? 0 : 3.5), whole.maxY - (two ? 11.5 : 14.5), two ? 17 : 19, HudColor.white, .center, room: w - (two ? 10 : 16), low: 0.45) }
+        }
+        // The ground edge between two lamps.
+        let shine: CGFloat = level == .weak ? 0.5 : 1
+        c.draw(.rim(kind, "a"), in: whole, alpha: shine * (1 - g * 0.75))
+        c.draw(.rim(kind, "b"), in: whole, alpha: shine * (0.28 + g * 0.72))
         c.restore()
         c.restore()
     }
 
-    /// One to four stones for the level; `size` is the width of one.
-    private func gems(_ level: CardLevel, _ cx: CGFloat, _ cy: CGFloat, _ size: CGFloat) {
-        let n = CardLevel.allCases.count, h = size / 2
-        for i in 0..<n {
-            let x = cx + (CGFloat(i) - CGFloat(n - 1) / 2) * size * 1.35
-            p.c.fill(.poly([CGPoint(x: x, y: cy - h), CGPoint(x: x + h, y: cy), CGPoint(x: x, y: cy + h), CGPoint(x: x - h, y: cy)], closed: true), i <= level.rawValue ? level.metal : 0x38FFFFFF)
-        }
+    private func symbol(_ role: BrawlerRole, _ cx: CGFloat, _ cy: CGFloat, _ size: CGFloat) {
+        let s = RoleShapes.of(role)
+        p.c.fill(.svg(s.path, CGPoint(x: cx - size / 2, y: cy - size / 2), size / 24), s.color)
     }
 
     /// What is written on the glass of the first card.
-    private func face(_ v: HudMove, _ rank: Int, _ m: HudModel, _ r: CGRect, _ two: Bool, _ level: CardLevel?) {
+    private func face(_ v: HudMove, _ rank: Int, _ m: HudModel, _ r: CGRect, _ two: Bool, _ bare: Bool) {
         let ban = m.mode == .ban, x = r.minX, y = r.minY, soft: UInt32 = 0xDBFFFFFF, pale: UInt32 = 0x85FFFFFF
+        // Without the number: name, builds and reason move together under the lower horizon.
+        let y0 = y + (!bare ? 115.4 : two ? 126.5 : 135.5), y1 = y + (!bare ? 138 : 144), y2 = y + (!bare ? 161.2 : two ? 161 : 154.5)
         for (i, k) in v.keys.enumerated() {
-            let left = i == 0
-            if let role = BrawlerCatalog.info(for: k)?.role { let s = RoleShapes.of(role), z: CGFloat = 12.6; p.c.fill(.svg(s.path, CGPoint(x: (left ? x + 16.2 : r.maxX - 16.2) - z / 2, y: y + 115.4 - z / 2), z / 24), s.color) }
-            if look.names { p.text(v.names[i], left ? x + 25.4 : r.maxX - 25.4, y + 115.6, 11.5, HudColor.white, left ? .left : .right, room: two ? (left ? 58 : 78) : r.width - 36, low: 0.6, heavy: false) }
-            let kit = ban ? [] : m.kit(k)
+            let left = i == 0, kit = ban ? [] : m.kit(k)
+            if let role = BrawlerCatalog.info(for: k)?.role { symbol(role, left ? x + 16.2 : r.maxX - 16.2, y0, 12.6) }
+            if look.names { p.text(v.names[i], left ? x + 25.4 : r.maxX - 25.4, y0 + 0.2, 11.5, HudColor.white, left ? .left : .right, room: two ? (left ? 58 : 78) : r.width - (bare && !kit.isEmpty ? 53 : 36), low: 0.6, heavy: false) }
             for (j, part) in kit.enumerated() {
                 let s: CGFloat = two ? 15.5 : 16.5
                 let cx = !two ? r.maxX - 17.6 : left ? x + 17.6 + CGFloat(j) * 17 : r.maxX - 17.6 - CGFloat(kit.count - 1 - j) * 17
-                p.parts([part], cx - s / 2, y + (two ? 138 : 131.5 + CGFloat(j) * 17.5), s)
+                p.parts([part], cx - s / 2, two ? y1 : (bare ? y0 + 0.5 : y + 131.5) + CGFloat(j) * 17.5, s)
             }
         }
         let word = ban ? m.tag : v.gain, on = ban ? m.tagColor : HudColor.white
-        let bare = level != nil && !look.score
-        if bare, let level { gems(level, two ? r.midX : x + 38.5, y + 137.5, 13.5) }
-        else if two { p.text(word, r.midX, y + 136.5, 35, on, .center, room: ban ? 92 : 82, low: 0.6) } else { p.text(word, x + 9, y + 137, ban ? 24 : 34, on, room: ban ? r.width - 18 : 80, low: 0.5) }
-        if !v.reason.isEmpty { p.text(v.reason, two ? r.midX : x + 10, y + 161.2, 8.6, soft, two ? .center : .left, room: r.width - 20, low: 0.75, heavy: false) }
+        if !bare {
+            if two { p.text(word, r.midX, y + 136.5, 35, on, .center, room: ban ? 92 : 78, low: 0.6) } else { p.text(word, x + 9, y + 137, ban ? 24 : 34, on, room: ban ? r.width - 18 : 80, low: 0.5) }
+        }
+        if !v.reason.isEmpty { p.text(v.reason, two ? r.midX : x + 10, y2, 8.6, soft, two ? .center : .left, room: r.width - (bare && !two ? 38 : 20), low: 0.75, heavy: false) }
         if !ban, let reply = v.reply {
             p.glyph("M4 12H19M13 6L19 12L13 18", x + 14.5, y + 173, 9, pale)
             p.round(reply, x + 28, y + 173, 12.5, m.enemy ? HudColor.blue : HudColor.red)
         }
-        if let level { if !bare { gems(level, r.maxX - 23, y + 173, 6.2) } } else { p.text("\(rank + 1)/\(m.moves.count)", r.maxX - 10, y + 173, 8, pale, .right, room: 30, heavy: false) }
+        p.text("\(rank + 1)/\(m.moves.count)", r.maxX - 10, y + 173, 8, pale, .right, room: 30, heavy: false)
     }
 
     /// Suggestion, reply of the other team, chance; thicker = better.

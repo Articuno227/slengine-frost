@@ -2,12 +2,9 @@ package com.slesdrafts.slengine.service
 
 import kotlin.math.roundToInt
 
-/** How good a suggestion is right now, as the metal of its trading card. The limits are in points of win chance, the number that also stands on the card. */
-enum class CardLevel(val metal: Int, val shade: Float) {
-    WEAK(0xFF7C7C86.toInt(), .62f),
-    SOLID(0xFFD08C58.toInt(), .28f),
-    STRONG(0xFFE3E8F0.toInt(), 0f),
-    TOP(0xFFF7C843.toInt(), 0f);
+/** How good a suggestion is right now, as the material of its trading card: smoked glass, foil, gemstone, gold. The limits are in points of win chance, the number that also stands on the card. */
+enum class CardLevel {
+    WEAK, SOLID, STRONG, TOP;
 
     companion object {
         /** [points] rounded as it is written, so level and number never contradict each other. */

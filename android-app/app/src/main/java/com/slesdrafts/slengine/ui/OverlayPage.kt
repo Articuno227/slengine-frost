@@ -156,7 +156,7 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
                                 { m -> ChoiceCard(t("Sammelkarten", "Trading cards"), settings.overlayTrading, m, settings.copy(overlayTrading = true), scale) { onUpdate { it.copy(overlayTrading = true) } } },
                             )
                             if (settings.overlayTrading) Section(gap = 0.dp) {
-                                SwitchRow(t("Bewertung als Zahl", "Rating as a number"), t("Aus: Nur die Stufe, ohne Zahl. Grau, Bronze, Silber, Gold.", "Off: Only the level, no number. Gray, bronze, silver, gold."), settings.overlayScore) { v -> onUpdate { it.copy(overlayScore = v) } }
+                                SwitchRow(t("Bewertung als Zahl", "Rating as a number"), t("Aus: Nur die Karte zeigt, wie gut der Pick ist. Glas, Folie, Edelstein, Gold.", "Off: The card alone shows how good it is. Glass, foil, gemstone, gold."), settings.overlayScore) { v -> onUpdate { it.copy(overlayScore = v) } }
                             }
                         }
                     }

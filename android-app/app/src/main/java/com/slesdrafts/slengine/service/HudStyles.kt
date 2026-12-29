@@ -138,7 +138,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
     private val colors get() = hud.state.settings.overlayColors
     /** The figure leans out of the tile of its flat icon. */
     private val mix get() = figures && hud.state.settings.overlayMix
-    /** The number stands on the trading cards, otherwise only the stones of their level. */
+    /** The number stands on the trading cards; otherwise only what they are made of tells how good a pick is. */
     private val scored get() = hud.state.settings.overlayScore
     private val trading get() = hud.state.settings.overlayTrading
     private val fresh: PickHistoryEntry? get() = hud.freshGrade
@@ -1665,8 +1665,9 @@ internal class HudStyles(private val hud: FloatingHudView) {
     }
 
     /**
-     * A trading card: black glass, behind it the class of the brawler as splinters of foil, before it the figure.
-     * It turns with the phone; the light on foil, figure and edge wanders with it.
+     * A trading card: black glass, behind it the class of the brawler, before it the figure. How good the pick is shows
+     * in the material ([CardLevel]): engraved smoked glass, splinters of foil, a gemstone, gold in splinters.
+     * It turns with the phone; the light on class, figure and edge wanders with it.
      */
     private fun trade(r: RectF, v: HudMove, rank: Int, m: HudModel, part: (String) -> Unit) {
         val big = rank == 0
@@ -1674,9 +1675,10 @@ internal class HudStyles(private val hud: FloatingHudView) {
         val kind = if (big) (if (two) CardArt.Kind.BIG_DUO else CardArt.Kind.BIG) else if (two) CardArt.Kind.SMALL_DUO else CardArt.Kind.SMALL
         val w = kind.w
         val h = kind.h
-        val hz = kind.horizon
         val ban = m.mode == HudModel.Mode.BAN
-        val level = if (ban) null else CardLevel.of(v.value)
+        val level = if (ban) CardLevel.SOLID else CardLevel.of(v.value)
+        val bare = !ban && !scored
+        val hz = kind.horizon(bare)
         val swing = hud.motion.swing("card " + v.keys.joinToString())
         val x = (hud.tilt.x + swing).coerceIn(-1f, 1f)
         val y = (hud.tilt.y + swing * .35f).coerceIn(-1f, 1f)
@@ -1707,51 +1709,103 @@ internal class HudStyles(private val hud: FloatingHudView) {
         c.save()
         c.clipPath(rounded(RectF(0f, 0f, w, h), kind.radius))
         c.drawColor(0xFF060608.toInt())
+        if (level == CardLevel.WEAK) {
+            fill.shader = LinearGradient(0f, 0f, w * .35f, h, intArrayOf(0xFF34363C.toInt(), 0xFF25272C.toInt(), 0xFF191A1E.toInt()), null, Shader.TileMode.CLAMP)
+            fill.color = white
+            c.drawRect(0f, 0f, w, h, fill)
+            fill.shader = null
+            fill.color = 0x570C0C0F
+            c.drawRect(0f, hz, w, h, fill)
+        }
         val tints = v.keys.map { hud.iconColor(BrawlerCatalog.canonicalKey(it)) }
         val ready = { hud.invalidate() }
-        // Foil: two neighbouring pictures of its light, one over the other.
-        val s = ((x * .62f + y * .38f + 1f) / 2f).coerceIn(0f, 1f) * (CardArt.FRAMES - 1.001f)
-        val n = s.toInt()
-        val foils = v.keys.mapIndexed { i, k -> BrawlerCatalog.info(k)?.let { CardArt.foil(hud.context, it.role, tints[i], !big, ready) } }
-        fun foil(strong: Float) = foils.forEachIndexed { i, f ->
-            if (f == null) return@forEachIndexed
-            val (cx, cy, size) = kind.symbols[i].let { Triple(it[0], it[1], it[2] / 150f) }
-            val left = cx - CardArt.FOIL_X * size - x * 2f * kind.e
-            val top = cy - CardArt.FOIL_Y * size - y * 1.6f * kind.e
-            val at = RectF(left, top, left + CardArt.FOIL_W * size, top + CardArt.FOIL_H * size)
+        val symbols = v.keys.mapIndexed { i, k -> BrawlerCatalog.info(k)?.let { CardArt.symbol(hud.context, level, it.role, tints[i], !big, ready) } }
+        val splinters = if (level == CardLevel.TOP) tints.map { CardArt.splinters(hud.context, it, !big, ready) } else emptyList()
+        val turn = ((x * .62f + y * .38f + 1f) / 2f).coerceIn(0f, 1f)
+        // Two neighbouring pictures of the light, one over the other.
+        fun lit(f: List<android.graphics.Bitmap>?, at: RectF, strong: Float, light: Boolean) {
+            if (f == null) return
+            if (level == CardLevel.WEAK) {
+                val lamp = (.5f - x * .35f - y * .35f).coerceIn(0f, 1f)
+                lay(f[0], at, .16f + .5f * lamp)
+                lay(f[1], at, .16f + .5f * (1f - lamp))
+                return
+            }
+            val s = turn * (f.size - 1.001f)
+            val n = s.toInt()
+            lay(f[n], at, strong, light)
+            lay(f[n + 1], at, strong * (s - n), light)
+        }
+        fun halves(draw: (Int) -> Unit) = v.keys.indices.forEach { i ->
             c.save()
-            if (two) c.clipRect(if (i == 0) 0f else w / 2, 0f, if (i == 0) w / 2 else w, hz)
-            lay(f[n], at, strong, strong < 1f)
-            lay(f[n + 1], at, strong * (s - n), strong < 1f)
+            if (two) c.clipRect(if (i == 0) 0f else w / 2, 0f, if (i == 0) w / 2 else w, h)
+            draw(i)
             c.restore()
+        }
+        val grow = hz / kind.horizon
+        fun classes(strong: Float, light: Boolean) = halves { i ->
+            val (cx, cy, size) = kind.symbols[i]
+            val half = CardArt.FOIL / 300f * size * (1f + (grow - 1f) * .5f)
+            val mx = cx - x * 2f * kind.e
+            val my = cy * grow - y * 1.6f * kind.e
+            lit(symbols[i], RectF(mx - half, my - half, mx + half, my + half), strong, light)
+        }
+        // Over the whole card, so large that nothing shows beside it when the card turns.
+        fun splinter(strong: Float, light: Boolean) = halves { i ->
+            val half = max(w / v.keys.size, hz) / 2f + 4f
+            val mx = w * (i + .5f) / v.keys.size - x * 2f * kind.e
+            val my = hz / 2 - y * 1.6f * kind.e
+            lit(splinters[i], RectF(mx - half, my - half, mx + half, my + half), strong, light)
+        }
+        fun middle(from: Float, to: Float, color: Int) {
+            fill.shader = LinearGradient(w * .34f, 0f, w * .66f, 0f, intArrayOf(0x00060608, color, 0x00060608), null, Shader.TileMode.CLAMP)
+            fill.color = white
+            c.drawRect(w * .34f, from, w * .66f, to, fill)
+            fill.shader = null
         }
         c.save()
         c.clipRect(0f, 0f, w, hz)
-        foil(1f)
-        if (two) {
-            // Between the two foils it is dark.
-            fill.shader = LinearGradient(w * .34f, 0f, w * .66f, 0f, intArrayOf(0x00060608, 0xE6060608.toInt(), 0x00060608), null, Shader.TileMode.CLAMP)
-            fill.color = white
-            c.drawRect(w * .34f, 0f, w * .66f, hz, fill)
-            fill.shader = null
-        }
-        // A weaker pick has duller foil.
-        if (level != null && level.shade > 0f) { fill.color = CardArt.color(.02f, 0f, 0f) and 0xFFFFFF or ((level.shade * 255).toInt() shl 24); c.drawRect(0f, 0f, w, hz, fill) }
+        if (level == CardLevel.TOP) splinter(1f, false)
+        classes(1f, false)
+        // Between the two classes it is dark.
+        if (two && level != CardLevel.WEAK) middle(0f, hz, if (level == CardLevel.TOP) 0xC8060608.toInt() else 0xE6060608.toInt())
         c.restore()
+        // What stands above the horizon lies once more on the glass in front of it.
+        if (level != CardLevel.WEAK) {
+            val more = min(1f, kotlin.math.hypot(x, y))
+            c.save()
+            c.clipRect(0f, hz, w, h)
+            c.translate(0f, 2 * hz)
+            c.scale(1f, -1f)
+            when (level) {
+                CardLevel.TOP -> splinter(.24f + .10f * more, true)
+                CardLevel.STRONG -> classes(.42f + .08f * more, true)
+                else -> classes(.10f + .12f * more, true)
+            }
+            c.restore()
+            if (two && level == CardLevel.TOP) middle(hz, h, 0xE6060608.toInt())
+            if (level == CardLevel.STRONG) {
+                fill.shader = LinearGradient(0f, hz, 0f, h, intArrayOf(0x20060608, 0xA0060608.toInt(), 0xD8060608.toInt()), null, Shader.TileMode.CLAMP)
+                fill.color = white
+                c.drawRect(0f, hz, w, h, fill)
+                fill.shader = null
+            }
+        }
         // The figure, and how it lies on the glass below.
         val px = r.width() / w * hud.pixels
         val pictures = v.keys.mapIndexedNotNull { i, k -> BrawlerCatalog.canonicalKey(k).let { id -> hud.bitmap("f:$id")?.let { Triple(id, it, tints[i]) } } }
-        val fig = if (pictures.size == v.keys.size) CardArt.figure(hud.context, kind, pictures, (px * 4).roundToInt().coerceIn(4, 14) / 4f, ready) else null
+        val fig = if (pictures.size == v.keys.size) CardArt.figure(hud.context, kind, pictures, (px * 4).roundToInt().coerceIn(4, 14) / 4f, level, bare, ready) else null
         part("figure")
         if (fig != null) hud.motion.figure(fig, w / 2, hz, 1f) { f, a ->
             val e = CardArt.EDGE
             val at = RectF(-e + x * 1.3f * kind.e, -e + y * .5f * kind.e, w + e + x * 1.3f * kind.e, hz + y * .5f * kind.e)
-            lay(f.under, RectF(at.left, hz, at.right, hz + f.under.height * at.width() / f.under.width), a)
+            if (level != CardLevel.WEAK) lay(f.under, RectF(at.left, hz, at.right, hz + f.under.height * at.width() / f.under.width), a)
             c.save()
             c.clipRect(0f, 0f, w, hz)
             lay(f.body, at, a)
-            lay(f.left, at, a * (.62f - x * .55f).coerceIn(.1f, 1f), true)
-            lay(f.right, at, a * (.62f + x * .55f).coerceIn(.1f, 1f), true)
+            val lamp = if (level == CardLevel.WEAK) .4f else 1f
+            lay(f.left, at, a * lamp * (.62f - x * .55f).coerceIn(.1f, 1f), true)
+            lay(f.right, at, a * lamp * (.62f + x * .55f).coerceIn(.1f, 1f), true)
             c.restore()
         } else v.keys.forEachIndexed { i, k ->
             // Without the figure its portrait, as large as the field allows.
@@ -1759,57 +1813,47 @@ internal class HudStyles(private val hud: FloatingHudView) {
             part("picture $i")
             icon(k, square(w * (i + .5f) / v.keys.size, hz * .54f, d), d * .16f)
         }
-        // Horizon with its spot of light, and the foil once more on the glass in front.
+        // Horizon with its spot of light.
         val spot = (.5f + x * .38f).coerceIn(.06f, .94f)
         fill.shader = LinearGradient(0f, 0f, w, 0f, intArrayOf(0x08FFFFFF, 0x1AFFFFFF, 0x90FFFFFF.toInt(), 0x1AFFFFFF, 0x08FFFFFF), floatArrayOf(0f, max(.01f, spot - .32f), spot, min(.99f, spot + .32f), 1f), Shader.TileMode.CLAMP)
         fill.color = white
         c.drawRect(0f, hz - .2f, w, hz + .25f, fill)
         fill.shader = null
-        c.save()
-        c.clipRect(0f, hz, w, h)
-        c.translate(0f, 2 * hz)
-        c.scale(1f, -1f)
-        foil(.10f + .12f * min(1f, kotlin.math.hypot(x, y)))
-        c.restore()
-        if (big) face(v, rank, m, w, two, level, part) else {
+        val g = (.5f + (x * .6f + y * .4f) * .75f).coerceIn(0f, 1f)
+        val whole = RectF(0f, 0f, w, h)
+        if (level == CardLevel.TOP) {
+            // The wide edge of thick glass: what lies behind it is bent and larger.
+            val b = if (big) 4.8f else 2.7f
+            c.save()
+            ring.rewind()
+            ring.fillType = Path.FillType.EVEN_ODD
+            ring.addRect(-1f, -1f, w + 1f, h + 1f, Path.Direction.CW)
+            ring.addRoundRect(RectF(b, b, w - b, h - b), kind.radius - b * .7f, kind.radius - b * .7f, Path.Direction.CW)
+            c.clipPath(ring)
+            c.drawColor(0x80050508.toInt())
+            c.scale(1.085f, 1.085f, w / 2, h / 2)
+            splinter(.8f, true)
+            c.restore()
+            CardArt.rim(hud.context, kind, "c")?.let { lay(it, whole, 1f - g * .7f, true) }
+            CardArt.rim(hud.context, kind, "d")?.let { lay(it, whole, .3f + g * .7f, true) }
+        }
+        if (big) face(v, rank, m, w, two, bare, part) else {
+            if (!two) BrawlerCatalog.info(v.keys[0])?.let { symbol(it.role, 15f, 10f, 9.5f) }
             part("number")
             // The left foot of these cards lies under the one before.
             val mid = w / 2 + if (two) 0f else 3.5f
             val low = h - if (two) 11.5f else 14.5f
-            if (level == null) text(if (named) v.name else "${rank + 1}", mid, low, if (two) 17f else 19f, white, Paint.Align.CENTER, w - if (two) 8f else 14f, .45f)
-            else {
-                if (scored) text(v.gain, mid, low - if (two) 3.4f else 3.2f, if (two) 14.5f else 18f, white, Paint.Align.CENTER, w - if (two) 8f else 14f, .45f)
-                if (scored) gems(level, mid, h - if (two) 4.6f else 5.4f, 3.7f) else gems(level, mid, (hz + h) / 2, 7.4f)
-            }
-        }
-        // The metal of its level, under the light of the ground edge.
-        if (level != null) {
-            val t = if (big) 1.5f else 1f
-            stroke.color = level.metal
-            stroke.strokeWidth = t
-            c.drawRoundRect(RectF(t / 2, t / 2, w - t / 2, h - t / 2), kind.radius - t / 2, kind.radius - t / 2, stroke)
+            if (!bare) text(if (!ban) v.gain else if (named) v.name else "${rank + 1}", mid, low, if (two) 17f else 19f, white, Paint.Align.CENTER, w - if (two) 10f else 16f, .45f)
         }
         // The ground edge between two lamps.
-        val g = (.5f + (x * .6f + y * .4f) * .75f).coerceIn(0f, 1f)
-        val whole = RectF(0f, 0f, w, h)
-        CardArt.rim(hud.context, kind, "a")?.let { lay(it, whole, 1f - g * .75f) }
-        CardArt.rim(hud.context, kind, "b")?.let { lay(it, whole, .28f + g * .72f) }
+        val shine = if (level == CardLevel.WEAK) .5f else 1f
+        CardArt.rim(hud.context, kind, "a")?.let { lay(it, whole, shine * (1f - g * .75f)) }
+        CardArt.rim(hud.context, kind, "b")?.let { lay(it, whole, shine * (.28f + g * .72f)) }
         c.restore()
         c.restore()
     }
 
-    /** One to four stones for the level; [size] is the width of one. */
-    private fun gems(level: CardLevel, cx: Float, cy: Float, size: Float) {
-        val n = CardLevel.entries.size
-        for (i in 0 until n) {
-            val x = cx + (i - (n - 1) / 2f) * size * 1.35f
-            fill.color = if (i <= level.ordinal) level.metal else 0x38FFFFFF
-            stone.rewind()
-            stone.moveTo(x, cy - size / 2); stone.lineTo(x + size / 2, cy); stone.lineTo(x, cy + size / 2); stone.lineTo(x - size / 2, cy); stone.close()
-            c.drawPath(stone, fill)
-        }
-    }
-    private val stone = Path()
+    private val ring = Path()
 
     private fun symbol(role: com.slesdrafts.slengine.model.BrawlerRole, cx: Float, cy: Float, size: Float) {
         val (color, d) = RoleShapes.of(role)
@@ -1822,33 +1866,35 @@ internal class HudStyles(private val hud: FloatingHudView) {
     }
 
     /** What is written on the glass of the first card. */
-    private fun face(v: HudMove, rank: Int, m: HudModel, w: Float, two: Boolean, level: CardLevel?, part: (String) -> Unit) {
+    private fun face(v: HudMove, rank: Int, m: HudModel, w: Float, two: Boolean, bare: Boolean, part: (String) -> Unit) {
         val ban = m.mode == HudModel.Mode.BAN
         val soft = 0xDBFFFFFF.toInt()
         val pale = 0x85FFFFFF.toInt()
+        // Without the number: name, builds and reason move together under the lower horizon.
+        val y0 = if (!bare) 115.4f else if (two) 126.5f else 135.5f
+        val y1 = if (!bare) 138f else 144f
+        val y2 = if (!bare) 161.2f else if (two) 161f else 154.5f
         v.keys.forEachIndexed { i, k ->
             val left = i == 0
-            BrawlerCatalog.info(k)?.let { info -> symbol(info.role, if (left) 16.2f else w - 16.2f, 115.4f, 12.6f) }
-            part("name $i")
-            if (named) text(v.names[i], if (left) 25.4f else w - 25.4f, 115.6f, 11.5f, white, if (left) Paint.Align.LEFT else Paint.Align.RIGHT, if (two) (if (left) 58f else 78f) else w - 36f, .6f, bold)
+            BrawlerCatalog.info(k)?.let { info -> symbol(info.role, if (left) 16.2f else w - 16.2f, y0, 12.6f) }
             val parts = if (ban) emptyList() else hud.duo(k)
+            part("name $i")
+            if (named) text(v.names[i], if (left) 25.4f else w - 25.4f, y0 + .2f, 11.5f, white, if (left) Paint.Align.LEFT else Paint.Align.RIGHT, if (two) (if (left) 58f else 78f) else w - if (bare && parts.isNotEmpty()) 53f else 36f, .6f, bold)
             part("build $i")
             parts.forEachIndexed { j, p ->
                 val s = if (two) 15.5f else 16.5f
                 val cx = if (!two) w - 17.6f else if (left) 17.6f + j * 17f else w - 17.6f - (parts.size - 1 - j) * 17f
                 hud.motion.part?.let { hud.motion.part = "$it $j" }
-                hud.drawBuild(c, listOf(p), cx - s / 2, if (two) 138f else 131.5f + j * 17.5f, s, 0f, 1f)
+                hud.drawBuild(c, listOf(p), cx - s / 2, if (two) y1 else (if (bare) y0 + .5f else 131.5f) + j * 17.5f, s, 0f, 1f)
                 part("build $i")
             }
         }
         part("number")
-        val word = if (level == null) m.tag else v.gain
+        val word = if (ban) m.tag else v.gain
         val on = if (ban) m.tagColor else white
-        val bare = level != null && !scored
-        if (bare) gems(level!!, if (two) w / 2 else 38.5f, 137.5f, 13.5f)
-        else if (two) text(word, w / 2, 136.5f, 35f, on, Paint.Align.CENTER, if (ban) 92f else 82f, .6f) else text(word, 9f, 137f, if (ban) 24f else 34f, on, Paint.Align.LEFT, if (ban) w - 18f else 80f, .5f)
+        if (!bare) if (two) text(word, w / 2, 136.5f, 35f, on, Paint.Align.CENTER, if (ban) 92f else 78f, .6f) else text(word, 9f, 137f, if (ban) 24f else 34f, on, Paint.Align.LEFT, if (ban) w - 18f else 80f, .5f)
         part("reason")
-        if (v.reason.isNotEmpty()) if (two) text(v.reason, w / 2, 161.2f, 8.6f, soft, Paint.Align.CENTER, w - 20f, .75f, bold) else text(v.reason, 10f, 161.2f, 8.6f, soft, Paint.Align.LEFT, w - 20f, .75f, bold)
+        if (v.reason.isNotEmpty()) if (two) text(v.reason, w / 2, y2, 8.6f, soft, Paint.Align.CENTER, w - 20f, .75f, bold) else text(v.reason, 10f, y2, 8.6f, soft, Paint.Align.LEFT, w - if (bare) 38f else 20f, .75f, bold)
         val reply = if (ban) null else v.replies.firstOrNull()
         if (reply != null) {
             glyph(Glyph.Next, 14.5f, 173f, 9f, pale)
@@ -1856,7 +1902,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
             round(reply, 28f, 173f, 12.5f, if (m.enemy) blue else red)
         }
         part("place")
-        if (level != null) { if (!bare) gems(level, w - 23f, 173f, 6.2f) } else text("${rank + 1}/${m.moves.size}", w - 10f, 173f, 8f, pale, Paint.Align.RIGHT, 30f, .8f, bold)
+        text("${rank + 1}/${m.moves.size}", w - 10f, 173f, 8f, pale, Paint.Align.RIGHT, 30f, .8f, bold)
     }
 
     /** Suggestion → reply of the other team → chance; thicker = better. */

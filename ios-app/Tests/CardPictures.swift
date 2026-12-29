@@ -25,11 +25,16 @@ enum CardPictures {
 
     private static func picture(_ i: HudImage) -> CardArt.Pixels? {
         switch i {
-        case let .foil(role, tint, _, n):
-            guard let s = raw("folie_" + (role == .assassin ? "assassin" : role.rawValue.lowercased())) else { return nil }
-            let w = s.w / CardArt.frames, ramp = CardArt.ramp(tint)
+        case let .foil(sheet, _, n):
+            guard let s = raw(sheet.file) else { return nil }
+            let w = s.w / sheet.frames, colors = sheet.colors(n)
             var out = CardArt.Pixels(w: w, h: s.h, px: [])
-            for y in 0..<s.h { for x in 0..<w { let c = ramp[Int(s.px[(y * s.w + n * w + x) * 4 + 1])]; out.px += [UInt8((c >> 16) & 0xFF), UInt8((c >> 8) & 0xFF), UInt8(c & 0xFF), 255] } }
+            for y in 0..<s.h { for x in 0..<w {
+                let i = (y * s.w + n * w + x) * 4
+                guard let colors else { out.px += s.px[i..<(i + 4)]; continue }
+                let c = colors[Int(s.px[i + 1])]
+                out.px += [UInt8((c >> 16) & 0xFF), UInt8((c >> 8) & 0xFF), UInt8(c & 0xFF), 255]
+            } }
             return out
         case let .rim(kind, lamp): return raw("kante_\(kind.rawValue)_\(lamp)")
         case let .card(f, layer):

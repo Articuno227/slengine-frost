@@ -46,18 +46,22 @@ final class CardStore {
         return nil
     }
 
-    func foil(_ role: BrawlerRole, _ tint: UInt32, small: Bool, frame: Int, direct: Bool) -> UIImage? {
-        let file = "folie_" + (role == .assassin ? "assassin" : role.rawValue.lowercased())
-        return get(foils, "\(file) \(tint) \(small)", direct: direct, cost: { $0.reduce(0) { $0 + Int($1.size.width * $1.size.height) * 4 } }) {
-            guard let url = Bundle.main.url(forResource: file, withExtension: "webp"), let sheet = UIImage(contentsOfFile: url.path)?.cgImage else { return nil }
-            let w = sheet.width / CardArt.frames / (small ? 2 : 1), h = sheet.height / (small ? 2 : 1), ramp = CardArt.ramp(tint)
-            guard var px = Self.pixels(w * CardArt.frames, h, { $0.draw(sheet, in: CGRect(x: 0, y: 0, width: w * CardArt.frames, height: h)) }) else { return nil }
-            for i in stride(from: 0, to: px.count, by: 4) {
-                let c = ramp[Int(px[i + 1])]
-                px[i] = UInt8((c >> 16) & 0xFF); px[i + 1] = UInt8((c >> 8) & 0xFF); px[i + 2] = UInt8(c & 0xFF); px[i + 3] = 255
+    func foil(_ sheet: CardArt.Sheet, small: Bool, frame: Int, direct: Bool) -> UIImage? {
+        get(foils, "\(sheet.key) \(small)", direct: direct, cost: { $0.reduce(0) { $0 + Int($1.size.width * $1.size.height) * 4 } }) {
+            guard let url = Bundle.main.url(forResource: sheet.file, withExtension: "webp"), let all = UIImage(contentsOfFile: url.path)?.cgImage else { return nil }
+            let n = sheet.frames, w = all.width / n / (small ? 2 : 1), h = all.height / (small ? 2 : 1)
+            guard var px = Self.pixels(w * n, h, { $0.interpolationQuality = .high; $0.draw(all, in: CGRect(x: 0, y: 0, width: w * n, height: h)) }) else { return nil }
+            var last = -1, colors: [UInt32]?
+            for f in 0..<n {
+                if last < 0 || sheet.level == .strong { colors = sheet.colors(f); last = f }
+                guard let colors else { break }
+                for y in 0..<h { for x in (f * w)..<((f + 1) * w) {
+                    let i = (y * w * n + x) * 4, c = colors[Int(px[i + 1])]
+                    px[i] = UInt8((c >> 16) & 0xFF); px[i + 1] = UInt8((c >> 8) & 0xFF); px[i + 2] = UInt8(c & 0xFF); px[i + 3] = 255
+                } }
             }
-            guard let all = Self.image(px, w * CardArt.frames, h) else { return nil }
-            return (0..<CardArt.frames).compactMap { all.cropping(to: CGRect(x: $0 * w, y: 0, width: w, height: h)).map { UIImage(cgImage: $0) } }
+            guard let done = Self.image(px, w * n, h) else { return nil }
+            return (0..<n).compactMap { done.cropping(to: CGRect(x: $0 * w, y: 0, width: w, height: h)).map { UIImage(cgImage: $0) } }
         }.flatMap { frame < $0.count ? $0[frame] : nil }
     }
 
