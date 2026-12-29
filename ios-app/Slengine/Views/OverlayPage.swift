@@ -142,6 +142,14 @@ struct OverlayPage: View {
                                 } action: { change { $0.trading = trading; $0.card = 0 } }
                             }
                         }
+                        if look.trading {
+                            SwitchLine(
+                                title: en ? L("Rating as a number") : "Bewertung als Zahl",
+                                text: en ? L("Off: Only the level, no number. Gray, bronze, silver, gold.") : "Aus: Nur die Stufe, ohne Zahl. Grau, Bronze, Silber, Gold.",
+                                isOn: Binding(get: { look.score }, set: { v in change { $0.score = v; $0.card = 0 } })
+                            )
+                            .slesCard(cornerRadius: 18, padding: 14)
+                        }
                     }
                 }
             }

@@ -155,6 +155,9 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
                                 { m -> ChoiceCard(t("Schlicht", "Simple"), !settings.overlayTrading, m, settings.copy(overlayTrading = false), scale) { onUpdate { it.copy(overlayTrading = false) } } },
                                 { m -> ChoiceCard(t("Sammelkarten", "Trading cards"), settings.overlayTrading, m, settings.copy(overlayTrading = true), scale) { onUpdate { it.copy(overlayTrading = true) } } },
                             )
+                            if (settings.overlayTrading) Section(gap = 0.dp) {
+                                SwitchRow(t("Bewertung als Zahl", "Rating as a number"), t("Aus: Nur die Stufe, ohne Zahl. Grau, Bronze, Silber, Gold.", "Off: Only the level, no number. Gray, bronze, silver, gold."), settings.overlayScore) { v -> onUpdate { it.copy(overlayScore = v) } }
+                            }
                         }
                     }
                     if (style != OverlayStyle.PIP) item("pictures") {

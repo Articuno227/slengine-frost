@@ -138,6 +138,8 @@ internal class HudStyles(private val hud: FloatingHudView) {
     private val colors get() = hud.state.settings.overlayColors
     /** The figure leans out of the tile of its flat icon. */
     private val mix get() = figures && hud.state.settings.overlayMix
+    /** The number stands on the trading cards, otherwise only the stones of their level. */
+    private val scored get() = hud.state.settings.overlayScore
     private val trading get() = hud.state.settings.overlayTrading
     private val fresh: PickHistoryEntry? get() = hud.freshGrade
 
@@ -1674,6 +1676,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
         val h = kind.h
         val hz = kind.horizon
         val ban = m.mode == HudModel.Mode.BAN
+        val level = if (ban) null else CardLevel.of(v.value)
         val swing = hud.motion.swing("card " + v.keys.joinToString())
         val x = (hud.tilt.x + swing).coerceIn(-1f, 1f)
         val y = (hud.tilt.y + swing * .35f).coerceIn(-1f, 1f)
@@ -1732,6 +1735,8 @@ internal class HudStyles(private val hud: FloatingHudView) {
             c.drawRect(w * .34f, 0f, w * .66f, hz, fill)
             fill.shader = null
         }
+        // A weaker pick has duller foil.
+        if (level != null && level.shade > 0f) { fill.color = CardArt.color(.02f, 0f, 0f) and 0xFFFFFF or ((level.shade * 255).toInt() shl 24); c.drawRect(0f, 0f, w, hz, fill) }
         c.restore()
         // The figure, and how it lies on the glass below.
         val px = r.width() / w * hud.pixels
@@ -1766,10 +1771,23 @@ internal class HudStyles(private val hud: FloatingHudView) {
         c.scale(1f, -1f)
         foil(.10f + .12f * min(1f, kotlin.math.hypot(x, y)))
         c.restore()
-        if (big) face(v, rank, m, w, two, part) else {
+        if (big) face(v, rank, m, w, two, level, part) else {
             part("number")
             // The left foot of these cards lies under the one before.
-            text(if (ban) (if (named) v.name else "${rank + 1}") else v.gain, w / 2 + if (two) 0f else 3.5f, h - if (two) 11.5f else 14.5f, if (two) 17f else 19f, white, Paint.Align.CENTER, w - if (two) 8f else 14f, .45f)
+            val mid = w / 2 + if (two) 0f else 3.5f
+            val low = h - if (two) 11.5f else 14.5f
+            if (level == null) text(if (named) v.name else "${rank + 1}", mid, low, if (two) 17f else 19f, white, Paint.Align.CENTER, w - if (two) 8f else 14f, .45f)
+            else {
+                if (scored) text(v.gain, mid, low - if (two) 3.4f else 3.2f, if (two) 14.5f else 18f, white, Paint.Align.CENTER, w - if (two) 8f else 14f, .45f)
+                if (scored) gems(level, mid, h - if (two) 4.6f else 5.4f, 3.7f) else gems(level, mid, (hz + h) / 2, 7.4f)
+            }
+        }
+        // The metal of its level, under the light of the ground edge.
+        if (level != null) {
+            val t = if (big) 1.5f else 1f
+            stroke.color = level.metal
+            stroke.strokeWidth = t
+            c.drawRoundRect(RectF(t / 2, t / 2, w - t / 2, h - t / 2), kind.radius - t / 2, kind.radius - t / 2, stroke)
         }
         // The ground edge between two lamps.
         val g = (.5f + (x * .6f + y * .4f) * .75f).coerceIn(0f, 1f)
@@ -1779,6 +1797,19 @@ internal class HudStyles(private val hud: FloatingHudView) {
         c.restore()
         c.restore()
     }
+
+    /** One to four stones for the level; [size] is the width of one. */
+    private fun gems(level: CardLevel, cx: Float, cy: Float, size: Float) {
+        val n = CardLevel.entries.size
+        for (i in 0 until n) {
+            val x = cx + (i - (n - 1) / 2f) * size * 1.35f
+            fill.color = if (i <= level.ordinal) level.metal else 0x38FFFFFF
+            stone.rewind()
+            stone.moveTo(x, cy - size / 2); stone.lineTo(x + size / 2, cy); stone.lineTo(x, cy + size / 2); stone.lineTo(x - size / 2, cy); stone.close()
+            c.drawPath(stone, fill)
+        }
+    }
+    private val stone = Path()
 
     private fun symbol(role: com.slesdrafts.slengine.model.BrawlerRole, cx: Float, cy: Float, size: Float) {
         val (color, d) = RoleShapes.of(role)
@@ -1791,7 +1822,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
     }
 
     /** What is written on the glass of the first card. */
-    private fun face(v: HudMove, rank: Int, m: HudModel, w: Float, two: Boolean, part: (String) -> Unit) {
+    private fun face(v: HudMove, rank: Int, m: HudModel, w: Float, two: Boolean, level: CardLevel?, part: (String) -> Unit) {
         val ban = m.mode == HudModel.Mode.BAN
         val soft = 0xDBFFFFFF.toInt()
         val pale = 0x85FFFFFF.toInt()
@@ -1811,9 +1842,11 @@ internal class HudStyles(private val hud: FloatingHudView) {
             }
         }
         part("number")
-        val word = if (ban) m.tag else v.gain
+        val word = if (level == null) m.tag else v.gain
         val on = if (ban) m.tagColor else white
-        if (two) text(word, w / 2, 136.5f, 35f, on, Paint.Align.CENTER, 92f, .6f) else text(word, 9f, 137f, if (ban) 24f else 34f, on, Paint.Align.LEFT, if (ban) w - 18f else 82f, .5f)
+        val bare = level != null && !scored
+        if (bare) gems(level!!, if (two) w / 2 else 38.5f, 137.5f, 13.5f)
+        else if (two) text(word, w / 2, 136.5f, 35f, on, Paint.Align.CENTER, if (ban) 92f else 82f, .6f) else text(word, 9f, 137f, if (ban) 24f else 34f, on, Paint.Align.LEFT, if (ban) w - 18f else 80f, .5f)
         part("reason")
         if (v.reason.isNotEmpty()) if (two) text(v.reason, w / 2, 161.2f, 8.6f, soft, Paint.Align.CENTER, w - 20f, .75f, bold) else text(v.reason, 10f, 161.2f, 8.6f, soft, Paint.Align.LEFT, w - 20f, .75f, bold)
         val reply = if (ban) null else v.replies.firstOrNull()
@@ -1823,7 +1856,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
             round(reply, 28f, 173f, 12.5f, if (m.enemy) blue else red)
         }
         part("place")
-        text("${rank + 1}/${m.moves.size}", w - 10f, 173f, 8f, pale, Paint.Align.RIGHT, 30f, .8f, bold)
+        if (level != null) { if (!bare) gems(level, w - 23f, 173f, 6.2f) } else text("${rank + 1}/${m.moves.size}", w - 10f, 173f, 8f, pale, Paint.Align.RIGHT, 30f, .8f, bold)
     }
 
     /** Suggestion → reply of the other team → chance; thicker = better. */

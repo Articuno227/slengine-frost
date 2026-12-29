@@ -690,6 +690,7 @@ object SlengineSessionStore {
             put("overlayFigures", s.overlayFigures)
             put("overlayMix", s.overlayMix)
             put("overlayTrading", s.overlayTrading)
+            put("overlayScore", s.overlayScore)
             put("hideInMatch", s.hideInMatch)
             put("overlayColors", s.overlayColors)
             put("overlayNames", s.overlayNames)
@@ -736,6 +737,7 @@ object SlengineSessionStore {
                 overlayFigures = o.optBoolean("overlayFigures", false),
                 overlayMix = o.optBoolean("overlayMix", false),
                 overlayTrading = o.optBoolean("overlayTrading", false),
+                overlayScore = o.optBoolean("overlayScore", true),
                 hideInMatch = o.optBoolean("hideInMatch", true),
                 overlayColors = o.optBoolean("overlayColors", false),
                 overlayNames = o.optBoolean("overlayNames", true),

@@ -399,6 +399,8 @@ data class SlengineSettings(
     val overlayColors: Boolean = false,
     /** Look "Cards": every suggestion as a trading card with a frame in the colour of its brawler. */
     val overlayTrading: Boolean = false,
+    /** Trading cards: the gain as a number; off = only the stones of the level (`CardLevel`). */
+    val overlayScore: Boolean = true,
     /** Floating window: names of the brawlers next to their pictures. */
     val overlayNames: Boolean = true,
     /** Floating window and suggestions in the app: which Gadget and Star Power to take, grey = not owned (`BuildAdvice`). */
@@ -443,7 +445,7 @@ data class SlengineSettings(
 
     /** Everything on the overlay page as on the first day; the chosen look stays. */
     fun withDefaultOverlay() = SlengineSettings().let { d ->
-        copy(overlayFigures = d.overlayFigures, overlayMix = d.overlayMix, overlayColors = d.overlayColors, overlayTrading = d.overlayTrading, overlayNames = d.overlayNames, showBuild = d.showBuild, pickMessage = d.pickMessage, tapThrough = d.tapThrough,
+        copy(overlayFigures = d.overlayFigures, overlayMix = d.overlayMix, overlayColors = d.overlayColors, overlayTrading = d.overlayTrading, overlayScore = d.overlayScore, overlayNames = d.overlayNames, showBuild = d.showBuild, pickMessage = d.pickMessage, tapThrough = d.tapThrough,
             hideInMatch = d.hideInMatch, tapFade = d.tapFade, glass = d.glass, seeThrough = d.seeThrough, markGrid = d.markGrid, markStyle = d.markStyle, markDim = d.markDim, reduceMotion = d.reduceMotion)
     }
 

@@ -187,6 +187,7 @@ extension HudStyles {
         let c = p.c, big = rank == 0, two = v.keys.count > 1, ban = m.mode == .ban
         let kind: CardArt.Kind = big ? (two ? .big_duo : .big) : two ? .small_duo : .small
         let w = kind.size.width, h = kind.size.height, hz = kind.horizon, keys = v.keys.map(BrawlerCatalog.canonicalKey)
+        let level = ban ? nil : CardLevel.of(gain: v.gain)
         let swing = p.motion?.swing("card " + keys.joined()) ?? 0
         let x = CGFloat(min(1, max(-1, (p.motion?.tilt.x ?? 0) + swing))), y = CGFloat(min(1, max(-1, (p.motion?.tilt.y ?? 0) + swing * 0.35)))
         c.save()
@@ -223,6 +224,8 @@ extension HudStyles {
         foil(1, mirrored: false)
         // Between two foils it is dark.
         if two { let d = box(w * 0.34, 0, w * 0.66, hz); c.shade(.round(d, 0), from: d.origin, to: CGPoint(x: d.maxX, y: d.minY), [HudColor.alpha(Self.glass, 0), HudColor.alpha(Self.glass, 0.9), HudColor.alpha(Self.glass, 0)], .normal) }
+        // A weaker pick has duller foil.
+        if let level, level.shade > 0 { p.rect(box(0, 0, w, hz), HudColor.alpha(0xFF000000, level.shade)) }
         c.restore()
         // The figure, and how it lies on the glass below.
         let figure = CardArt.Figure(kind: kind, keys: keys, tints: tints)
@@ -248,10 +251,18 @@ extension HudStyles {
         c.slant(1, 0, 0, -1, around: CGPoint(x: r.minX, y: r.minY + hz))
         foil(0.10 + 0.12 * min(1, hypot(x, y)), mirrored: true)
         c.restore()
-        if big { face(v, rank, m, whole, two) } else {
+        if big { face(v, rank, m, whole, two, level) } else {
             // The left foot of these cards lies under the one before.
-            p.text(ban ? (look.names ? v.name : "\(rank + 1)") : v.gain, whole.midX + (two ? 0 : 3.5), whole.maxY - (two ? 11.5 : 14.5), two ? 17 : 19, HudColor.white, .center, room: w - (two ? 8 : 14), low: 0.45)
+            let mid = whole.midX + (two ? 0 : 3.5), low = whole.maxY - (two ? 11.5 : 14.5), room = w - (two ? 8 : 14)
+            if let level {
+                if look.score {
+                    p.text(v.gain, mid, low - (two ? 3.4 : 3.2), two ? 14.5 : 18, HudColor.white, .center, room: room, low: 0.45)
+                    gems(level, mid, whole.maxY - (two ? 4.6 : 5.4), 3.7)
+                } else { gems(level, mid, r.minY + (hz + h) / 2, 7.4) }
+            } else { p.text(!ban ? v.gain : look.names ? v.name : "\(rank + 1)", mid, low, two ? 17 : 19, HudColor.white, .center, room: room, low: 0.45) }
         }
+        // The metal of its level, under the light of the ground edge.
+        if let level { let t: CGFloat = big ? 1.5 : 1; c.stroke(.round(whole.insetBy(dx: t / 2, dy: t / 2), kind.radius - t / 2), level.metal, t, dash: [], round: false) }
         // The ground edge between two lamps.
         let g = min(1, max(0, 0.5 + (x * 0.6 + y * 0.4) * 0.75))
         c.draw(.rim(kind, "a"), in: whole, alpha: 1 - g * 0.75)
@@ -260,8 +271,17 @@ extension HudStyles {
         c.restore()
     }
 
+    /// One to four stones for the level; `size` is the width of one.
+    private func gems(_ level: CardLevel, _ cx: CGFloat, _ cy: CGFloat, _ size: CGFloat) {
+        let n = CardLevel.allCases.count, h = size / 2
+        for i in 0..<n {
+            let x = cx + (CGFloat(i) - CGFloat(n - 1) / 2) * size * 1.35
+            p.c.fill(.poly([CGPoint(x: x, y: cy - h), CGPoint(x: x + h, y: cy), CGPoint(x: x, y: cy + h), CGPoint(x: x - h, y: cy)], closed: true), i <= level.rawValue ? level.metal : 0x38FFFFFF)
+        }
+    }
+
     /// What is written on the glass of the first card.
-    private func face(_ v: HudMove, _ rank: Int, _ m: HudModel, _ r: CGRect, _ two: Bool) {
+    private func face(_ v: HudMove, _ rank: Int, _ m: HudModel, _ r: CGRect, _ two: Bool, _ level: CardLevel?) {
         let ban = m.mode == .ban, x = r.minX, y = r.minY, soft: UInt32 = 0xDBFFFFFF, pale: UInt32 = 0x85FFFFFF
         for (i, k) in v.keys.enumerated() {
             let left = i == 0
@@ -275,13 +295,15 @@ extension HudStyles {
             }
         }
         let word = ban ? m.tag : v.gain, on = ban ? m.tagColor : HudColor.white
-        if two { p.text(word, r.midX, y + 136.5, 35, on, .center, room: 92, low: 0.6) } else { p.text(word, x + 9, y + 137, ban ? 24 : 34, on, room: ban ? r.width - 18 : 82, low: 0.5) }
+        let bare = level != nil && !look.score
+        if bare, let level { gems(level, two ? r.midX : x + 38.5, y + 137.5, 13.5) }
+        else if two { p.text(word, r.midX, y + 136.5, 35, on, .center, room: ban ? 92 : 82, low: 0.6) } else { p.text(word, x + 9, y + 137, ban ? 24 : 34, on, room: ban ? r.width - 18 : 80, low: 0.5) }
         if !v.reason.isEmpty { p.text(v.reason, two ? r.midX : x + 10, y + 161.2, 8.6, soft, two ? .center : .left, room: r.width - 20, low: 0.75, heavy: false) }
         if !ban, let reply = v.reply {
             p.glyph("M4 12H19M13 6L19 12L13 18", x + 14.5, y + 173, 9, pale)
             p.round(reply, x + 28, y + 173, 12.5, m.enemy ? HudColor.blue : HudColor.red)
         }
-        p.text("\(rank + 1)/\(m.moves.count)", r.maxX - 10, y + 173, 8, pale, .right, room: 30, heavy: false)
+        if let level { if !bare { gems(level, r.maxX - 23, y + 173, 6.2) } } else { p.text("\(rank + 1)/\(m.moves.count)", r.maxX - 10, y + 173, 8, pale, .right, room: 30, heavy: false) }
     }
 
     /// Suggestion, reply of the other team, chance; thicker = better.

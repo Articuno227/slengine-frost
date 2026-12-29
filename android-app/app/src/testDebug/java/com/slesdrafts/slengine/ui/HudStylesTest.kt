@@ -509,6 +509,20 @@ class HudStylesTest {
         shot("sammel-ohne", view(OverlayStyle.KARTEN, solo.copy(settings = solo.settings.copy(overlayTrading = true, overlayNames = false, showBuild = false))))
     }
 
+    /** The four levels of the trading cards, with the number and with the word only. */
+    @Test fun cardLevels() {
+        fun of(v: Double) = com.slesdrafts.slengine.service.CardLevel.of(v).ordinal
+        assertEquals(listOf(0, 0, 0, 1, 1, 1, 2, 2, 3), listOf(-3.0, 0.0, 1.94, 1.96, 2.0, 4.94, 4.96, 9.94, 9.96).map(::of))
+        for (name in listOf("solo", "duo")) {
+            val s = states.first { it.first == name }.second
+            val e = s.evaluation!!
+            for ((i, gains) in listOf(listOf(1.2, .4, -1.4), listOf(4.2, 2.6, 1.1), listOf(7.8, 5.3, 2.4), listOf(12.6, 7.1, 4.2)).withIndex()) for (score in listOf(true, false)) {
+                val picks = e.picks.mapIndexed { j, p -> p.copy(chanceAfter = e.blueWinChance + (gains.getOrElse(j) { 0.0 }) / 100) }
+                shot("stufe-$name-${i + 1}-$score", view(OverlayStyle.KARTEN, s.copy(evaluation = e.copy(picks = picks), settings = s.settings.copy(overlayTrading = true, overlayScore = score))))
+            }
+        }
+    }
+
     /** Held still in a new way, the cards come back to the middle and nothing is drawn any more. */
     @Test fun tiltComesBack() {
         val t = HudTilt()

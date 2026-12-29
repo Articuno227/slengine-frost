@@ -45,6 +45,30 @@ func runHudTests() {
             }
         }
     }
+    test("levels of the trading cards") {
+        expect(["−3,0", "0.0", "+1,9", "+2.0", "+4,9", "+5,0", "+9.9", "+10,0"].map { CardLevel.of(gain: $0)?.rawValue ?? -1 }, [0, 0, 0, 1, 1, 2, 2, 3])
+        expect(CardLevel.of(gain: "Ban") == nil, true)
+    }
+    for (scene, base, fresh) in HudScenes.all(english: false) where scene == "pick" || scene == "duo" {
+        for (i, gains) in [["+1,2", "+0,4", "−1,4"], ["+4,2", "+2,6", "+1,1"], ["+7,8", "+5,3", "+2,4"], ["+12,6", "+7,1", "+4,2"]].enumerated() {
+            for score in [true, false] {
+                var m = base, look = OverlayLook()
+                for j in m.moves.indices { m.moves[j].gain = gains[j] }
+                look.style = .cards
+                look.trading = true
+                look.score = score
+                let size = HudStyles.size(look, m, fresh: fresh), canvas = SVGCanvas(pictures: pictures, tints: tints)
+                if let folder { CardPictures.folder = folder }
+                defer { CardPictures.folder = nil }
+                HudStyles(canvas, look, m, fresh: fresh).draw()
+                test("level \(scene) \(i) \(score)") {
+                    expect(canvas.document(size).contains("+") || !score, true)
+                    for t in canvas.texts where t.minX < -0.5 || t.maxX > size.width + 0.5 { expect("\(t)", "inside \(size)") }
+                }
+                if let folder { try? canvas.document(size).write(toFile: "\(folder)/stufe-\(scene)-\(i + 1)-\(score ? 1 : 0).svg", atomically: true, encoding: .utf8) }
+            }
+        }
+    }
     test("figures") {
         expect(FigureCatalog.of("COLT") != nil, true)
         expect(FigureCatalog.of("NOBODY") == nil, true)

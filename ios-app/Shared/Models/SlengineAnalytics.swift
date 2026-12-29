@@ -349,6 +349,8 @@ struct OverlayLook: Codable, Equatable {
     var card = 0
     /// Cards: every suggestion as a trading card with a frame in the colour of its brawler.
     var trading = false
+    /// Trading cards: the gain as a number; off = only the stones of the level (`CardLevel`).
+    var score = true
 
     init() {}
 
@@ -365,6 +367,7 @@ struct OverlayLook: Codable, Equatable {
         slimInMatch = flag(.slimInMatch, true)
         reduceMotion = flag(.reduceMotion, false)
         trading = flag(.trading, false)
+        score = flag(.score, true)
         card = min(2, max(0, (try? c.decodeIfPresent(Int.self, forKey: .card)) ?? 0))
     }
 }
