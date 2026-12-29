@@ -159,7 +159,7 @@ final class HudStyles {
         p.ends(m, CGRect(bar.minX, 36, bar.maxX, 98), 18)
     }
 
-    /// The finished draft: the own build and whom to target, avoid and protect. How the set can end stands back for it.
+    /// The finished draft: the own build and whom to target and avoid. How the set can end stands back for it.
     private func ending(_ m: HudModel, _ bar: CGRect, _ dock: Bool) {
         let rows = m.plan?.rows ?? []
         let s: CGFloat = 25, kit = p.width(of: m.ownKit, s)

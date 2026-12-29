@@ -253,7 +253,7 @@ class FloatingHudView(
     private var planOf: Any? = null
     private var planned: DraftPlan? = null
 
-    /** Whom to target, avoid and protect, once all six picks are made. */
+    /** Whom to target and avoid, once all six picks are made. */
     internal fun plan(): DraftPlan? {
         val e = state.evaluation
         if (state.snapshot?.phase != DraftPhase.FINISHED || e == null) return null
@@ -265,7 +265,6 @@ class FloatingHudView(
     internal fun planWord(k: DraftPlan.Kind) = when (k) {
         DraftPlan.Kind.TARGET -> tx("Ziel", "Target")
         DraftPlan.Kind.AVOID -> tx("Meiden", "Avoid")
-        DraftPlan.Kind.PROTECT -> tx("Schützen", "Protect")
     }
 
     /** The build of the own pick: after a pick that was not the first suggestion, and always at the end, when the game asks for it. */
@@ -1787,7 +1786,7 @@ class FloatingHudView(
 
     private fun eloColor(v: Int?) = if (v == null || v == 0) cWhite else if (v > 0) cGreen else cRed
 
-    /** The results still possible in one line, below them whom to target, avoid and protect. */
+    /** The results still possible in one line, below them whom to target and avoid. */
     private fun drawPlan(canvas: Canvas, r: RectF, plan: DraftPlan?, team: List<TeamBuild>, ends: List<com.slesdrafts.slengine.model.SetEnd>) {
         val known = ends.any { it.elo != null }
         val step = r.width() / ends.size
@@ -1836,7 +1835,7 @@ class FloatingHudView(
                 val d = s * .8f
                 val small = RectF(right - d, cy - d / 2, right, cy + d / 2)
                 drawRoundedBitmap(canvas, portrait(it), small, d / 2, cSurface, it.take(2))
-                strokePaint.color = if (row.kind == DraftPlan.Kind.PROTECT) cRed else cBlue
+                strokePaint.color = cBlue
                 strokePaint.strokeWidth = u(2.5f)
                 canvas.drawOval(small, strokePaint)
                 right -= d + u(8f)
@@ -1891,7 +1890,7 @@ class FloatingHudView(
         }
     }
 
-    /** Target, avoid and protect in one line: word and picture. */
+    /** Target and avoid in one line: word and picture. */
     private fun drawPlanLine(canvas: Canvas, r: RectF, plan: DraftPlan) {
         val s = min(u(36f), r.height() - u(4f))
         val cy = r.centerY()
@@ -1916,7 +1915,7 @@ class FloatingHudView(
                 val d = s * .8f
                 val small = RectF(x + u(4f), cy - d / 2, x + u(4f) + d, cy + d / 2)
                 drawRoundedBitmap(canvas, portrait(it), small, d / 2, cSurface, it.take(2))
-                strokePaint.color = if (row.kind == DraftPlan.Kind.PROTECT) cRed else cBlue
+                strokePaint.color = cBlue
                 strokePaint.strokeWidth = u(2.5f)
                 canvas.drawOval(small, strokePaint)
                 x += d + u(4f)

@@ -258,7 +258,7 @@ final class HudPen {
 
     static func color(_ row: DraftPlan.Row) -> UInt32 { row.kind == .target ? HudColor.green : row.kind == .avoid ? HudColor.red : HudColor.white }
     /// Colour of the team that `other` belongs to.
-    static func ring(_ row: DraftPlan.Row) -> UInt32 { row.kind == .protect ? HudColor.red : HudColor.blue }
+    static func ring(_ row: DraftPlan.Row) -> UInt32 { HudColor.blue }
 
     /// One line of the plan: word, picture, name, whom it is about, and the points of the duel.
     func planLine(_ m: HudModel, _ row: DraftPlan.Row, _ r: CGRect, wordW: CGFloat, _ s: CGFloat, _ size: CGFloat) {

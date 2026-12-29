@@ -66,7 +66,7 @@ struct HudModel: Equatable {
     struct TeamBuild: Equatable { let key: String, kit: [BuildPart], own: Bool, dim: Bool }
     /// The builds are there, but none of them is surely the own one.
     var anyBuild: Bool { ownKit.isEmpty && !team.isEmpty }
-    /// Whom to target, avoid and protect in the finished draft.
+    /// Whom to target and avoid in the finished draft.
     var plan: DraftPlan?
 
     var top: HudMove { moves[0] }
@@ -98,7 +98,6 @@ struct HudModel: Equatable {
         switch k {
         case .target: return tx("Ziel", "Target")
         case .avoid: return tx("Meiden", "Avoid")
-        case .protect: return tx("Schützen", "Protect")
         }
     }
 

@@ -1,9 +1,9 @@
 import Foundation
 
-/// What to do with a finished draft: whom to target, whom to avoid and which teammate needs help. Only from the duels
+/// What to do with a finished draft: whom to target and whom to avoid. Only from the duels
 /// of the engine, and only when one of them is clear; lanes and gears are not in the data. Same rule as on Android.
 struct DraftPlan: Equatable {
-    enum Kind: Equatable { case target, avoid, protect }
+    enum Kind: Equatable { case target, avoid }
 
     /// `key` is the brawler the word is about, `other` who it is against; nil when that is the player.
     struct Row: Equatable {
@@ -27,11 +27,9 @@ struct DraftPlan: Equatable {
         let mine = me == nil ? duels : duels.filter { key($0.own) == me }
         let best = mine.max { $0.points < $1.points }.flatMap { $0.points >= clear ? $0 : nil }
         let worst = me == nil ? nil : mine.min { $0.points < $1.points }.flatMap { $0.points <= -clear ? $0 : nil }
-        let help = duels.filter { key($0.own) != me }.min { $0.points < $1.points }.flatMap { $0.points <= -clear ? $0 : nil }
         let rows = [
             best.map { Row(kind: .target, key: $0.enemy, other: me == nil ? $0.own : nil, points: $0.points) },
-            worst.map { Row(kind: .avoid, key: $0.enemy, other: nil, points: $0.points) },
-            help.map { Row(kind: .protect, key: $0.own, other: $0.enemy, points: $0.points) }
+            worst.map { Row(kind: .avoid, key: $0.enemy, other: nil, points: $0.points) }
         ].compactMap { $0 }
         return rows.isEmpty ? nil : DraftPlan(rows: rows)
     }

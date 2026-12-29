@@ -480,7 +480,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
         icon(row.key, square(r.left + wordW + s / 2, cy, s), 6f)
         val value = hud.formatPoints(row.points / 100)
         var right = r.right - text(value, r.right, cy, size, if (row.points > 0) green else red, Paint.Align.RIGHT) - 6f
-        row.other?.let { round(it, right - s * .42f, cy, s * .84f, if (row.kind == DraftPlan.Kind.PROTECT) red else blue); right -= s * .84f + 5f }
+        row.other?.let { round(it, right - s * .42f, cy, s * .84f, blue); right -= s * .84f + 5f }
         val x = r.left + wordW + s + 6f
         if (named) text(BrawlerCatalog.displayName(row.key), x, cy, size + .5f, white, room = right - x, low = .7f)
     }
@@ -492,7 +492,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
         val y = top + h * .36f
         val foe = row.other
         if (foe == null) icon(row.key, square(cx, y, s), 6f)
-        else { round(foe, cx + s * .52f, y, s * .86f, if (row.kind == DraftPlan.Kind.PROTECT) red else blue); icon(row.key, square(cx - s * .42f, y, s), 6f) }
+        else { round(foe, cx + s * .52f, y, s * .86f, blue); icon(row.key, square(cx - s * .42f, y, s), 6f) }
         text(hud.planWord(row.kind), cx, top + h * .8f, 10f, planColor(row), Paint.Align.CENTER, w - 4f, .7f, bold)
     }
 
@@ -556,7 +556,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
             x += words[i] * k + 5f
             icon(row.key, square(x + s / 2, r.centerY(), s), 6f)
             x += s
-            row.other?.let { round(it, x + 2f + s * .42f, r.centerY(), s * .84f, if (row.kind == DraftPlan.Kind.PROTECT) red else blue); x += 2f + s * .84f }
+            row.other?.let { round(it, x + 2f + s * .42f, r.centerY(), s * .84f, blue); x += 2f + s * .84f }
             x += 8f + spare
         }
     }
@@ -1049,7 +1049,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
                     val y = 142f + i * 56f
                     if (i > 0) ruleAt(y - 3f)
                     if (row.other == null) icon(row.key, square(cx, y + 17f, 27f), 7f)
-                    else { round(row.other, cx + 9f, y + 21f, 18f, if (row.kind == DraftPlan.Kind.PROTECT) red else blue); icon(row.key, square(cx - 6f, y + 14f, 21f), 6f) }
+                    else { round(row.other, cx + 9f, y + 21f, 18f, blue); icon(row.key, square(cx - 6f, y + 14f, 21f), 6f) }
                     text(hud.planWord(row.kind), cx, y + 40f, 10.5f, planColor(row), Paint.Align.CENTER, 37f, .7f, bold)
                 }
                 else ends().forEachIndexed { i, e ->
@@ -1228,7 +1228,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
                             text(hud.formatPoints(row.points / 100), x + w - 14f, 98f, 11f, if (row.points > 0) green else red, Paint.Align.RIGHT, 40f)
                             icon(row.key, square(x + 15f, 125f, 30f), 7f)
                             var right = x + w - 14f
-                            row.other?.let { round(it, right - 11f, 125f, 22f, if (row.kind == DraftPlan.Kind.PROTECT) red else blue); right -= 27f }
+                            row.other?.let { round(it, right - 11f, 125f, 22f, blue); right -= 27f }
                             if (named) text(BrawlerCatalog.displayName(row.key), x + 36f, 125f, 13f, white, room = right - x - 36f, low = .7f)
                         }
                     } ?: drawSteps(m, 113f)
@@ -1860,7 +1860,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
         val byKey = s.pickHistory.associateBy { BrawlerCatalog.canonicalKey(it.brawlerKey) }
         val w = 86f
         val hints = hud.plan()?.rows.orEmpty()
-        fun hint(k: String, own: Boolean) = hints.firstOrNull { (it.kind == DraftPlan.Kind.PROTECT) == own && BrawlerCatalog.canonicalKey(it.key) == BrawlerCatalog.canonicalKey(k) }
+        fun hint(k: String, own: Boolean) = hints.firstOrNull { !own && BrawlerCatalog.canonicalKey(it.key) == BrawlerCatalog.canonicalKey(k) }
         picks.forEachIndexed { i, k ->
             val px = i * (w + 1.5f) + if (i > 2) 5f else 0f
             val own = i < 3

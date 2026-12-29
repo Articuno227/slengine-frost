@@ -57,10 +57,9 @@ func runBuildTests() {
         func d(_ a: String, _ b: String, _ v: Double) -> LiveDuel { LiveDuel(own: a, enemy: b, points: v) }
         let all = [d("GUS", "BERRY", 4.1), d("GUS", "PEARL", -1.8), d("GUS", "NAJIA", 1.2), d("MAX", "PEARL", -3.1), d("MAX", "BERRY", 5)]
         expect(DraftPlan.of(all, own: "Gus")?.rows, [
-            .init(kind: .target, key: "BERRY", other: nil, points: 4.1), .init(kind: .avoid, key: "PEARL", other: nil, points: -1.8),
-            .init(kind: .protect, key: "MAX", other: "PEARL", points: -3.1)
+            .init(kind: .target, key: "BERRY", other: nil, points: 4.1), .init(kind: .avoid, key: "PEARL", other: nil, points: -1.8)
         ])
-        expect(DraftPlan.of(all, own: nil)?.rows, [.init(kind: .target, key: "BERRY", other: "MAX", points: 5), .init(kind: .protect, key: "MAX", other: "PEARL", points: -3.1)])
+        expect(DraftPlan.of(all, own: nil)?.rows, [.init(kind: .target, key: "BERRY", other: "MAX", points: 5)])
         expect(DraftPlan.of([d("GUS", "BERRY", 0.9), d("MAX", "BERRY", -0.9)], own: "GUS"), nil, "nothing is clear")
         expect(DraftPlan.of([], own: "GUS"), nil)
     }
@@ -84,6 +83,6 @@ func runBuildTests() {
         p.myBlueSlot = nil
         let open = HudModel.from(p, english: false, elo: nil)
         expect(open.anyBuild && open.team.count == 3 && !open.team.contains { $0.own || $0.dim }, true, "nobody stands out if the own pick is not known")
-        expect(done.plan?.rows.map(\.kind), [.target, .avoid, .protect])
+        expect(done.plan?.rows.map(\.kind), [.target, .avoid])
     }
 }

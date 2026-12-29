@@ -452,10 +452,10 @@ class HudStylesTest {
             assertEquals(style.id, "VINCE", view(style, done).ownBuild()?.first)
             // At the end the game asks for the build: it is there for the first suggestion too.
             assertEquals(style.id, "VINCE", view(style, states.toMap3("fertig").copy(account = owner)).ownBuild()?.first)
-            // Clear duels: whom to target, avoid and protect. One line, or nobody known: fewer hints, the rest stays.
+            // Clear duels: whom to target and avoid. One line, or nobody known: fewer hints, the rest stays.
             fun duels(vararg p: Double) = done.evaluation!!.let { e -> e.copy(matchups = com.slesdrafts.slengine.model.MatchupSummary(0, 0, 0, cells = p.toList().chunked(3).flatMapIndexed { i, r -> r.mapIndexed { j, v -> com.slesdrafts.slengine.model.MatchupCell(done.snapshot!!.bluePicks[i], done.snapshot!!.redPicks[j], v) } })) }
             val clear = done.copy(evaluation = duels(.2, -2.6, .4, .1, .3, -1.2, 1.8, -.4, -3.1))
-            assertEquals(style.id, 3, view(style, clear).plan()?.rows?.size)
+            assertEquals(style.id, 2, view(style, clear).plan()?.rows?.size)
             shot("plan-${style.id}-1", view(style, clear))
             shot("plan-${style.id}-2", view(style, clear.copy(settings = clear.settings.copy(overlayNames = false, showBuild = false))))
             shot("plan-${style.id}-3", view(style, clear.copy(evaluation = duels(.2, .6, .4, .1, .3, .2, 1.8, -.4, -.1))))

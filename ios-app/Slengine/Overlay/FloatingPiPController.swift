@@ -1560,7 +1560,7 @@ final class FloatingPiPController: NSObject, ObservableObject {
 
     // MARK: The build and the plan in "Classic"
 
-    /// Below the result: the own build and whom to target, avoid and protect.
+    /// Below the result: the own build and whom to target and avoid.
     private func drawPreparation(in room: CGRect, model: HudModel, fill: UIColor, stroke: UIColor) {
         if !model.team.isEmpty, let ctx = UIGraphicsGetCurrentContext() {
             let count = model.team.count + (model.plan == nil ? 0 : 1)
@@ -1915,7 +1915,7 @@ final class FloatingPiPController: NSObject, ObservableObject {
                 }
             }
         } else if model.plan != nil || !model.team.isEmpty, let ctx = UIGraphicsGetCurrentContext() {
-            // The own build and whom to target, avoid and protect.
+            // The own build and whom to target and avoid.
             drawRoundedCard(botRect, radius: 13, fill: cSurface, stroke: cHairline)
             let pen = HudPen(HudContext(ctx), OverlayLook()), rows = model.plan?.rows ?? []
             var x = botRect.minX + 14
