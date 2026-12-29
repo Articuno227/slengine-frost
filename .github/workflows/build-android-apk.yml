@@ -43,17 +43,36 @@ jobs:
 
       - name: Fetch the Android image for the unit tests
         run: |
+          set -euo pipefail
           V=14-robolectric-10818077-i7
           D=~/.m2/repository/org/robolectric/android-all-instrumented/$V
           F=android-all-instrumented-$V
           mkdir -p "$D"
           for E in pom jar; do
-            if [ ! -s "$D/$F.$E" ]; then
-              U=https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/$V/$F.$E
-              curl -fsSL --retry 8 --retry-all-errors --retry-max-time 600 -o "$D/$F.$E.part" "$U"
-              SUM=$(curl -fsSL --retry 8 --retry-all-errors --retry-max-time 600 "$U.sha512" | cut -c1-128)
-              echo "$SUM  $D/$F.$E.part" | sha512sum -c -
-              mv "$D/$F.$E.part" "$D/$F.$E"
+            if [ -s "$D/$F.$E" ]; then continue; fi
+            PART="$D/$F.$E.part"
+            CHECK="$PART.sha512"
+            OK=false
+            for BASE in https://repo.maven.apache.org/maven2 https://repo1.maven.org/maven2; do
+              U="$BASE/org/robolectric/android-all-instrumented/$V/$F.$E"
+              rm -f "$PART" "$CHECK"
+              if curl -fsSL --connect-timeout 15 --max-time 600 --retry 3 --retry-all-errors --retry-max-time 180 -o "$PART" "$U" &&
+                 curl -fsSL --connect-timeout 15 --max-time 60 --retry 3 --retry-all-errors --retry-max-time 180 -o "$CHECK" "$U.sha512" &&
+                 [ -s "$PART" ] && [ -s "$CHECK" ]; then
+                SUM=$(awk 'NR == 1 {print $1; exit}' "$CHECK")
+                if [[ "$SUM" =~ ^[[:xdigit:]]{128}$ ]] && printf '%s  %s\n' "$SUM" "$PART" | sha512sum -c -; then
+                  mv "$PART" "$D/$F.$E"
+                  rm -f "$CHECK"
+                  OK=true
+                  break
+                fi
+              fi
+              echo "Robolectric $E download or checksum verification failed at $BASE" >&2
+            done
+            if [ "$OK" != true ]; then
+              rm -f "$PART" "$CHECK"
+              echo "Cannot fetch verified Robolectric $E; unit tests cannot run" >&2
+              exit 1
             fi
           done
 
