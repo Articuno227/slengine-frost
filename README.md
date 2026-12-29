@@ -1,17 +1,44 @@
-# Slengine iOS / iPadOS
+# DraftCue
 
-Native SwiftUI companion app & floating Picture-in-Picture (PiP) overlay for [Slesdrafts Slengine](https://slesdrafts.com).
+**Одна підказка для команди під час рейтингового драфту Brawl Stars.** Android-застосунок читає драфт з екрана, показує бравлера або пару для подвійного ходу й позначає потрібні портрети в сітці. Поки суперник вагається, можна вже побачити відповідь на його ймовірний вибір.
 
-## Latest IPA Download (SideStore / iloader)
-- **GitHub Release:** [Slengine.ipa (`ios-latest`)](https://github.com/Slesta21/slengine-ios/releases/tag/ios-latest)
-- Requirements: iOS / iPadOS 17+, 2 targets (`Slengine` + `SlengineBroadcast`), no App Groups.
+Це тестова Android-гілка [Slengine](https://github.com/Slesta21/slengine-ios). Для серверної оцінки використовується [Slesdrafts](https://slesdrafts.com). Вихідна iOS-версія залишається у [проєкті автора](https://github.com/Slesta21/slengine-ios/tree/main/ios-app).
 
-## Android (APK)
-- **GitHub Release:** [Slengine.apk (`android-latest`)](https://github.com/Slesta21/slengine-ios/releases/tag/android-latest)
-- Android 8+. APK herunterladen, „Unbekannte Apps installieren“ erlauben, installieren.
-- In der App auf **Schwebendes Fenster** tippen und „Über anderen Apps einblenden“ erlauben.
-- Code in `android-app/`, Build über `.github/workflows/build-android-apk.yml` (nur `main` aktualisiert das Release).
-- `android-app/app/slengine-hobby.jks` ist ein Hobby-Signierschlüssel nur für die Direktinstallation (nicht für den Play Store).
+## Перший запуск на Android
 
-## License
-The code is public so you can read it and send pull requests. It is not open source: no redistribution without permission. See [LICENSE](LICENSE).
+Потрібен Android 8 або новіший. Ідентифікатор пакета `io.github.articuno227.draftcue` дозволяє залишити оригінал на телефоні. Налаштування між ними не переносяться.
+
+1. Для приватного тесту власник форку може відкрити [чернетки релізів](https://github.com/Articuno227/slengine-ios/releases) під своїм GitHub-акаунтом. У чернетці **DraftCue · test** завантажити `DraftCue.apk`. Публічного APK цієї модифікації немає.
+2. Установити APK. Дозволити відображення поверх інших застосунків. Для перших ігор вибрати класичне вікно або PiP. Позначки в сітці вмикає **Mark in the game**.
+3. Натиснути **Start live**, підтвердити захоплення екрана Android і відкрити гру. Завершити захоплення після гри.
+4. Під час драфту перевірити позначку й скористатися штатною пропозицією у Brawl Stars. **Надсилання виконує гравець.** Оверлей не натискає кнопок гри.
+
+## Як читати підказку
+
+| Позначка | Що відбувається |
+| --- | --- |
+| **NEXT** | Попередній варіант на випадок, якщо поточний вибір підтвердять. Після зміни вибору він може зникнути або змінитися. |
+| **LOCAL** | Швидка оцінка з даних рейтингових серій на телефоні. Серверна відповідь для тієї самої позиції має пріоритет. |
+| **SUGGEST** | Хід союзника. Виділено один варіант для пропозиції. |
+| **TEAM** | Підказка для команди. Під час подвійного ходу може з’явитися пара. |
+| **YOU + MATE** | Подвійний хід за участю власника акаунта. Перший бравлер для тебе, другий для союзника. |
+
+Якщо гра приховала попередній вибір, завчасної відповіді може не бути. Якщо портрет поза екраном або затемнений, орієнтуйся на ім’я у вікні. Склад і доступність бравлерів випадкового союзника невідомі.
+
+## Дані та перевірка
+
+Клієнт починає готувати пораду з першого доступного кадру ймовірного переходу до синьої команди. Після підтвердження готова серверна оцінка використовується лише за збігу драфту й параметрів оцінки. Жоден прогноз не записується в історію як зіграний пік.
+
+Вбудовану таблицю побудовано за 4 635 067 рейтинговими серіями сезону 57. Вона охоплює 24 карти й 109 бравлерів. У локальному каталозі 111 бравлерів. За браку даних застосунок чекає на сервер, а після 8 січня 2027 року вимикає цю версію таблиці.
+
+[Опис вибірки, обмеження та перевірки](DATA.md) · [Збірки Android](https://github.com/Articuno227/slengine-ios/actions/workflows/build-android-apk.yml) · [Код Android](android-app/)
+
+## Оновлення та підпис
+
+Перевірка публічних оновлень спрямована лише на `Articuno227/slengine-ios`, тег `android-latest`, файли `android.json` і `Slengine.apk`. Приватні чернетки встановлюються вручну. Якщо збірку підписано одноразовим тестовим ключем, для наступної збірки з іншим підписом доведеться видалити тестову версію. Це зітре її локальні налаштування. Тип підпису вказано в описі чернетки.
+
+## Ліцензія
+
+Автор Slengine — Slesta. Умови [Slesdrafts Source-Available License 1.0](LICENSE) передбачають приватне тестування змін для пропозиції автору. Для публічного розповсюдження модифікованих збірок потрібен письмовий дозвіл. Ліцензію статистичної вибірки наведено [окремо](android-app/app/src/main/assets/ranked-LICENSE.txt).
+
+Неофіційний проєкт. Supercell не підтримує його та не відповідає за нього.
