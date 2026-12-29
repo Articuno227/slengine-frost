@@ -56,12 +56,12 @@ final class SVGCanvas: HudCanvas {
             + (dash.isEmpty ? "" : " stroke-dasharray=\"\(dash.map { "\($0)" }.joined(separator: " "))\"") + (round ? " stroke-linecap=\"round\" stroke-linejoin=\"round\"" : "")))
     }
     private func file(_ i: HudImage) -> String? {
-        switch i { case .portrait(let k): return pictures["p:" + k]; case .figure(let k): return pictures["f:" + k]; case .part(let u, let grey): return pictures[(grey ? "g:" : "b:") + (u as NSString).lastPathComponent]; case .role(let r): return pictures["r:" + r.rawValue] }
+        switch i { case .portrait(let k): return pictures["p:" + k]; case .figure(let k): return pictures["f:" + k]; case .part(let u, let grey): return pictures[(grey ? "g:" : "b:") + (u as NSString).lastPathComponent]; case .role(let r): return pictures["r:" + r.rawValue]; default: return CardPictures.file(i) }
     }
     func has(_ image: HudImage) -> Bool { file(image) != nil }
-    func draw(_ image: HudImage, in r: CGRect, alpha: CGFloat) {
+    func draw(_ image: HudImage, in r: CGRect, alpha: CGFloat, mix: HudMix) {
         guard let f = file(image) else { return }
-        put("<image href=\"\(f)\" x=\"\(r.minX)\" y=\"\(r.minY)\" width=\"\(r.width)\" height=\"\(r.height)\" preserveAspectRatio=\"none\" opacity=\"\(alpha)\"/>")
+        put("<image href=\"\(f)\" x=\"\(r.minX)\" y=\"\(r.minY)\" width=\"\(r.width)\" height=\"\(r.height)\" preserveAspectRatio=\"none\" opacity=\"\(alpha)\"" + (mix == .normal ? "" : " style=\"mix-blend-mode:\(mix)\"") + "/>")
     }
     func tint(_ key: String) -> UInt32 { tints[key] ?? 0xFF2C2C32 }
 

@@ -51,6 +51,9 @@ targets:
         buildPhase: resources
       - path: Resources/builds.json
         buildPhase: resources
+      - path: Resources/Karten
+        type: group
+        buildPhase: resources
       - path: Resources/OfficialAssets
         type: group
         buildPhase: resources

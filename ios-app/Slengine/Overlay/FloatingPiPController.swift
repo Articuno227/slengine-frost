@@ -125,7 +125,8 @@ final class FloatingPiPController: NSObject, ObservableObject {
     }
 
     private func prefetchFigures(_ payload: LiveBridgePayload) {
-        guard look.style != .classic, look.figures || look.style == .broadcast else { return }
+        guard look.style != .classic, look.figures || look.style == .broadcast || look.style == .cards && look.trading else { return }
+        if look.trading { CardStore.shared.ready = { [weak self] in self?.renderAndEnqueueFrame() } }
         let keys = payload.allReferencedBrawlerKeys
         if !keys.isEmpty { BrawlerPortraitCache.shared.prefetchFigures(keys: keys) { [weak self] in self?.renderAndEnqueueFrame() } }
     }

@@ -7,7 +7,13 @@ final class HudContext: HudCanvas {
     private static var widths: [String: CGFloat] = [:]
     private static var tints: [String: UInt32] = [:]
 
-    init(_ ctx: CGContext) { self.ctx = ctx }
+    /// Still pictures wait for their cards.
+    private let direct: Bool
+
+    init(_ ctx: CGContext, direct: Bool = false) {
+        self.ctx = ctx
+        self.direct = direct
+    }
 
     private func color(_ c: UInt32) -> CGColor {
         CGColor(srgbRed: CGFloat((c >> 16) & 0xFF) / 255, green: CGFloat((c >> 8) & 0xFF) / 255, blue: CGFloat(c & 0xFF) / 255, alpha: CGFloat(c >> 24) / 255)
@@ -99,17 +105,20 @@ final class HudContext: HudCanvas {
             case .figure(let key): return BrawlerPortraitCache.shared.cachedFigure(for: key)
             case .role(let role): return OfficialAssetLoader.shared.roleIcon(for: role)
             case .part(let url, let grey): return BrawlerPortraitCache.shared.cachedPart(url, grey: grey)
+            case .foil(let role, let tint, let small, let n): return CardStore.shared.foil(role, tint, small: small, frame: n, direct: direct)
+            case .card(let figure, let layer): return CardStore.shared.layer(figure, layer, direct: direct)
+            case .rim(let kind, let lamp): return CardStore.shared.rim(kind, lamp)
             }
         }
     }
 
     func has(_ image: HudImage) -> Bool { picture(image) != nil }
 
-    func draw(_ image: HudImage, in r: CGRect, alpha: CGFloat) {
+    func draw(_ image: HudImage, in r: CGRect, alpha: CGFloat, mix: HudMix) {
         guard let img = picture(image) else { return }
-        ctx.interpolationQuality = .high
+        if case .foil = image { ctx.interpolationQuality = .low } else { ctx.interpolationQuality = .high }
         UIGraphicsPushContext(ctx)
-        img.draw(in: r, blendMode: .normal, alpha: alpha)
+        img.draw(in: r, blendMode: mix == .overlay ? .overlay : mix == .screen ? .screen : .normal, alpha: alpha)
         UIGraphicsPopContext()
     }
 
@@ -198,7 +207,7 @@ enum HudPicture {
         let cache = BrawlerPortraitCache.shared
         let keys = HudScenes.keys
         cache.prefetch(keys: keys)
-        if look.figures || look.style == .broadcast { cache.prefetchFigures(keys: keys) }
+        if look.figures || look.style == .broadcast || look.style == .cards && look.trading { cache.prefetchFigures(keys: keys) }
         let parts = look.build ? (HudScenes.all(english: english).first { $0.0 == scene }?.1.partURLs ?? []) : []
         cache.prefetchParts(parts)
         // Drawn again only when a picture of a brawler has arrived since.
@@ -220,7 +229,7 @@ enum HudPicture {
         format.scale = 3
         format.opaque = true
         return UIGraphicsImageRenderer(size: HudStyles.size(look, entry.1, fresh: entry.2), format: format).image { r in
-            HudStyles(HudContext(r.cgContext), look, entry.1, fresh: entry.2).draw()
+            HudStyles(HudContext(r.cgContext, direct: true), look, entry.1, fresh: entry.2).draw()
         }
     }
 

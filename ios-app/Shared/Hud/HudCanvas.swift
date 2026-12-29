@@ -21,6 +21,10 @@ enum HudImage: Hashable {
     case part(String, grey: Bool)
     /// Symbol of the class.
     case role(BrawlerRole)
+    /// Trading cards: foil of a class in a colour under one of the lights, layers of the figure, ground edge under a lamp.
+    case foil(BrawlerRole, UInt32, small: Bool, Int)
+    case card(CardArt.Figure, CardArt.Layer)
+    case rim(CardArt.Kind, String)
 }
 
 protocol HudCanvas: AnyObject {
@@ -37,12 +41,16 @@ protocol HudCanvas: AnyObject {
     func fill(_ path: HudPath, _ color: UInt32)
     func stroke(_ path: HudPath, _ color: UInt32, _ width: CGFloat, dash: [CGFloat], round: Bool)
     func has(_ image: HudImage) -> Bool
-    func draw(_ image: HudImage, in r: CGRect, alpha: CGFloat)
+    func draw(_ image: HudImage, in r: CGRect, alpha: CGFloat, mix: HudMix)
     /// The strongest colour of the flat icon.
     func tint(_ key: String) -> UInt32
     func width(_ s: String, _ size: CGFloat, heavy: Bool) -> CGFloat
     /// Left end of the text on its baseline.
     func text(_ s: String, _ x: CGFloat, _ baseline: CGFloat, _ size: CGFloat, heavy: Bool, _ color: UInt32)
+}
+
+extension HudCanvas {
+    func draw(_ image: HudImage, in r: CGRect, alpha: CGFloat) { draw(image, in: r, alpha: alpha, mix: .normal) }
 }
 
 /// Full-body figures with their size in the game (same table as the website).

@@ -4,6 +4,7 @@ import Foundation
 func runHudTests() {
     let env = ProcessInfo.processInfo.environment
     FigureCatalog.testData = FileManager.default.contents(atPath: (env["SLES_RESOURCES"] ?? "Resources") + "/figuren.json")
+    CardArt.testData = FileManager.default.contents(atPath: (env["SLES_RESOURCES"] ?? "Resources") + "/Karten/koepfe.json")
     let folder = env["SLES_HUD"]
     var pictures: [String: String] = [:], tints: [String: UInt32] = [:]
     if let folder {
@@ -34,6 +35,8 @@ func runHudTests() {
                     look.style = .cards
                     look.trading = true
                     look.figures = figures
+                    CardPictures.folder = folder
+                    defer { CardPictures.folder = nil }
                     let motion = HudMotion(clock: { 1 }), canvas = SVGCanvas(pictures: pictures, tints: tints)
                     motion.tilt = at
                     HudStyles(canvas, look, m, fresh: fresh, motion: motion).draw()
