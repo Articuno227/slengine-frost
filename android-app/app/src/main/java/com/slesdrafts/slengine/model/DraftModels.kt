@@ -408,7 +408,7 @@ data class SlengineSettings(
     /** Android 14+: Live may record a single app; then our window is not in the picture and hides nothing. */
     val seeThrough: Boolean = false,
     /** Marks around the suggested brawlers in the grid of the game (`service/GridMarks`). */
-    val markGrid: Boolean = true,
+    val markGrid: Boolean = false,
     val markStyle: MarkStyle = MarkStyle.BANNER,
     /** The grid gets darker around the marked brawlers. */
     val markDim: Boolean = false,

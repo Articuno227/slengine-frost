@@ -934,7 +934,7 @@ class FloatingHudView(
 
         btnMoveRect.setEmpty()
         val tip = teamTip(state)
-        if (tip != null && state.notice == null) {
+        if (tip != null && state.notice == null && state.settings.compactOverlay) {
             val top = drawHeaderBar(canvas, w)
             drawTeamTip(canvas, tip, RectF(dp(8f), top, w - dp(8f), h - dp(8f)), dp(1f))
         } else if (state.settings.compactOverlay) {
@@ -1266,7 +1266,12 @@ class FloatingHudView(
             drawFinishedSummaryPanel(canvas, rightRect, eval)
             return
         }
-        if (notice?.blocking == true) drawNoticeCard(canvas, rightRect, notice) else drawRecommendationColumn(canvas, rightRect, snap, eval)
+        val tip = teamTip(state)
+        when {
+            notice?.blocking == true -> drawNoticeCard(canvas, rightRect, notice)
+            tip != null -> drawTeamTip(canvas, tip, rightRect, dp(1f))
+            else -> drawRecommendationColumn(canvas, rightRect, snap, eval)
+        }
     }
 
     /** iOS units (800 × 456 PiP canvas) → this view; the Android card is ~448 dp wide. */

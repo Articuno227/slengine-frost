@@ -803,7 +803,7 @@ object SlengineSessionStore {
                 tapFade = o.optInt("tapFade", SlengineSettings.MIN_FADE).coerceIn(SlengineSettings.MIN_FADE, SlengineSettings.MAX_FADE),
                 glass = o.optInt("glass", 0).coerceIn(0, SlengineSettings.MAX_GLASS),
                 seeThrough = o.optBoolean("seeThrough", false),
-                markGrid = o.optBoolean("markGrid", true),
+                markGrid = o.optBoolean("markGrid", false),
                 markStyle = com.slesdrafts.slengine.model.MarkStyle.of(o.optString("markStyle", "")),
                 markDim = o.optBoolean("markDim", false),
                 liveReminder = o.optBoolean("liveReminder", false),

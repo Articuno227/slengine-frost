@@ -458,7 +458,7 @@ class MarkPainter(context: Context) {
             GridMark.NEXT, GridMark.TEAM -> {
                 val preview = tip.mark == GridMark.NEXT
                 val color = if (preview) TURQUOISE else LIME
-                frame(c, r, if (preview) 6f else 14f, 12f, color)
+                frame(c, r, 15f, 15f, color)
                 val (x, y) = banner(c, r, 30f, color)
                 label(c, if (tip.score == "LOCAL") "LOCAL" else if (preview) "NEXT" else "TEAM", x, y, 23f, 112f)
             }
