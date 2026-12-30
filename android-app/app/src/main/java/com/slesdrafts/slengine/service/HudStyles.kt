@@ -255,10 +255,8 @@ internal class HudStyles(private val hud: FloatingHudView) {
                 it.key, it.displayName, if (duo) it.partnerKey?.takeIf(String::isNotEmpty) else null, if (duo && !it.partnerKey.isNullOrEmpty()) it.partnerName else null,
                 g, v * 100, if (alt) (if (v <= -0.03) red else white) else if (enemy) red else if (g.startsWith("+")) green else if (g.startsWith("\u2212")) red else white,
                 if (enemy) 100 - it.winPercent else it.winPercent, it.replies,
-                // Frost explains only #1 of the CURRENT server ranking, never a local forecast.
-                if (style == OverlayStyle.FROST) {
-                    if (alt) "" else it.reasons.asSequence().map { reason -> reason.singleFrostLine() }.filter { reason -> reason.isNotBlank() }.distinct().take(2).joinToString(" · ")
-                } else if (eval.poolMissed && !alt) hud.poolMissedText(eval) else hud.reason(it, !duo || it.partnerKey.isNullOrEmpty()),
+                // Each CURRENT server row uses only its own attached positive reason.
+                if (style == OverlayStyle.FROST) concisePickReason(it.reasons) else if (eval.poolMissed && !alt) hud.poolMissedText(eval) else hud.reason(it, !duo || it.partnerKey.isNullOrEmpty()),
             )
         }
         val mate = if (checked != null) checked.turn == AdviceTurn.TEAMMATE else !enemy && snap.myBlueSlot != null && !snap.isMyOwnPickTurn

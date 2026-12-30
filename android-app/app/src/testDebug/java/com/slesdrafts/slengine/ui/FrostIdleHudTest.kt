@@ -16,6 +16,8 @@ import com.slesdrafts.slengine.model.DraftPhase
 import com.slesdrafts.slengine.model.DraftSnapshot
 import com.slesdrafts.slengine.model.OverlayHudState
 import com.slesdrafts.slengine.model.OverlayStyle
+import com.slesdrafts.slengine.model.PickRecommendation
+import com.slesdrafts.slengine.engine.adviceRequestKey
 import com.slesdrafts.slengine.model.SlengineEvaluation
 import com.slesdrafts.slengine.model.SlengineSettings
 import com.slesdrafts.slengine.model.TeamColor
@@ -121,6 +123,22 @@ class FrostIdleHudTest {
         assertEquals(compactSize, v.desiredSizePx())
         assertEquals(compactSize, requests.last())
         draw(v)
+    }
+
+    @Test fun frostRanksKeepTheirOwnReasonsAndNeverBorrowOne() {
+        val picking = board.copy(phase = DraftPhase.PICK,
+            bluePicks = listOf("MANDY", "MAX"), redPicks = listOf("BERRY", "RICO"), myBlueSlot = 2)
+        val state = idle.copy(snapshot = picking, strictLiveAdvice = true)
+        val response = SlengineEvaluation(picking.mapKey, .50, .8, picking.currentTurnTeam,
+            listOf(
+                PickRecommendation("CHUCK", "Chuck", .56, reasons = listOf("Strong on this map")),
+                PickRecommendation("LOU", "Lou", .54, reasons = listOf("Fits the team")),
+                PickRecommendation("COLT", "Colt", .52, reasons = emptyList())
+            ), emptyList(), requestKey = adviceRequestKey(state, picking))
+        val view = hud(state.copy(evaluation = response))
+        assertEquals(listOf("CHUCK", "LOU", "COLT"), view.styles.model().moves.map { it.key })
+        assertEquals(listOf("Strong on this map", "Fits the team", ""), view.styles.model().moves.map { it.reason })
+        draw(view) // real renderer, using local fixtures and no live API
     }
 
     @Test fun compactIndicatorOpensMenuAndRespectsManualEdgeStash() {
