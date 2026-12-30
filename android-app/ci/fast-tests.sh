@@ -11,7 +11,6 @@ pkg=com.slesdrafts.slengine
 smoke=(
   "$pkg.engine.DraftAdviceTest"
   "$pkg.engine.DraftResponsesTest"
-  "$pkg.engine.SlesdraftsClientReuseTest"
   "$pkg.engine.StrictAdviceAdapterTest"
   "$pkg.engine.LiveTeamFlowTest"
   "$pkg.engine.TeamPlanTest"
@@ -25,6 +24,7 @@ smoke=(
   "$pkg.ui.FrostAppearanceTest"
   "$pkg.ui.PermissionSetupStateTest"
   "$pkg.ui.PermissionSetupScreenTest"
+  "$pkg.ui.FrostProjectLinksTest"
   "$pkg.ui.HudStylesTest.frost*"
   "$pkg.ui.HudStylesTest.pipSearchWithDefaultGridMarksEndsAtRest"
   "$pkg.ui.HudStylesTest.floatingMenuKeepsStyleAndUsesSecondButtonForMinimizeWithoutTogglingTapThrough"
