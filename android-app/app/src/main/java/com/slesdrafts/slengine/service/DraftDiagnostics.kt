@@ -1,5 +1,8 @@
 package com.slesdrafts.slengine.service
 
+import com.slesdrafts.slengine.engine.AdviceSource
+import com.slesdrafts.slengine.engine.AdviceRole
+import com.slesdrafts.slengine.engine.AdviceTurn
 import com.slesdrafts.slengine.engine.leadsToTeam
 import com.slesdrafts.slengine.engine.teamAnswer
 import com.slesdrafts.slengine.model.DraftPhase
@@ -44,8 +47,8 @@ internal class DraftDiagnostics(private val capacity: Int = 64, private val samp
         }
     }
 
-    private enum class Source { NONE, CURRENT_EVALUATION, CURRENT_LOCAL, NEXT_EVALUATION, NEXT_LOCAL }
-    private enum class Context { NO_DRAFT, MAP_UNKNOWN, CAPTURE_NO_PICTURE, CAPTURE_BLACK, CAPTURE_UNREADABLE, OBSTRUCTED, WAIT_BOARD, OTHER_TURN, OWN, ALLY, SLOT_UNKNOWN }
+    private enum class Source { NONE, CURRENT_EVALUATION, CURRENT_LOCAL, CURRENT_RETAINED, NEXT_EVALUATION, NEXT_LOCAL }
+    private enum class Context { NO_DRAFT, MAP_UNKNOWN, CAPTURE_NO_PICTURE, CAPTURE_BLACK, CAPTURE_UNREADABLE, OBSTRUCTED, WAIT_BOARD, OTHER_TURN, OWN, ALLY, BOTH, SLOT_UNKNOWN }
     private data class Event(val since: Long, val kind: String, val context: Context?, val source: Source?, val latency: Long?, val nextSource: Source?)
     private val events = arrayOfNulls<Event>(capacity)
     private var eventNext = 0
@@ -58,6 +61,7 @@ internal class DraftDiagnostics(private val capacity: Int = 64, private val samp
     private val acceptedFrameToAvailable = Durations(capacity)
     private val localTimings = Durations(capacity)
     private val evaluatedTimings = Durations(capacity)
+    private val retainedTimings = Durations(capacity)
     private val contextEpisodes = LongArray(Context.entries.size)
     private var run = 0L
     private var startedAt = 0L
@@ -70,6 +74,7 @@ internal class DraftDiagnostics(private val capacity: Int = 64, private val samp
     private var unavailable = 0L
     private var localFirst = 0L
     private var evaluatedFirst = 0L
+    private var retainedFirst = 0L
 
     private var pending: DraftSnapshot? = null
     private var pendingStart = 0L
@@ -80,6 +85,8 @@ internal class DraftDiagnostics(private val capacity: Int = 64, private val samp
     private var observedEvaluation: Any? = null
     private var observedQuick: Any? = null
     private var observedForecast: Any? = null
+    private var observedSettings: Any? = null
+    private var observedAccountIdentity = 0
     private var observedMapUnknown = false
     private var observedCapture = CaptureWatch.Problem.NONE
     private var observedBlocked = false
@@ -96,10 +103,10 @@ internal class DraftDiagnostics(private val capacity: Int = 64, private val samp
         active = true
         analyzer.clear(); frameToAnalysis.clear(); confirmedToAvailable.clear()
         acceptedFrameToHandler.clear(); acceptedFrameToAvailable.clear()
-        localTimings.clear(); evaluatedTimings.clear(); contextEpisodes.fill(0L)
+        localTimings.clear(); evaluatedTimings.clear(); retainedTimings.clear(); contextEpisodes.fill(0L)
         analyzed = 0; draftFrames = 0; flashes = 0
         singleBlueConfirmations = 0; superseded = 0; unavailable = 0
-        localFirst = 0; evaluatedFirst = 0
+        localFirst = 0; evaluatedFirst = 0; retainedFirst = 0
         events.fill(null); eventNext = 0; eventSize = 0
         clearReferences()
         event(now, "start")
@@ -120,6 +127,7 @@ internal class DraftDiagnostics(private val capacity: Int = 64, private val samp
     private fun clearReferences() {
         pending = null; pendingStart = 0L; pendingFrame = 0L; pendingCheck = false
         observedBoard = null; observedEvaluation = null; observedQuick = null; observedForecast = null
+        observedSettings = null; observedAccountIdentity = 0
         observedMapUnknown = false; observedCapture = CaptureWatch.Problem.NONE; observedBlocked = false; observedError = false; observedWaiting = false
         lastContext = null; lastSource = null; lastNextSource = null; lastExplanation = null
     }
@@ -199,40 +207,73 @@ internal class DraftDiagnostics(private val capacity: Int = 64, private val samp
         val blocked = state.notice?.blocking == true
         val error = state.evaluationError != null
         val wait = state.isEvaluating
+        val accountIdentity = System.identityHashCode(state.account)
         val changed = lastContext == null || board !== observedBoard && board != observedBoard ||
             state.evaluation !== observedEvaluation || state.quickTeam !== observedQuick || state.teamForecast !== observedForecast ||
+            state.settings != observedSettings || accountIdentity != observedAccountIdentity ||
             mapUnknown != observedMapUnknown || capture != observedCapture || blocked != observedBlocked || error != observedError || wait != observedWaiting
         if (!changed && !pendingCheck) return
         pendingCheck = false
         observedBoard = board; observedEvaluation = state.evaluation; observedQuick = state.quickTeam; observedForecast = state.teamForecast
+        observedSettings = state.settings; observedAccountIdentity = accountIdentity
         observedMapUnknown = mapUnknown; observedCapture = capture; observedBlocked = blocked; observedError = error; observedWaiting = wait
+        val checked = if (state.strictLiveAdvice && capture == CaptureWatch.Problem.NONE && !mapUnknown && !blocked) strictAdvice(state) else null
         val ctx = when {
             capture == CaptureWatch.Problem.NO_PICTURE -> Context.CAPTURE_NO_PICTURE
             capture == CaptureWatch.Problem.BLACK -> Context.CAPTURE_BLACK
             capture == CaptureWatch.Problem.UNREADABLE -> Context.CAPTURE_UNREADABLE
             mapUnknown -> Context.MAP_UNKNOWN
             blocked -> Context.OBSTRUCTED
+            board == null -> Context.NO_DRAFT
+            checked != null -> when (checked.turn) {
+                AdviceTurn.OWN -> Context.OWN
+                AdviceTurn.TEAMMATE -> Context.ALLY
+                AdviceTurn.BOTH -> Context.BOTH
+                AdviceTurn.OPPONENT -> Context.OTHER_TURN
+                AdviceTurn.UNKNOWN -> Context.SLOT_UNKNOWN
+                AdviceTurn.NOT_PICK -> Context.WAIT_BOARD
+            }
             else -> context(board)
         }
         var currentSource = Source.NONE
         var nextSource = Source.NONE
         if (capture == CaptureWatch.Problem.NONE && !mapUnknown && !blocked && board != null && board.phase == DraftPhase.PICK && board.fitsOrder) {
-            val signature = board.changeSignature
-            val quick = state.quickTeam?.takeIf { it.before == signature && it.keys.isNotEmpty() }
-            val forecast = state.teamForecast?.takeIf { it.before == signature && board.leadsToTeam(it.after) }
-            currentSource = when {
-                state.evaluation.teamAnswer(board) != null -> Source.CURRENT_EVALUATION
-                quick != null && quick.board.changeSignature == signature && board.currentTurnTeam == TeamColor.BLUE -> Source.CURRENT_LOCAL
-                else -> Source.NONE
-            }
-            nextSource = when {
-                forecast != null && forecast.result.teamAnswer(forecast.after) != null -> Source.NEXT_EVALUATION
-                quick != null && board.leadsToTeam(quick.board) -> Source.NEXT_LOCAL
-                else -> Source.NONE
+            if (state.strictLiveAdvice) {
+                // Use the same provenance and ownership checks as the actual UI. An UNKNOWN slot is
+                // not an actionable recommendation; never count it as latency success.
+                val advice = checked ?: strictAdvice(state)
+                val current = advice.current?.takeIf { group -> group.slots.any { it.role != AdviceRole.UNKNOWN } }
+                val next = advice.next?.takeIf { group -> group.slots.any { it.role != AdviceRole.UNKNOWN } }
+                currentSource = when (current?.source) {
+                    AdviceSource.SERVER -> Source.CURRENT_EVALUATION
+                    AdviceSource.LOCAL -> Source.CURRENT_LOCAL
+                    AdviceSource.RETAINED_SERVER_PAIR -> Source.CURRENT_RETAINED
+                    null -> Source.NONE
+                }
+                nextSource = when (next?.source) {
+                    AdviceSource.SERVER -> Source.NEXT_EVALUATION
+                    AdviceSource.LOCAL -> Source.NEXT_LOCAL
+                    else -> Source.NONE
+                }
+            } else {
+                // Compatibility for old synthetic test fixtures only; real Live state is always strict.
+                val signature = board.changeSignature
+                val quick = state.quickTeam?.takeIf { it.before == signature && it.keys.isNotEmpty() }
+                val forecast = state.teamForecast?.takeIf { it.before == signature && board.leadsToTeam(it.after) }
+                currentSource = when {
+                    state.evaluation.teamAnswer(board) != null -> Source.CURRENT_EVALUATION
+                    quick != null && quick.board.changeSignature == signature && board.currentTurnTeam == TeamColor.BLUE -> Source.CURRENT_LOCAL
+                    else -> Source.NONE
+                }
+                nextSource = when {
+                    forecast != null && forecast.result.teamAnswer(forecast.after) != null -> Source.NEXT_EVALUATION
+                    quick != null && board.leadsToTeam(quick.board) -> Source.NEXT_LOCAL
+                    else -> Source.NONE
+                }
             }
         }
         val explanation = when {
-            (ctx != Context.OWN && ctx != Context.ALLY && ctx != Context.SLOT_UNKNOWN) || currentSource != Source.NONE || nextSource != Source.NONE -> "state"
+            (ctx != Context.OWN && ctx != Context.ALLY && ctx != Context.BOTH && ctx != Context.SLOT_UNKNOWN) || currentSource != Source.NONE || nextSource != Source.NONE -> "state"
             error -> "no-answer-error"
             wait -> "no-answer-pending"
             state.evaluation != null -> "no-usable-current-evaluation"
@@ -252,8 +293,11 @@ internal class DraftDiagnostics(private val capacity: Int = 64, private val samp
             val ms = now - pendingStart
             confirmedToAvailable.add(ms)
             acceptedFrameToAvailable.add(now - pendingFrame)
-            if (currentSource == Source.CURRENT_LOCAL) { localFirst++; localTimings.add(ms) }
-            else { evaluatedFirst++; evaluatedTimings.add(ms) }
+            when (currentSource) {
+                Source.CURRENT_LOCAL -> { localFirst++; localTimings.add(ms) }
+                Source.CURRENT_RETAINED -> { retainedFirst++; retainedTimings.add(ms) }
+                else -> { evaluatedFirst++; evaluatedTimings.add(ms) }
+            }
             event(now, "first-current-answer-observed", ctx, currentSource, ms)
             pending = null
         }
@@ -271,13 +315,13 @@ internal class DraftDiagnostics(private val capacity: Int = 64, private val samp
         appendLine("Session: ${if (active) "active" else "stopped"}; analyzed=$analyzed, draft=$draftFrames, transient=$flashes")
         appendLine("Analyzer only (every $sampleEvery eligible draft frames, last $capacity samples): ${analyzer.summary()}")
         appendLine("Accepted frame arrival → analyzer complete: ${frameToAnalysis.summary()}")
-        appendLine("Single accepted pick leading to blue: $singleBlueConfirmations, first current answer local=$localFirst, evaluated=$evaluatedFirst, superseded=$superseded, ended without=$unavailable, still waiting=${if (pending != null) 1 else 0}")
+        appendLine("Single accepted pick leading to blue: $singleBlueConfirmations, first current answer local=$localFirst, evaluated=$evaluatedFirst, retained=$retainedFirst, superseded=$superseded, ended without=$unavailable, still waiting=${if (pending != null) 1 else 0}")
         appendLine("Accepted single-pick frame arrival → snapshot-handler entry: ${acceptedFrameToHandler.summary()}")
         appendLine("Accepted single-pick frame arrival → first observed current answer: ${acceptedFrameToAvailable.summary()}")
         appendLine("Snapshot-handler entry → first observed current answer: ${confirmedToAvailable.summary()}")
-        appendLine("  Local: ${localTimings.summary()}; evaluated: ${evaluatedTimings.summary()}")
+        appendLine("  Local: ${localTimings.summary()}; evaluated: ${evaluatedTimings.summary()}; retained pair: ${retainedTimings.summary()}")
         appendLine("Context episodes observed (not frame counts): " + Context.entries.joinToString { "$it=${contextEpisodes[it.ordinal]}" })
-        appendLine("Evaluated = usable evaluation in state (may be cached/prepared); local = current local suggestion. Current source and NEXT are recorded separately; NEXT forecasts are not counted as a current answer. Accepted frame = frame that produced the accepted board; earlier missed or unconfirmed frames are not included. State availability only; no render/display latency measured.")
+        appendLine("Evaluated = usable evaluation in state (may be cached/prepared); local = current local suggestion. Retained = prior evaluated pair, not a new score. Current source and NEXT are recorded separately; NEXT forecasts and unknown-player-slot suggestions are not counted as an actionable current answer. Accepted frame = frame that produced the accepted board; earlier missed or unconfirmed frames are not included. State availability only; no render/display latency measured.")
         appendLine("Recent technical events (up to $capacity; relative ms):")
         repeat(eventSize) { i ->
             val e = events[(eventNext - eventSize + capacity + i) % capacity]!!

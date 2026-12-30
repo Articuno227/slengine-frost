@@ -111,6 +111,24 @@ class DraftDiagnosticsTest {
         assertTrue(d.report(), d.report().contains("first current answer local=0, evaluated=1"))
     }
 
+    @Test fun strictTimingCountsOnlyVerifiedActionableAdvice() {
+        val d = DraftDiagnostics()
+        val r = d.start(100)
+        val pre = before.copy(myBlueSlot = 2)
+        val accepted = board.copy(myBlueSlot = 2)
+        d.accepted(r, pre, accepted, 105, 110, 112)
+        val untagged = state(accepted).copy(strictLiveAdvice = true, evaluation = evaluation())
+        d.observe(r, untagged, 120)
+        assertTrue(d.report(), d.report().contains("still waiting=1"))
+        val exact = com.slesdrafts.slengine.engine.adviceRequestKey(untagged, accepted)
+        d.observe(r, untagged.copy(evaluation = evaluation().copy(requestKey = exact)), 130)
+        assertTrue(d.report(), d.report().contains("first current answer local=0, evaluated=1"))
+        assertTrue(d.report(), d.report().contains("p50=20ms"))
+        val unknown = state(board).copy(strictLiveAdvice = true)
+        d.observe(r, unknown.copy(evaluation = evaluation().copy(requestKey = com.slesdrafts.slengine.engine.adviceRequestKey(unknown, board))), 140)
+        assertTrue(d.report(), d.report().contains("context=SLOT_UNKNOWN source=NONE"))
+    }
+
     @Test fun resetInvalidatesOldRunAndEventsNeverGrowPastCapacity() {
         val d = DraftDiagnostics(capacity = 4)
         val old = d.start(100)
