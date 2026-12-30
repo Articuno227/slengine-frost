@@ -96,13 +96,17 @@ private const val FROST_HEIGHT = 200f
 private fun String.singleFrostLine() = replace('\n', ' ').replace('\r', ' ').replace('\t', ' ').trim()
 
 /** Independent display roles. A known current answer wins over a next forecast for that role. */
-internal data class FrostAdviceColumn(val role: AdviceRole, val names: String, val timing: AdviceTiming, val source: AdviceSource) {
+internal data class FrostAdviceColumn(val role: AdviceRole, val names: String, val timing: AdviceTiming, val source: AdviceSource, val personal: Boolean = false) {
     val provisional: Boolean get() = timing == AdviceTiming.NEXT || source != AdviceSource.SERVER
 }
 internal data class FrostAdviceColumns(val own: FrostAdviceColumn?, val teammates: FrostAdviceColumn?, val unknown: FrostAdviceColumn?)
 
 internal fun frostAdviceColumns(advice: DraftAdvice): FrostAdviceColumns {
     fun forRole(role: AdviceRole): FrostAdviceColumn? {
+        if (role == AdviceRole.OWN) advice.personalOwn?.let {
+            return FrostAdviceColumn(role, BrawlerCatalog.displayName(it.ranked.recommendation.key),
+                AdviceTiming.CURRENT, AdviceSource.SERVER, personal = true)
+        }
         fun from(group: AdviceGroup?): FrostAdviceColumn? {
             if (group == null) return null
             val names = group.slots.filter { it.role == role }.map { BrawlerCatalog.displayName(it.key) }
@@ -372,7 +376,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
     private fun adviceStage(column: FrostAdviceColumn): String {
         val whenText = if (column.timing == AdviceTiming.NEXT) "NEXT" else "NOW"
         return when (column.source) {
-            AdviceSource.SERVER -> whenText
+            AdviceSource.SERVER -> if (column.personal) "$whenText · PERSONAL" else whenText
             AdviceSource.LOCAL -> "$whenText · LOCAL"
             AdviceSource.RETAINED_SERVER_PAIR -> "$whenText · PAIR"
         }

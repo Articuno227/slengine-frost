@@ -231,7 +231,7 @@ class AccountEloService(private val context: Context) {
                 for (i in 0 until arr.length()) hcs.add(arr.optString(i))
             }
             val cups = HashMap<String, Int>()
-            obj.optJSONObject("cups")?.let { c -> c.keys().forEach { cups[it] = c.optInt(it, 0) } }
+            obj.optJSONObject("cups")?.let { c -> c.keys().forEach { key -> readTrophyCount(c, key)?.let { cups[key] = it } } }
             val buffies = HashMap<String, Int>()
             obj.optJSONObject("buffies")?.let { c -> c.keys().forEach { buffies[it] = c.optInt(it, 0) } }
             val missing = HashMap<String, String>()
@@ -261,6 +261,13 @@ class AccountEloService(private val context: Context) {
             return if (isTag(all)) all else Regex("#\\s*([0-9A-Z]{3,14})").find(s)?.groupValues?.get(1) ?: all
         }
 
+        /** Missing/malformed fields are unknown, never evidence of zero experience. */
+        private fun readTrophyCount(obj: JSONObject, key: String): Int? {
+            val value = (obj.opt(key) as? Number)?.toDouble() ?: return null
+            if (value !in 0.0..Int.MAX_VALUE.toDouble() || value != value.toInt().toDouble()) return null
+            return value.toInt()
+        }
+
         /** Answer of `bs-player`: {name, trophies, ranked: {elo, rank}, brawlers: [{name, power, trophies, hyper, buf, fe}]}. */
         internal fun parseAccount(root: JSONObject, tag: String, nowMs: Long = System.currentTimeMillis()): ConnectedAccount {
             val ranked = root.optJSONObject("ranked")
@@ -277,7 +284,7 @@ class AccountEloService(private val context: Context) {
                 if (name.isEmpty()) continue
                 val k = BrawlerCatalog.canonicalKey(name)
                 powers[k] = b.optInt("power", 1)
-                cups[k] = b.optInt("trophies", 0)
+                readTrophyCount(b, "trophies")?.let { cups[k] = it }
                 if (b.optInt("hyper", 0) > 0) hcs.add(k)
                 if (b.has("buf")) buffies[k] = b.optInt("buf", 0)
                 b.optString("fe").takeIf { it.isNotEmpty() }?.let { missing[k] = it }

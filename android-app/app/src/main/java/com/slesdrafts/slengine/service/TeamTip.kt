@@ -24,6 +24,10 @@ internal fun strictAdvice(s: OverlayHudState): DraftAdvice {
 
 private fun strictTeamTip(s: OverlayHudState): TeamTip? {
     val advice = strictAdvice(s)
+    // A separately labelled, preference-based own recommendation is not the server's top rank.
+    advice.personalOwn?.let {
+        return TeamTip(listOf(BrawlerCatalog.canonicalKey(it.ranked.recommendation.key)), "YOU · PERSONAL", false)
+    }
     // Older styles have room for one card only. Actionable current advice takes precedence;
     // Frost can show both current and next without discarding the ranking.
     val group = advice.current ?: advice.next ?: return null

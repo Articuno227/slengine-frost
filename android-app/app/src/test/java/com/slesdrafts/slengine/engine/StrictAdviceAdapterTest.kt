@@ -60,6 +60,32 @@ class StrictAdviceAdapterTest {
         assertTrue(gridTips(stale).isEmpty())
     }
 
+    @Test fun personalOwnTipDoesNotChangeServerRanksOrLeakToOtherRoles() {
+        val base = state()
+        val s = base.copy(settings = base.settings.copy(lessComfortableKeys = listOf("CHUCK")))
+        val choices = arrayOf(pick("CHUCK").copy(winChance = .60), pick("LOU").copy(winChance = .59))
+        val answer = server(s, choices = choices)
+        assertEquals(adviceRequestKey(base, own), adviceRequestKey(s, own))
+        val ready = s.copy(evaluation = answer)
+        val advice = classifyDraftAdvice(ready)
+        assertEquals("CHUCK", advice.current?.own?.key)
+        assertEquals(listOf(1, 2), advice.rankedEntries.map { it.rank })
+        assertEquals(answer.picks, advice.currentRanked?.picks)
+        assertEquals("LOU", advice.personalOwn?.ranked?.recommendation?.key)
+        assertEquals("YOU · PERSONAL", teamTip(ready)?.label)
+        assertEquals("LOU", pipChoice(ready)?.key)
+        assertEquals("PERSONAL", gridTips(ready).getValue("LOU").score)
+        assertEquals(1, gridTips(ready).getValue("CHUCK").rank)
+
+        val unknown = s.copy(snapshot = own.copy(myBlueSlot = null))
+        val mate = s.copy(snapshot = own.copy(myBlueSlot = 0))
+        for (other in listOf(unknown, mate)) {
+            val otherAnswer = server(other, choices = choices)
+            assertNull(classifyDraftAdvice(other.copy(evaluation = otherAnswer)).personalOwn)
+        }
+        assertNull(classifyDraftAdvice(ready.copy(evaluation = answer.copy(requestKey = null))).personalOwn)
+    }
+
     @Test fun unknownOwnerIsNotTurnedIntoAnImperativePersonalPipSuggestion() {
         val s = state(own.copy(myBlueSlot = null))
         val ready = s.copy(evaluation = server(s, choices = arrayOf(pick("CHUCK"))))

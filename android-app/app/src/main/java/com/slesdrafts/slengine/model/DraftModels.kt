@@ -426,7 +426,11 @@ data class SlengineSettings(
     val reduceMotion: Boolean = false,
     /** New versions install themselves while the phone is not used (`update/AppUpdater`). */
     val autoUpdate: Boolean = true,
-    val overlayStyle: OverlayStyle = OverlayStyle.KLASSISCH
+    val overlayStyle: OverlayStyle = OverlayStyle.KLASSISCH,
+    /** Manual soft preference; never excludes these brawlers from the server pool. */
+    val lessComfortableKeys: List<String> = emptyList(),
+    /** Use the connected own profile as a weak familiarity signal, not a win-rate estimate. */
+    val useAccountFamiliarity: Boolean = true
 ) {
     val mustHave: Boolean get() = needGadget || needStarPower || needHypercharge || minBuffies > 0
 
@@ -467,6 +471,9 @@ data class ConnectedAccount(
     /** When the profile was last loaded, 0 = unknown. */
     val loadedAtMs: Long = 0L
 ) {
+    /** Cached weak trophy-progression proxy; built with the profile, not during live evaluation. */
+    val familiarity: AccountFamiliarity = AccountFamiliarity.from(brawlerPowers, brawlerTrophies, loadedAtMs)
+
     /** The brawlers with the most trophies, the quick way to a list of favourites. */
     fun mostPlayed(n: Int): Set<String> = brawlerTrophies.entries.filter { it.value > 0 }
         .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).take(n).map { it.key }.toSet()

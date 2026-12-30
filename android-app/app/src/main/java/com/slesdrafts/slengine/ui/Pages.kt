@@ -143,7 +143,7 @@ fun HistoryPage(
 @Composable
 fun MePage(
     state: OverlayHudState, onConnect: suspend (String) -> Result<ConnectedAccount>, onRefresh: suspend () -> Boolean, onDisconnect: () -> Unit,
-    onUpdate: ((SlengineSettings) -> SlengineSettings) -> Unit, onFavorites: () -> Unit, onComfort: () -> Unit
+    onUpdate: ((SlengineSettings) -> SlengineSettings) -> Unit, onFavorites: () -> Unit, onComfort: () -> Unit, onLessComfortable: () -> Unit
 ) {
     val account = state.account
     val settings = state.settings
@@ -167,6 +167,27 @@ fun MePage(
                 BrawlerRow(t("Favoriten", "Favorites"), t("Für „Nur Favoriten“", "For “Only favorites”"), settings.favoriteBrawlerKeys, onFavorites)
                 Hairline()
                 BrawlerRow(t("Komfort-Brawler", "Comfort brawlers"), t("Zählen bei der Pick-Note milder", "Graded more gently"), state.comfortKeys.toList(), onComfort)
+                Hairline()
+                BrawlerRow(t("Weniger vertraute Brawler", "Less comfortable brawlers"),
+                    t("Für deinen Pick seltener vorschlagen, nicht ausschließen.", "Recommend less often for your pick, never exclude."),
+                    settings.lessComfortableKeys, onLessComfortable)
+            }
+        }
+        item("personalization") {
+            Section(gap = 10.dp) {
+                SectionTitle(t("Persönliche Empfehlungen", "Personal recommendations"))
+                SwitchRow(t("Profil für eigene Picks nutzen", "Use profile for your picks"),
+                    t("Trophäen sind nur ein schwaches Signal für Vertrautheit, keine persönliche Siegquote.",
+                        "Trophies are only a weak familiarity signal, not your personal win rate."),
+                    settings.useAccountFamiliarity) { enabled -> onUpdate { it.copy(useAccountFamiliarity = enabled) } }
+                if (account == null) Text(t("Verbinde dein Profil für dieses zusätzliche Signal.", "Connect your profile for this additional signal."),
+                    color = SlesColors.TextSecondary, fontSize = 13.sp)
+                else if (!account.familiarity.hasEvidence(System.currentTimeMillis())) Text(
+                    t("Nicht genug aktuelle Profildaten. Die Empfehlung bleibt neutral.", "Not enough recent profile data. The recommendation stays neutral."),
+                    color = SlesColors.TextSecondary, fontSize = 13.sp)
+                else Text(t("Aktuelle Trophäendaten für ${account.familiarity.observedBrawlerCount} Brawler.",
+                    "Recent trophy data for ${account.familiarity.observedBrawlerCount} brawlers."),
+                    color = SlesColors.TextSecondary, fontSize = 13.sp)
             }
         }
         if (account != null) item("off") { Text(t("Profil trennen", "Disconnect profile"), color = SlesColors.Red, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clickable(onClick = onDisconnect).padding(horizontal = 4.dp, vertical = 14.dp)) }
@@ -355,7 +376,7 @@ internal fun WallpaperAccentSetting() {
 fun SettingsPage(
     state: OverlayHudState, onUpdate: ((SlengineSettings) -> SlengineSettings) -> Unit, onOpenUrl: (String) -> Unit, onStart: () -> Unit,
     reminderAllowed: Boolean, onReminder: (Boolean) -> Unit,
-    onProfile: () -> Unit, onOverlay: () -> Unit, onLanguage: () -> Unit
+    onProfile: () -> Unit, onOverlay: () -> Unit, onLanguage: () -> Unit, onPermissionsSetup: () -> Unit = {}
 ) {
     val settings = state.settings
     Page(gap = 0.dp) {
@@ -383,6 +404,8 @@ fun SettingsPage(
         item("reminder") {
             val on = settings.liveReminder && reminderAllowed
             Section(gap = 0.dp) {
+                LinkRow(t("Berechtigungen einrichten", "Permissions setup"), null, onPermissionsSetup)
+                Hairline()
                 Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onReminder).padding(vertical = 17.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         GroupTitle(t("An Live erinnern", "Remind me about Live"))
@@ -434,7 +457,7 @@ fun SettingsPage(
                     GlyphIcon(Glyph.Down, 18.dp, SlesColors.TextSecondary, Modifier.rotate(if (open) 180f else 0f))
                 }
                 if (open) {
-                    HelpItem(t("Erlaubnis ist grau", "Permission is greyed out"), t("App-Info öffnen, oben rechts auf die drei Punkte tippen und eingeschränkte Einstellungen zulassen. Danach die Erlaubnis noch einmal einschalten.", "Open the app info, tap the three dots at the top right and allow restricted settings. Then turn the permission on again."))
+                    HelpItem(t("Erlaubnis ist grau", "Permission is greyed out"), t("Wenn Android eine Berechtigung sperrt, öffne die App-Info, tippe auf die drei Punkte und erlaube eingeschränkte Einstellungen nur, wenn du dieser App vertraust. Fehlt die Option, überspringe diesen Schritt.", "If Android greys out a permission, open App info, tap the three dots and allow restricted settings only if you trust this app. If the option is missing, skip this step."))
                     HelpItem(t("Fenster verschwindet im Spiel", "Window disappears in the game"), t("Dein Handy beendet die App zum Stromsparen.", "Your phone stops the app to save power.") + " " + phone.let { t(it.de, it.en) })
                     HelpItem(t("Draft wird nicht erkannt", "Draft is not detected"), t("Beim Start den ganzen Bildschirm freigeben, nicht nur eine App. Das Fenster darf Picks kurz verdecken, aber nicht dauerhaft.", "Share the whole screen when starting, not a single app. The window may cover picks briefly, but not all the time."))
                     HelpItem(t("Es klappt immer noch nicht", "Still not working"), t("Live starten, einen Draft öffnen, dann hier den Fehlerbericht kopieren und schicken. Darin stehen nur Gerät und Messwerte, keine Bilder und keine Namen.", "Start Live, open a draft, then copy the error report here and send it. It only contains your device and measurements, no pictures and no names."))

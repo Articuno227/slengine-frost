@@ -1,0 +1,104 @@
+# Slengine Frost ❄️
+
+English (primary) · [Українська](README.uk.md)
+
+**An experimental, private Android fork of Slengine focused on fast team recommendations during Brawl Stars ranked drafts.**
+
+Frost helps players make the most of the short window when a teammate is about to pick. It reads the draft from the screen, prepares a provisional team recommendation in advance, and updates the advice as the draft is confirmed. Players remain in control of their decisions and submit suggestions manually.
+
+> Slengine Frost is the working name of a private test fork of [Slengine](https://github.com/Slesta21/slengine-ios), not an official release or a separate commercial product. Server-side evaluations are provided by [Slesdrafts](https://slesdrafts.com).
+
+## What's different in Frost
+
+- **Team Pick:** provisional recommendations for the next team turn, including double picks.
+- **Overlay styles:** provisional team cards and confirmed TEAM/SUGGEST cards across all overlay styles; personal picks and YOU + MATE may use the regular recommendation layout.
+- **Built-in demonstration:** the Live screen shows a Team pick example without needing to open the game.
+- **Live status:** see whether Frost is waiting for a draft, map, confirmed pick, or evaluation. Demo data is clearly distinguished from live data.
+- **Local recommendations:** when sufficiently recent local data is available, Frost can provide provisional advice before the server responds, without inventing win rates.
+- **Frost UI:** a deep navy palette, icy accents, a custom snowflake icon, and visible app name and installed version.
+
+## 1.2 development
+
+- The release name is controlled by `android-app/version-name.txt` (`1.2`). Android's integer `versionCode` continues to increase with CI runs. Failed builds and unrelated branches do not advance the public-facing Frost name.
+- The floating menu keeps sizing, filters, touch lock, minimize and stop actions; style changes stay in the app's Overlay settings, preventing accidental switches in a live draft.
+- **Frost overlay:** choose Frost under Overlay; its fixed, resizable panel reserves separate space for the actionable team/own-pick advice and up to three current ranked choices. It displays up to two actual server-provided reasons for the first ranked choice if available, never a fabricated reason for a local or forecast-only tip. The new layout is recommended for phones on fresh installs; prior style choices remain intact.
+- **Material You:** Settings → App → Wallpaper colors (Material You) uses a cached Android 12+ wallpaper accent for app chrome when contrast is sufficient, with an optional fixed Frost palette. Native HUD and team/grade colors remain unchanged.
+- **Draft Diagnostics:** Settings → Not working? → Copy error report includes a bounded session-only journal of sampled frame-analysis and accepted-lock-to-advice-state times, source and context counts, p50 and p95 with sample sizes. Advice availability in state is not the same as pixels drawn on screen. No pictures, names, automatic upload, or persisted diagnostic history.
+- **Stable private signing:** a private signing secret is configured for owner previews. The first APK signed with the new key requires reinstalling older one-time-key test builds; subsequent builds signed with the same key can update in place. The combined 1.2 owner-preview CI verified the configured certificate.
+- **Separate verified advice:** dedicated own and teammate slots, plus a truthful unknown-slot state. Current and next advice are independently classified. Server rankings keep their supplied rank, scores and reasons; mismatched board/pool results, unavailable picks and unsupported pair assignments are not used. Choose the Frost overlay to see both roles and ranked alternatives side by side.
+- **Recognition optimization:** reduce repeated crop indexing and replace per-channel median sorting with exact histograms. [Reproducible JVM benchmark](android-app/benchmarks/recognition/README.md) on 17 repository screenshots and changed-hover sequences found 6,800 identical crop vectors, 994 paired recognition fingerprints matching and 12/12 selected tests passing. This is analyzer-only on desktop JVM:
+
+  | Scenario | p50 before → after | p95 before → after |
+  | --- | --- | --- |
+  | Fresh | 36.51 → 29.46 ms (1.24×) | 75.14 → 65.46 ms |
+  | Cached | 7.84 → 2.68 ms (2.92×) | 24.08 → 23.40 ms |
+  | Changed hover | 14.00 → 8.05 ms (1.74×) | 34.03 → 26.13 ms |
+
+  A 2× end-to-end improvement is a target, not a verified result. Compare the same real draft conditions, device, overlay style and sample sizes; report timing and recognition accuracy separately. The standalone [upstream-ready vision patch](https://github.com/Articuno227/slengine-frost/tree/upstream/vision-performance) contains only these recognition changes and tests, with no Frost UI or release settings.
+- Functional changes are developed separately from Frost branding, theme and release settings so they can be reviewed for a clean upstream contribution. No upstream pull request has been submitted.
+
+The [combined 1.2 CI](https://github.com/Articuno227/slengine-frost/actions/runs/52729788068) passed package validation, JVM unit tests and owner-preview signing. The unpublished APK is undergoing phone testing.
+
+## Next update (unbuilt development changes)
+
+- **In-app settings redesign:** Overlay now has fixed Style, Display, Marks and Behavior sections, with readable controls, a single real selected preview, light static style silhouettes, explicit selection, and an always-available full-size preview. Live and general Settings link to it instead of duplicating controls. Previously saved style and sizing remain; the app's 12 translated locale dictionaries retain identical keys.
+
+- **Grid recommendations:** a large confirmed team recommendation no longer suppresses up to three verified ranked alternatives. Alternatives retain their original numbers, including gaps where unavailable choices were filtered out. No ranks are borrowed from next-turn, local, stale or opponent results. Repeated reads of the same HUD state reuse its recommendation map.
+- **Overlay defaults:** fresh installs and Reset overlay enable Mark in the game / Best one large, 40% see-through background and Read through the window (single-app capture requires Android 14+ and selecting Brawl Stars at the system prompt). Existing explicit choices remain; retired match hiding and dimming are always off. Disable game marks if the device heats up or the game stutters.
+
+- **Extended Material You:** background, cards and raised app surfaces use a cached dark Monet palette on supported Android 12+ devices; the fixed Frost palette remains the fallback. Palette generation runs when the app configuration or preference changes, with bounded contrast checks and no per-frame work. Native overlays and team colors are unchanged. Actual device CPU/memory impact is not yet measured.
+
+- **APK size audit:** `python android-app/benchmarks/apk_size.py source` accounts for source assets; `python android-app/benchmarks/apk_size.py archive NEW.apk --baseline OLD.apk --require-preserved` compares actual archived bytes, DEX, native ABIs, and hashes of protected resources. The 1.2 source assets/fonts/raster files totaled 3,740,489 bytes before packaging; generated ranked data is expected to be 1,189,108 bytes. These are not the final APK or installed size. Existing release shrinking/compression stays enabled; no recognition models, supported ABI or data has been removed just to reach a size target.
+
+- **Personal recommendations:** manually mark less-comfortable brawlers; a separate own-single-pick suggestion can prefer a near-tied alternative without excluding the brawler or altering the server rank, model chance, points or reasons. Up to the first four verified parsed rows are considered; manual preference can trade at most two percentage points of model chance, profile familiarity is a much weaker 0.5-point maximum signal. Only a verified current own single turn can personalize. Teammate-only, opponent, unknown-slot, double-pick, forecasts and local advice remain unchanged.
+- **Connected profile familiarity:** cached relative trophy observations only, age/coverage/sample safeguards; not a measured win rate or a claim of skill. No new live API calls. The existing profile endpoint does not provide per-brawler Ranked battle history and the stored draft archive lacks linked actual outcomes. Teammate identities/inventories are not reliably available before picks, so teammate profiling is not implemented. Low or missing trophies are neutral, not penalized.
+
+- **Permission setup:** first guided launch after accepting the terms opens app information through an explicit action, explains restricted settings, offers overlay access and requests optional notifications once on Android 13+. Android grants remain under user control; permission setup never starts screen capture. Skip is remembered and Settings can reopen the setup.
+
+These changes have not been compiled, tested on Android or packaged; performance and APK size will be reported only after a subsequent authorized build.
+
+## Quick start
+
+Requires **Android 8 or later**. The unchanged package ID, `io.github.articuno227.draftcue`, allows the original Slengine and the test fork to remain installed separately.
+
+1. The fork owner can download `SlengineFrost.apk` from the [draft release](https://github.com/Articuno227/slengine-frost/releases) while signed in to GitHub. There is no public Frost build.
+2. Open Frost. The header should show **Slengine Frost** and the version number. On the Live tab, switch between **Ban phase**, **Your pick**, and **Team pick**. The latter shows an example of provisional team advice, not a live evaluation.
+3. Tap **Start live**, grant Android's overlay and screen-capture permissions, and open Brawl Stars.
+4. Enable **Mark in the game** to highlight recommended portraits in the draft grid. On a slower or hot device, leave it disabled if the game begins to stutter. The team card works without it.
+5. During a ranked draft, look for NEXT / LOCAL / TEAM / SUGGEST. Submit any in-game suggestion manually. Stop Live after the game.
+
+## Understanding team recommendations
+
+| Label | Meaning |
+| --- | --- |
+| **NEXT** | Provisional advice if the current opposing or allied pick is confirmed. It may change or disappear. |
+| **LOCAL** | Provisional evaluation from the local table. A server response for the same draft position takes precedence. |
+| **SUGGEST** | Confirmed teammate turn; one recommended brawler to suggest. |
+| **TEAM** | Team advice; may include a pair during a double pick. |
+| **YOU + MATE** | A double pick involving your own account. The first brawler is for you, the second for your teammate. |
+
+If the game hides a provisional pick, advance advice may be unavailable. If a portrait is off-screen or dimmed, use the name displayed in the card. A random teammate's roster and brawler availability are unknown. Frost does not press in-game buttons or guarantee wins.
+
+## Data and freshness
+
+The bundled table was built from **4,635,067 ranked series in Season 57**, spanning 24 maps and 109 brawlers; the local catalogue contains 111 brawlers. If local evidence is insufficient, the app waits for a server evaluation. This table version expires for local recommendations after January 8, 2027.
+
+- [Dataset, methodology, limitations, and validation](DATA.md)
+- [Android builds and GitHub Actions reports](https://github.com/Articuno227/slengine-frost/actions/workflows/build-android-apk.yml)
+- [Android source code](android-app/)
+
+Automated tests cover recognition, drafting, local/server recommendations, and overlay rendering. They do not establish real-device FPS, latency, or accuracy. Testing on the Redmi Note 9 Pro is still needed.
+
+## Updates and signing
+
+Private test drafts are installed manually. If an APK uses a one-time test signing key, it cannot update an older installation signed with a different key; uninstalling before reinstalling may erase local settings. The signing method is listed in the draft release notes. The public-update check points to this fork rather than the original repository.
+
+## Credits and license
+
+- **Slesta** — original Slengine author. [Original repository](https://github.com/Slesta21/slengine-ios) · [iOS version](https://github.com/Slesta21/slengine-ios/tree/main/ios-app).
+- **Articuno227** — fork owner and project direction.
+- **Dottie (ChatGPT, by OpenAI)** — AI-assisted development, UI redesign, documentation, and testing support for the Frost fork.
+- [Slesdrafts Source-Available License 1.0](LICENSE) permits private testing and fork modifications for proposing changes to the author. Public distribution of modified builds or using the original name as one's own product requires the author's written permission.
+- [Separate ranked dataset license](android-app/app/src/main/assets/ranked-LICENSE.txt).
+
+An unofficial fan project; not affiliated with, endorsed by, or sponsored by Supercell.

@@ -35,13 +35,26 @@ import com.slesdrafts.slengine.service.LiveReminderService
 import com.slesdrafts.slengine.ui.MainActions
 import com.slesdrafts.slengine.ui.MainContent
 import com.slesdrafts.slengine.ui.OwnRiskNotice
+import com.slesdrafts.slengine.ui.PermissionSetupDialog
+import com.slesdrafts.slengine.ui.PermissionSetupState
+import com.slesdrafts.slengine.ui.hasAcceptedOwnRisk
 import com.slesdrafts.slengine.ui.SlengineTheme
 import com.slesdrafts.slengine.update.AppUpdater
 import com.slesdrafts.slengine.update.UpdateNote
 import kotlinx.coroutines.launch
 
+private const val SETUP_COMPLETED = "permissions_setup_completed_v1"
+private const val NOTICE_ASKED = "asked_notice" // existing first-Live preference
+private const val NOTICE_DEFERRED = "permissions_setup_deferred_notice"
+
 class MainActivity : ComponentActivity() {
     private var hasOverlayPermission by mutableStateOf(false)
+    private var riskAccepted by mutableStateOf(false)
+    private var setupVisible by mutableStateOf(false)
+    private var setupStatus by mutableStateOf(PermissionSetupState())
+    private var setupError by mutableStateOf<String?>(null)
+    private var notifyAfterAppInfo = false
+    private var deferredReminderStart = false
     private var canSeeGame by mutableStateOf(false)
     private var screenshotId by mutableStateOf(0)
     private var screenshotFeedback by mutableStateOf<String?>(null)
@@ -49,7 +62,7 @@ class MainActivity : ComponentActivity() {
     private val overlayPermLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
-        hasOverlayPermission = Settings.canDrawOverlays(this)
+        refreshSetupPermissions()
         // The user tapped "Start live" to get here: go on without a second tap.
         if (hasOverlayPermission) {
             if (SlengineSessionStore.state.value.isLiveActive) showOverlay() else startLiveFlow()
@@ -58,7 +71,31 @@ class MainActivity : ComponentActivity() {
 
     private val notifPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { askForCapture() } // Live also works without the notification.
+    ) { refreshSetupPermissions(); askForCapture() } // Live also works without the notification.
+
+    // Setup has independent launchers. Granting/denying setup rights must never launch capture.
+    private val setupNotificationLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { refreshSetupPermissions() }
+
+    private val setupOverlayLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { refreshSetupPermissions() }
+
+    private val setupNotificationSettingsLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { refreshSetupPermissions() }
+
+    private val setupAppInfoLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val explicitlyChained = notifyAfterAppInfo
+        notifyAfterAppInfo = false
+        refreshSetupPermissions()
+        if (setupStatus.requestAfterAppInfo(explicitlyChained, setupVisible && riskAccepted)) {
+            requestSetupNotification()
+        }
+    }
 
     private val screenCaptureLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -103,8 +140,13 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         screenshotId = savedInstanceState?.getInt("screenshotId") ?: 0
+        setupVisible = savedInstanceState?.getBoolean("setupVisible") ?: false
+        notifyAfterAppInfo = savedInstanceState?.getBoolean("notifyAfterAppInfo") ?: false
+        deferredReminderStart = savedInstanceState?.getBoolean("deferredReminderStart") ?: false
         SlengineSessionStore.init(this)
-        hasOverlayPermission = Settings.canDrawOverlays(this)
+        riskAccepted = hasAcceptedOwnRisk(this)
+        refreshSetupPermissions()
+        if (!setupVisible) offerStartupSetup()
 
         setContent {
             val st by SlengineSessionStore.state.collectAsStateWithLifecycle()
@@ -125,23 +167,36 @@ class MainActivity : ComponentActivity() {
                         onUpdate = { AppUpdater.tapped(::allowInstalls) },
                         onShowUpdate = AppUpdater::askAgain,
                         onUpdateLater = { AppUpdater.later() },
-                        onUpdateSeen = { AppUpdater.welcomed() }
+                        onUpdateSeen = { AppUpdater.welcomed() },
+                        onPermissionsSetup = { showPermissionsSetup() }
                     ),
                     screenshotId = screenshotId, canSeeGame = canSeeGame
                 )
-                OwnRiskNotice(onLeave = { finish() })
+                if (!riskAccepted) OwnRiskNotice(onLeave = { finish() }, onAccepted = {
+                    riskAccepted = true
+                    if (deferredReminderStart) startRequestedReminderLive() else offerStartupSetup()
+                })
+                else if (setupVisible) PermissionSetupDialog(
+                    setupStatus, setupError, ::openSetupAppInfo, ::openSetupOverlay,
+                    ::requestSetupNotification, ::finishPermissionsSetup
+                )
             }
         }
         if (savedInstanceState == null) startFromReminder(intent)
+        else if (riskAccepted && deferredReminderStart) startRequestedReminderLive()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putInt("screenshotId", screenshotId)
+        outState.putBoolean("setupVisible", setupVisible)
+        outState.putBoolean("notifyAfterAppInfo", notifyAfterAppInfo)
+        outState.putBoolean("deferredReminderStart", deferredReminderStart)
         super.onSaveInstanceState(outState)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         startFromReminder(intent)
     }
 
@@ -149,8 +204,116 @@ class MainActivity : ComponentActivity() {
         if (intent?.action == UpdateNote.ACTION) AppUpdater.askAgain()
         if (intent?.action == UpdateNote.ACTION_DONE) AppUpdater.welcome()
         if (intent?.action != LiveReminderService.ACTION_START_LIVE || SlengineSessionStore.state.value.isLiveActive) return
+        if (!riskAccepted) {
+            deferredReminderStart = true
+            return
+        }
+        startRequestedReminderLive()
+    }
+
+    private fun startRequestedReminderLive() {
+        deferredReminderStart = false
+        if (SlengineSessionStore.state.value.isLiveActive) return
+        if (setupVisible) finishPermissionsSetup()
         backToGame = true
         startLiveFlow()
+    }
+
+    private fun refreshSetupPermissions() {
+        val prefs = getPreferences(MODE_PRIVATE)
+        val runtime = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        val allowed = runtime && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        hasOverlayPermission = Settings.canDrawOverlays(this)
+        setupStatus = PermissionSetupState(
+            overlayAllowed = hasOverlayPermission, runtimeNotifications = runtime, notificationsAllowed = allowed,
+            notificationsAsked = prefs.getBoolean(NOTICE_ASKED, false),
+            notificationsDeferred = prefs.getBoolean(NOTICE_DEFERRED, false),
+            notificationRationale = runtime && !allowed && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+        )
+    }
+
+    /** A startup policy only, not a resume trigger. Direct reminder/update launches retain their normal purpose. */
+    private fun offerStartupSetup() {
+        if (!riskAccepted || setupVisible) return
+        val prefs = getPreferences(MODE_PRIVATE)
+        val completed = prefs.getBoolean(SETUP_COMPLETED, false)
+        val action = intent?.action
+        val directLaunch = action == LiveReminderService.ACTION_START_LIVE || action == UpdateNote.ACTION || action == UpdateNote.ACTION_DONE
+        val live = SlengineSessionStore.state.value.isLiveActive
+        if (setupStatus.shouldOfferStartup(completed, riskAccepted, directLaunch, live)) setupVisible = true
+        else if (!completed && setupStatus.startupSatisfied) prefs.edit().putBoolean(SETUP_COMPLETED, true).apply()
+    }
+
+    /** Always available again from Settings, even when the first setup was skipped. */
+    private fun showPermissionsSetup() {
+        if (!riskAccepted) return
+        setupError = null
+        refreshSetupPermissions()
+        setupVisible = true
+    }
+
+    private fun finishPermissionsSetup() {
+        notifyAfterAppInfo = false
+        val edit = getPreferences(MODE_PRIVATE).edit().putBoolean(SETUP_COMPLETED, true)
+        if (setupStatus.needsNotificationPermission && !setupStatus.notificationsAsked) {
+            // Skipping is an explicit choice, not permission denial and not a reason to prompt again at Start Live.
+            edit.putBoolean(NOTICE_DEFERRED, true)
+        }
+        edit.apply()
+        setupVisible = false
+        setupError = null
+        refreshSetupPermissions()
+    }
+
+    private fun openSetupAppInfo(withNotifications: Boolean) {
+        setupError = null
+        refreshSetupPermissions()
+        notifyAfterAppInfo = withNotifications && setupVisible && setupStatus.canChainNotification
+        val page = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+        try {
+            setupAppInfoLauncher.launch(page)
+        } catch (_: RuntimeException) {
+            notifyAfterAppInfo = false
+            setupPageUnavailable()
+        }
+    }
+
+    private fun openSetupOverlay() {
+        setupError = null
+        refreshSetupPermissions()
+        if (hasOverlayPermission) return
+        try {
+            setupOverlayLauncher.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (_: RuntimeException) {
+            openSetupAppInfo(false)
+        }
+    }
+
+    private fun requestSetupNotification() {
+        setupError = null
+        refreshSetupPermissions()
+        if (!setupVisible || !setupStatus.needsNotificationPermission) return
+        if (setupStatus.notificationSettingsOnly) {
+            try {
+                setupNotificationSettingsLauncher.launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            } catch (_: RuntimeException) {
+                openSetupAppInfo(false)
+            }
+            return
+        }
+        getPreferences(MODE_PRIVATE).edit().putBoolean(NOTICE_ASKED, true).remove(NOTICE_DEFERRED).apply()
+        try {
+            setupNotificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } catch (_: RuntimeException) {
+            refreshSetupPermissions()
+            setupPageUnavailable()
+        }
+    }
+
+    private fun setupPageUnavailable() {
+        setupError = tx("Android-Einstellungen konnten nicht geöffnet werden. Öffne die App-Info über die Systemeinstellungen.",
+            "Android settings could not be opened. Open App info from your device settings.")
     }
 
     private fun setReminder(on: Boolean) {
@@ -193,7 +356,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        hasOverlayPermission = Settings.canDrawOverlays(this)
+        refreshSetupPermissions()
         canSeeGame = GameWatch.allowed(this)
         if (askForReminder && hasOverlayPermission) nextReminderRight()
         LiveReminderService.sync(this)
@@ -229,9 +392,10 @@ class MainActivity : ComponentActivity() {
         }
         val needsNotice = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
-            !getPreferences(MODE_PRIVATE).getBoolean("asked_notice", false)
+            !getPreferences(MODE_PRIVATE).getBoolean(NOTICE_ASKED, false) &&
+            !getPreferences(MODE_PRIVATE).getBoolean(NOTICE_DEFERRED, false)
         if (needsNotice) {
-            getPreferences(MODE_PRIVATE).edit().putBoolean("asked_notice", true).apply()
+            getPreferences(MODE_PRIVATE).edit().putBoolean(NOTICE_ASKED, true).apply()
             notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else askForCapture()
     }

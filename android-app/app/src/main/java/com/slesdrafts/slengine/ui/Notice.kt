@@ -43,14 +43,22 @@ import androidx.compose.ui.window.DialogProperties
  * Which wording was accepted and when stays on the phone; a new wording asks again.
  */
 @Composable
-fun OwnRiskNotice(onLeave: () -> Unit) {
-    val prefs = LocalContext.current.getSharedPreferences("slengine_notice", Context.MODE_PRIVATE)
-    var open by remember { mutableStateOf(prefs.getInt("accepted_terms", 0) < TERMS) }
+fun OwnRiskNotice(onLeave: () -> Unit, onAccepted: () -> Unit = {}) {
+    val context = LocalContext.current
+    val prefs = context.getSharedPreferences("slengine_notice", Context.MODE_PRIVATE)
+    var open by remember { mutableStateOf(!hasAcceptedOwnRisk(context)) }
     if (!open) return
     Dialog(onLeave, DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
-        OwnRiskCard({ prefs.edit().putInt("accepted_terms", TERMS).putLong("accepted_at", System.currentTimeMillis()).apply(); open = false }, onLeave)
+        OwnRiskCard({
+            prefs.edit().putInt("accepted_terms", TERMS).putLong("accepted_at", System.currentTimeMillis()).apply()
+            open = false
+            onAccepted()
+        }, onLeave)
     }
 }
+
+internal fun hasAcceptedOwnRisk(context: Context): Boolean =
+    context.getSharedPreferences("slengine_notice", Context.MODE_PRIVATE).getInt("accepted_terms", 0) >= TERMS
 
 /** Raise it whenever the meaning of the texts below changes. */
 private const val TERMS = 2

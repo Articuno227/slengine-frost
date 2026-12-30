@@ -75,6 +75,7 @@ private fun computeGridTips(s: OverlayHudState): Map<String, GridTip> {
         val source = when {
             (s.strictLiveAdvice && tip.label.endsWith(" · LOCAL")) || tip.label.startsWith("TEAM · LOCAL") -> "LOCAL"
             s.strictLiveAdvice && tip.label.endsWith(" · RETAINED") -> "RETAINED"
+            s.strictLiveAdvice && tip.label == "YOU · PERSONAL" -> "PERSONAL"
             else -> ""
         }
         val out = tip.keys.associateWithTo(LinkedHashMap()) { GridTip(mark, score = source) }
@@ -85,7 +86,10 @@ private fun computeGridTips(s: OverlayHudState): Map<String, GridTip> {
             val best = advice.currentRanked?.picks?.firstOrNull()
             if (best != null && advice.current?.source == com.slesdrafts.slengine.engine.AdviceSource.SERVER &&
                 advice.current?.timing == com.slesdrafts.slengine.engine.AdviceTiming.CURRENT) {
-                advice.rankedEntries.drop(1).take(3).forEachIndexed { i, entry ->
+                val alternatives = if (advice.personalOwn != null)
+                    advice.rankedEntries.filter { BrawlerCatalog.canonicalKey(it.recommendation.key) !in out }.take(3)
+                    else advice.rankedEntries.drop(1).take(3)
+                alternatives.forEachIndexed { i, entry ->
                     val p = entry.recommendation
                     val alternative = GridTip(GridMark.OTHER,
                         capped(1 - (best.winChance - p.winChance) / WEAK, i + 2, .28f), entry.rank)
@@ -502,7 +506,12 @@ class MarkPainter(context: Context) {
                 // Use the same tested rim as TEAM. The word carries the phase.
                 frame(c, r, 15f, 15f, LIME)
                 val (x, y) = banner(c, r, 30f, LIME)
-                label(c, if (tip.score == "LOCAL") "LOCAL" else if (preview) "NEXT" else "TEAM", x, y, 23f, 112f)
+                label(c, when {
+                    tip.score == "LOCAL" -> "LOCAL"
+                    tip.score == "PERSONAL" -> "PERSONAL"
+                    preview -> "NEXT"
+                    else -> "TEAM"
+                }, x, y, 23f, 112f)
             }
             GridMark.BEST -> if (style == MarkStyle.RANK) { frame(c, r, 14f, 14f, LIME); corner(c, r, 56f, "1", LIME) } else {
                 frame(c, r, 15f, 15f, LIME)

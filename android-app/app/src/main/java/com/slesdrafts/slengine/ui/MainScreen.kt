@@ -92,7 +92,7 @@ import com.slesdrafts.slengine.update.AppUpdater
 private data class Slot(val team: TeamColor, val index: Int, val ban: Boolean)
 
 /** Sheets on top of the pages. */
-enum class Panel { None, Map, Favorites, Comfort, Language }
+enum class Panel { None, Map, Favorites, Comfort, Language, LessComfortable }
 
 /** "Me" has no place in the bar: the button at the top right opens it. */
 enum class Tab(val inBar: Boolean = true) { Live, Overlay, History, Settings, Me(false), Draft(false) }
@@ -110,7 +110,8 @@ class MainActions(
     val onUpdate: () -> Unit = {},
     val onShowUpdate: () -> Unit = {},
     val onUpdateLater: () -> Unit = {},
-    val onUpdateSeen: () -> Unit = {}
+    val onUpdateSeen: () -> Unit = {},
+    val onPermissionsSetup: () -> Unit = {}
 )
 
 /** The whole screen for one state, without own data access (also used by the screenshot tests). */
@@ -162,8 +163,12 @@ fun MainContent(
                         onManual = { store.resetDraft(DraftPhase.BAN); tab = Tab.Draft },
                         onScreenshot = actions.onPickScreenshot,
                         onOpen = { store.openSaved(it); tab = Tab.Draft }, onDelete = store::deleteSaved)
-                    Tab.Me -> MePage(state, store::connectAccount, { store.refreshAccount(onlyIfOld = false) }, store::disconnectAccount, store::updateSettings, { panel = Panel.Favorites }) { panel = Panel.Comfort }
-                    Tab.Settings -> SettingsPage(state, store::updateSettings, actions.onOpenUrl, actions.onShowUpdate, hasOverlayPermission && canSeeGame, actions.onReminder, { tab = Tab.Me }, { tab = Tab.Overlay }) { panel = Panel.Language }
+                    Tab.Me -> MePage(state, store::connectAccount, { store.refreshAccount(onlyIfOld = false) },
+                        store::disconnectAccount, store::updateSettings, { panel = Panel.Favorites },
+                        { panel = Panel.Comfort }, { panel = Panel.LessComfortable })
+                    Tab.Settings -> SettingsPage(state, store::updateSettings, actions.onOpenUrl, actions.onShowUpdate,
+                        hasOverlayPermission && canSeeGame, actions.onReminder, { tab = Tab.Me }, { tab = Tab.Overlay },
+                        onPermissionsSetup = actions.onPermissionsSetup, onLanguage = { panel = Panel.Language })
                 }
             }
         }
@@ -181,6 +186,12 @@ fun MainContent(
                 val top = remember(state.account) { state.account?.mostPlayed(12).orEmpty() }
                 fun save(k: Set<String>) = store.updateSettings { it.copy(favoriteBrawlerKeys = k.sorted()) }
                 ChooseBrawlersSheet(t("Favoriten", "Favorites"), favs, p11, { save(if (it in favs) favs - it else favs + it) }, { save(p11) }, { save(emptySet()) }, close, top, { save(top) })
+            }
+            Panel.LessComfortable -> {
+                val keys = state.settings.lessComfortableKeys.map(BrawlerCatalog::canonicalKey).toSet()
+                fun save(k: Set<String>) = store.updateSettings { it.copy(lessComfortableKeys = k.sorted()) }
+                ChooseBrawlersSheet(t("Weniger vertraute Brawler", "Less comfortable brawlers"), keys,
+                    emptySet(), { save(if (it in keys) keys - it else keys + it) }, null, { save(emptySet()) }, close)
             }
             Panel.Comfort -> ChooseBrawlersSheet(t("Komfort-Brawler", "Comfort brawlers"), state.comfortKeys, emptySet(), store::toggleComfort, null, null, close)
         }
@@ -536,6 +547,27 @@ private fun Suggestions(state: OverlayHudState, snap: DraftSnapshot, eval: Sleng
         val before = teamChance(eval)
         // The build only matters for the player's own pick.
         val kit = { key: String? -> if (key.isNullOrEmpty() || !state.settings.showBuild || !PickPool.appliesTo(snap, eval.activeTeam)) emptyList() else BuildAdvice.of(key, snap.mapKey, state.account) }
+        // Keep server ranking below; the personal recommendation is a separately labelled alternative.
+        if (state.strictLiveAdvice && state.isLiveActive) {
+            val personal = com.slesdrafts.slengine.service.strictAdvice(state).personalOwn
+            if (personal != null) Card(padding = 14.dp, gap = 8.dp) {
+                SectionTitle(t("Persönliche Empfehlung", "Personal recommendation"))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BrawlerPortrait(personal.ranked.recommendation.key, size = 42.dp, corner = 10.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(personal.ranked.recommendation.displayName, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text(t("Serverrang ${personal.ranked.rank}", "Server rank ${personal.ranked.rank}"), color = SlesColors.TextSecondary, fontSize = 13.sp)
+                        val reason = when (personal.reason) {
+                            com.slesdrafts.slengine.engine.PersonalPickReason.LESS_COMFORTABLE ->
+                                t("Weniger vertraute Alternative vermieden.", "Avoids a less comfortable pick.")
+                            com.slesdrafts.slengine.engine.PersonalPickReason.PROFILE_FAMILIARITY ->
+                                t("Schwaches Signal aus deinem Profil.", "Weak familiarity signal from your profile.")
+                        }
+                        Text(reason, color = SlesColors.TextSecondary, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
         BestMove(best, before, eval, snap, kit, tap(best))
         val more = eval.picks.drop(1).take(5)
         if (more.isNotEmpty()) Section(gap = 0.dp) {

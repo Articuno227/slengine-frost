@@ -838,6 +838,9 @@ class FloatingHudView(
         state.notice?.let { return noticeTitle(it) }
         val rank = if (state.strictLiveAdvice && state.isLiveActive && state.snapshot?.phase == DraftPhase.PICK)
             strictAdvice(state).currentRanked else state.evaluation
+        val personal = if (state.strictLiveAdvice && state.isLiveActive) strictAdvice(state).personalOwn else null
+        if (personal != null) return "Slengine Frost · " + tx("Persönliche Empfehlung", "Personal recommendation") +
+            " · " + personal.ranked.recommendation.displayName
         val top = rank?.picks?.firstOrNull()?.displayName ?: return "Slengine Frost"
         return "Slengine Frost · $top"
     }

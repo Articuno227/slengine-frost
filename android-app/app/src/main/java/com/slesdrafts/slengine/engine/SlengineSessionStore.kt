@@ -698,6 +698,8 @@ object SlengineSessionStore {
             put("showBuild", s.showBuild)
             put("onlyFavorites", s.onlyFavorites)
             put("favorites", JSONArray(s.favoriteBrawlerKeys))
+            put("lessComfortable", JSONArray(s.lessComfortableKeys))
+            put("useAccountFamiliarity", s.useAccountFamiliarity)
             put("compactOverlay", s.compactOverlay)
             put("overlayFigures", s.overlayFigures)
             put("overlayMix", s.overlayMix)
@@ -729,6 +731,13 @@ object SlengineSessionStore {
             o.optJSONArray("favorites")?.let { arr ->
                 for (i in 0 until arr.length()) favs.add(arr.optString(i))
             }
+            val lessComfortable = mutableListOf<String>()
+            o.optJSONArray("lessComfortable")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val k = BrawlerCatalog.canonicalKey(arr.optString(i))
+                    if (k.isNotBlank()) lessComfortable.add(k)
+                }
+            }
             SlengineSettings(
                 // Game data, factors and ranks could be set until 1.1.152. Old values are not read: nobody could change them back.
                 english = o.optBoolean("english", false),
@@ -742,6 +751,8 @@ object SlengineSessionStore {
                 showBuild = o.optBoolean("showBuild", true),
                 onlyFavorites = o.optBoolean("onlyFavorites", false),
                 favoriteBrawlerKeys = favs,
+                lessComfortableKeys = lessComfortable.distinct(),
+                useAccountFamiliarity = o.optBoolean("useAccountFamiliarity", true),
                 compactOverlay = o.optBoolean("compactOverlay", false),
                 overlayFigures = o.optBoolean("overlayFigures", false),
                 overlayMix = o.optBoolean("overlayMix", false),

@@ -129,6 +129,12 @@ class MainScreenShotTest {
         File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun lessComfortablePickerShowsSelectedCount() {
+        val settings = SlengineSettings(lessComfortableKeys = listOf("CHUCK", "LOU")).withLanguage("en")
+        shot("less-comfortable", OverlayHudState(settings = settings), "Less comfortable brawlers · 2",
+            Panel.LessComfortable, Tab.Me)
+    }
+
     @Test fun connect() = shot("ich-neu", OverlayHudState(), "Dein Profil", tab = Tab.Me)
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun waiting() {
         val update = com.slesdrafts.slengine.update.AppUpdate("1.1.99", popup = true)

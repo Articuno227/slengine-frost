@@ -34,7 +34,9 @@ internal data class DraftAdvice(
     val currentRanked: SlengineEvaluation? = null,
     val current: AdviceGroup? = null,
     val next: AdviceGroup? = null,
-    val rankedEntries: List<RankedAdvice> = emptyList()
+    val rankedEntries: List<RankedAdvice> = emptyList(),
+    /** Optional alternative for the player's confirmed single turn, independent of the server list. */
+    val personalOwn: PersonalPick? = null
 )
 
 /** Compute account/favorites only if a request really applies the owner's filters. Reuse within one state. */
@@ -199,5 +201,12 @@ internal fun classifyDraftAdvice(state: OverlayHudState): DraftAdvice {
     } ?: quick?.takeIf { matchesComing(now, it.board) }?.let {
         quickGroup(it, it.board, AdviceTiming.NEXT, requests.forBoard(it.board), settings)
     }
-    return DraftAdvice(target.turn, ranked?.evaluation, current, next, ranked?.entries.orEmpty())
+    val personal = if (target.turn == AdviceTurn.OWN && now.currentTurnTeam == TeamColor.BLUE &&
+        current?.source == AdviceSource.SERVER && current.timing == AdviceTiming.CURRENT &&
+        current.own != null && ranked != null) {
+        PersonalPickPolicy.choose(ranked.entries, settings.lessComfortableKeys) { key ->
+            if (settings.useAccountFamiliarity) state.account?.familiarity?.score(key) ?: 0.0 else 0.0
+        }
+    } else null
+    return DraftAdvice(target.turn, ranked?.evaluation, current, next, ranked?.entries.orEmpty(), personal)
 }
