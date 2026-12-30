@@ -34,3 +34,9 @@ Measured 1.3 initial run: 485 debug tests in total; HudStylesTest consumed
 11m39s and the vision package 2m20s. The targeted lane avoids the expensive
 exhaustive renderer-transition suite unless the full gate is running.
 The actual wall time of the new targeted workflow must be measured.
+
+## 1.5 candidate
+
+The smoke profile includes conditional own/teammate advice, eligibility and comfort preferences, verified ally swaps, per-rank explanations, grid-cache and portrait parity tests, alongside the permission and overlay regressions. A green smoke report allows the exact same tree to advance to the owner-preview branch for full CI; it does not authorize public release. If GitHub Actions has recovered from an incident but a run is still stuck in the queue, submit at most one verified retry and follow the new head. Do not alter application code or skip tests to work around a runner delay.
+
+The shared Robolectric fetch script validates the pinned SHA-512 of cached and downloaded files before testing. It uses Google Cloud’s official Maven Central mirror first, then Maven Central itself with bounded retries. Both the fast and full workflows use the same script.

@@ -37,7 +37,8 @@ class GridFinder(json: String, knownUnit: Double = 0.0) {
                       val dx: Double, val dy: Double, val scale: Double) {
         fun portrait(ribbon: Boolean) = if (ribbon) cropped else plain
     }
-    private class Spot(val x: Double, val y: Double, val size: Double, val score: Float, val underMark: Boolean = false)
+    private class Spot(val x: Double, val y: Double, val size: Double, val score: Float,
+                       val tracked: Boolean = false, val dark: Boolean = false)
 
     private val refs: List<Ref>
     /** Portrait width of the last hit, in units of the draft grid. */
@@ -105,11 +106,20 @@ class GridFinder(json: String, knownUnit: Double = 0.0) {
     private var previous = IntArray(0)
     private var previousArea: NormRect? = null
     private var previousCovered = emptyList<NormRect>()
+    // A full scan depends on pixels and scale, not which other portraits were requested.
+    // Keep at most one scale for the last snapshot. A null entry is a searched miss.
+    private val scanned = HashMap<Ref, Spot?>()
+    private var scannedSize = 0.0
+    private var requestedRefs = emptyList<Ref>()
     private var previousResult: List<Found>? = null
     private var emptyScans = 0
     private var edgeScans = 0
     private var sums = emptyArray<IntArray>()
     private var coarse = FloatArray(0)
+    private val offsetsX = IntArray(RW)
+    private val offsetsY = IntArray(H / 3)
+    private val patchOffsets = IntArray(RW * RH)
+    private val patch = FloatArray(RW * RH * 3)
     private val face = FloatArray(W * H * 3)
     private val upper = FloatArray(W * ABOVE_LABEL * 3)
     private val columns = IntArray(W + 1)
@@ -137,20 +147,25 @@ class GridFinder(json: String, knownUnit: Double = 0.0) {
             previousHeight = f.height
             previousArea = p0
         }
-        val requested = keys.toSet()
-        val sameQuery = sameLayout && requested == asked && covered == previousCovered
+        // Retain our own snapshot even if the caller reuses a mutable set.
+        val requested = if (keys is Set && asked == keys) asked else keys.toSet()
+        val sameKeys = requested == asked
+        val sameQuery = sameLayout && sameKeys && covered == previousCovered
         val moving = by != 0 || dx != 0
         val changed = !sameQuery || moving
-        val identical = !changed && (previousResult != null || emptyScans > 0) && area.unchanged()
+        val samePixels = sameLayout && !moving && (previousResult != null || emptyScans > 0) && area.unchanged()
+        if (!samePixels) scanned.clear()
+        val identical = sameQuery && samePixels
         if (identical) {
             previousResult?.let { return it }
         } else emptyScans = 0
         previousResult = null
-        val wanted = refs.filter { it.key in requested }
+        val wanted = if (sameKeys) requestedRefs else refs.filter { it.key in requested }
         if (wanted.isEmpty()) return emptyList()
         val searchUnit = unit
         val knownSize = searchUnit > 0
-        val sizes = if (unit > 0) listOf(unit) else listOf(SIZES[turn % SIZES.size], SIZES[(turn + 1) % SIZES.size]).also { turn += 2 }
+        val start = turn
+        if (!knownSize) turn += 2
         val best = HashMap<String, Pair<Ref, Spot>>()
         fun cellOf(ref: Ref, s: Spot) = NormRect((left + s.x - ref.dx * s.size) / f.width, (top + s.y - ref.dy * s.size) / f.height, s.size / ref.scale * CELL_W / f.width, s.size / ref.scale * CELL_H / f.height)
         /** Found here before and marked here since: the free upper part of the face is enough. */
@@ -166,10 +181,14 @@ class GridFinder(json: String, knownUnit: Double = 0.0) {
             val x = old.x + dx
             val y = old.y + by
             val v = area.sample(x, y, old.size) ?: continue
-            val score = dot(ref.portrait(v === upper).full, v)
-            val spot = Spot(x, y, old.size, score)
-            if (score >= SURE && ref.portrait(v === upper).matches(v, score, refs, v === upper)) best[ref.key] = ref to spot
-            else if (underMark(ref, spot, v)) best[ref.key] = ref to Spot(x, y, old.size, score, true)
+            val portrait = ref.portrait(v === upper)
+            val score = dot(portrait.full, v)
+            // Tracked spots already have a sample. Keep dark hits until after deciding
+            // whether to scan the edge, just as when contrast was checked on a second read.
+            val spot = Spot(x, y, old.size, score, tracked = true, dark = area.contrast < portrait.contrast * DARK)
+            if ((score >= SURE && portrait.matches(v, score, refs, v === upper)) || underMark(ref, spot, v)) {
+                best[ref.key] = ref to spot
+            }
         }
         val rest = wanted.filter { it.key !in best }
         val search = changed || !knownSize || skipped || rest.any { it in at }
@@ -181,22 +200,49 @@ class GridFinder(json: String, knownUnit: Double = 0.0) {
             }
         edgeScans = if (edgeOnly) edgeScans + 1 else 0
         asked = requested
-        previousCovered = covered.toList()
+        requestedRefs = wanted
+        if (covered != previousCovered) previousCovered = covered.toList()
         if (rest.isNotEmpty() && search) {
-            for (s in sizes) for ((ref, spot) in area.search(rest, s * k, if (edgeOnly) dx else 0, if (edgeOnly) by else 0)) {
-                val fine = area.refine(ref, spot)
+            fun consider(ref: Ref, fine: Spot) {
                 if (fine.score > (best[ref.key]?.second?.score ?: 0f)) best[ref.key] = ref to fine
+            }
+            if (knownSize && !moving) {
+                val size = searchUnit * k
+                if (size != scannedSize) {
+                    scanned.clear()
+                    scannedSize = size
+                }
+                val missing = if (scanned.isEmpty()) rest else rest.filter { it !in scanned }
+                if (missing.isNotEmpty()) {
+                    for (ref in missing) scanned[ref] = null
+                    for ((ref, spot) in area.search(missing, size, 0, 0)) {
+                        val fine = area.refine(ref, spot)
+                        if (fine.score > (scanned[ref]?.score ?: 0f)) scanned[ref] = fine
+                    }
+                }
+                // Merge in reference order, including when some of this query was cached.
+                for (ref in rest) scanned[ref]?.let { consider(ref, it) }
+            } else {
+                repeat(if (knownSize) 1 else 2) { index ->
+                    val size = if (knownSize) searchUnit else SIZES[(start + index) % SIZES.size]
+                    for ((ref, spot) in area.search(rest, size * k, if (edgeOnly) dx else 0, if (edgeOnly) by else 0)) {
+                        consider(ref, area.refine(ref, spot))
+                    }
+                }
             }
         }
         skipped = !search || moving
         at.clear()
         val out = best.values.mapNotNull { (ref, s) ->
-            if (s.score < SURE && !s.underMark) return@mapNotNull null
-            val v = area.sample(s.x, s.y, s.size) ?: return@mapNotNull null
-            val ribbon = v === upper
-            val portrait = ref.portrait(ribbon)
-            if (area.contrast < portrait.contrast * DARK ||
-                !s.underMark && !portrait.matches(v, s.score, refs, ribbon)) return@mapNotNull null
+            if (s.dark) return@mapNotNull null
+            if (!s.tracked) {
+                if (s.score < SURE) return@mapNotNull null
+                val v = area.sample(s.x, s.y, s.size) ?: return@mapNotNull null
+                val ribbon = v === upper
+                val portrait = ref.portrait(ribbon)
+                if (area.contrast < portrait.contrast * DARK ||
+                    !portrait.matches(v, s.score, refs, ribbon)) return@mapNotNull null
+            }
             val cell = cellOf(ref, s)
             if (covered.any { it.x < cell.x + cell.width && cell.x < it.x + it.width && it.y < cell.y + cell.height && cell.y < it.y + it.height }) return@mapNotNull null
             at[ref] = s
@@ -214,14 +260,14 @@ class GridFinder(json: String, knownUnit: Double = 0.0) {
         }
         // Empty grids need all the size pairs before a negative result can be reused.
         if (out.isEmpty() && !knownSize) {
-            if (!identical) area.remember()
+            if (!samePixels) area.remember()
             if (++emptyScans * 2 >= SIZES.size) previousResult = out
         } else {
             emptyScans = 0
             // A stored size can be close enough for some faces. Retry the others at the refined size.
             val stableSize = knownSize && abs(unit - searchUnit) < searchUnit * .01
             if (!moving && (out.size == requested.size || (stableSize && search && out.isNotEmpty()))) {
-                area.remember()
+                if (!samePixels) area.remember()
                 previousResult = out
             }
         }
@@ -243,10 +289,12 @@ class GridFinder(json: String, knownUnit: Double = 0.0) {
         var contrast = 0f
             private set
         fun unchanged(): Boolean {
+            val snapshot = previous
+            val pixels = f.pixels
             for (y in 0 until h) {
                 val src = (top + y) * f.width + left
                 val dst = y * w
-                for (x in 0 until w) if (previous[dst + x] != f.pixels[src + x]) return false
+                for (x in 0 until w) if (snapshot[dst + x] != pixels[src + x]) return false
             }
             return true
         }
@@ -325,8 +373,10 @@ class GridFinder(json: String, knownUnit: Double = 0.0) {
             val bh = max(2, (size * FACE_H / (H / 3)).roundToInt())
             val gw = (w - bw) / GAP
             val gh = (h - bh) / GAP
-            val ox = IntArray(RW) { (it * size * FACE_W / RW / GAP).roundToInt() }
-            val oy = IntArray(H / 3) { (it * size * FACE_H / (H / 3) / GAP).roundToInt() }
+            val ox = offsetsX
+            val oy = offsetsY
+            for (i in ox.indices) ox[i] = (i * size * FACE_W / RW / GAP).roundToInt()
+            for (i in oy.indices) oy[i] = (i * size * FACE_H / (H / 3) / GAP).roundToInt()
             val nx = gw - ox.last()
             val ny = gh - oy.last()
             if (nx <= 0 || ny <= 0) return emptyList()
@@ -343,8 +393,9 @@ class GridFinder(json: String, knownUnit: Double = 0.0) {
                 minOf(w, (x1 + ox.last()) * GAP + bw + 8), minOf(h, (y1 + oy.last()) * GAP + bh + 8))
             for (y in y0 until y1 + oy[RH - 1]) for (x in x0 until x1 + ox.last()) for (c in 0..2)
                 g[(y * gw + x) * 3 + c] = box(c, x * GAP, y * GAP, x * GAP + bw, y * GAP + bh)
-            val at = IntArray(RW * RH) { (oy[it / RW] * gw + ox[it % RW]) * 3 }
-            val v = FloatArray(at.size * 3)
+            val at = patchOffsets
+            for (i in at.indices) at[i] = (oy[i / RW] * gw + ox[i % RW]) * 3
+            val v = patch
             val first = arrayOfNulls<Spot>(wanted.size)
             val second = arrayOfNulls<Spot>(wanted.size)
             for (y in y0 until y1 step STEP) for (x in x0 until x1 step STEP) {
@@ -368,12 +419,19 @@ class GridFinder(json: String, knownUnit: Double = 0.0) {
                     val s = dot(wanted[i].rough, v) * invLength
                     val a = first[i]
                     if (s < ROUGH || (second[i] != null && s <= second[i]!!.score)) continue
-                    val spot = Spot(px, py, size, s)
                     val near = a != null && abs(a.x - px) + abs(a.y - py) < size * 0.3
-                    if (a == null || s > a.score) { if (!near) second[i] = a; first[i] = spot } else if (!near) second[i] = spot
+                    if (a == null || s > a.score) {
+                        if (!near) second[i] = a
+                        first[i] = Spot(px, py, size, s)
+                    } else if (!near) second[i] = Spot(px, py, size, s)
                 }
             }
-            return wanted.indices.flatMap { i -> listOfNotNull(first[i], second[i]).map { wanted[i] to it } }
+            val candidates = ArrayList<Pair<Ref, Spot>>(2 * wanted.size)
+            for (i in wanted.indices) {
+                first[i]?.let { candidates.add(wanted[i] to it) }
+                second[i]?.let { candidates.add(wanted[i] to it) }
+            }
+            return candidates
         }
 
         fun refine(ref: Ref, s: Spot): Spot {
@@ -383,10 +441,15 @@ class GridFinder(json: String, knownUnit: Double = 0.0) {
                 val d = dot(ref.portrait(v === upper).full, v)
                 if (d > best.score) best = Spot(x, y, size, d)
             }
-            for (scale in listOf(0.96, 1.0, 1.04)) for (dy in -3..3 step 3) for (dx in -3..3 step 3) look(s.x + dx, s.y + dy, s.size * scale)
+            for (scale in FIRST_SCALES) for (dy in -3..3 step 3) for (dx in -3..3 step 3) look(s.x + dx, s.y + dy, s.size * scale)
             repeat(2) {
                 val c = best
-                for (scale in listOf(0.98, 1.0, 1.02)) for (dy in -1..1) for (dx in -1..1) look(c.x + dx, c.y + dy, c.size * scale)
+                for (scale in FINE_SCALES) for (dy in -1..1) for (dx in -1..1) {
+                    if (scale == 1.0 && dx == 0 && dy == 0) continue
+                    look(c.x + dx, c.y + dy, c.size * scale)
+                }
+                // Another pass around the same centre would repeat all 26 samples.
+                if (best === c) return best
             }
             return best
         }
@@ -454,7 +517,9 @@ class GridFinder(json: String, knownUnit: Double = 0.0) {
         /** Raster of the averages, and how many of its steps lie between two places of the first look; [Area.refine] finds the exact one. */
         const val GAP = 2
         const val STEP = 2
-        val SIZES = listOf(132.0, 124.0, 116.0, 140.0, 108.0, 148.0)
+        val FIRST_SCALES = doubleArrayOf(0.96, 1.0, 1.04)
+        val FINE_SCALES = doubleArrayOf(0.98, 1.0, 1.02)
+        val SIZES = doubleArrayOf(132.0, 124.0, 116.0, 140.0, 108.0, 148.0)
         const val ROUGH = 0.5f
         const val SURE = 0.8f
         const val MARGIN = 0.08f

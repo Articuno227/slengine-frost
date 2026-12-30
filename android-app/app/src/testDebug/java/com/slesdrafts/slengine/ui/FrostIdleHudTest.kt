@@ -16,6 +16,8 @@ import com.slesdrafts.slengine.model.DraftPhase
 import com.slesdrafts.slengine.model.DraftSnapshot
 import com.slesdrafts.slengine.model.OverlayHudState
 import com.slesdrafts.slengine.model.OverlayStyle
+import com.slesdrafts.slengine.model.PickRecommendation
+import com.slesdrafts.slengine.engine.adviceRequestKey
 import com.slesdrafts.slengine.model.SlengineEvaluation
 import com.slesdrafts.slengine.model.SlengineSettings
 import com.slesdrafts.slengine.model.TeamColor
@@ -43,7 +45,7 @@ import kotlin.math.abs
 @Config(sdk = [34], application = Application::class, qualifiers = "w865dp-h399dp-land-xhdpi")
 class FrostIdleHudTest {
     private val idle = OverlayHudState(isLiveActive = true,
-        settings = SlengineSettings(overlayStyle = OverlayStyle.FROST, english = true, reduceMotion = true))
+        settings = SlengineSettings(overlayStyle = OverlayStyle.FROST, english = true, reduceMotion = true, tapThrough = false))
     private val board = DraftSnapshot("BELLESROCK", "Belle's Rock", "KNOCKOUT", DraftPhase.BAN,
         TeamColor.BLUE, emptyList(), emptyList(), emptyList())
     private val requests = mutableListOf<Pair<Int, Int>>()
@@ -57,9 +59,9 @@ class FrostIdleHudTest {
             }.build())
     }
 
-    private fun hud(s: OverlayHudState = idle): FloatingHudView =
+    private fun hud(s: OverlayHudState = idle, onTapThrough: () -> Unit = {}): FloatingHudView =
         FloatingHudView(Robolectric.setupActivity(ComponentActivity::class.java),
-            { _, _ -> }, { w, h -> requests.add(w to h) }, {}, {}, {}, {}).also {
+            { _, _ -> }, { w, h -> requests.add(w to h) }, {}, {}, {}, {}, onToggleTapThrough = onTapThrough).also {
             it.previewScreen = Point(1730, 798)
             it.updateState(s)
         }
@@ -103,6 +105,9 @@ class FrostIdleHudTest {
 
         v.updateState(idle.copy(readingMap = true))
         val expanded = draw(v)
+        assertEquals(326f to 168f, v.styles.size())
+        val oldAreaAtSameScale = expanded.width * expanded.width / 326.0 * 200.0
+        assertTrue(expanded.width.toLong() * expanded.height <= oldAreaAtSameScale * .85)
         assertTrue(expanded.width > compact.width && expanded.height > 3 * compact.height)
         assertTrue("Real WindowManager area, not just the drawing, must shrink while idle",
             compact.width.toLong() * compact.height * 4 < expanded.width.toLong() * expanded.height)
@@ -121,6 +126,22 @@ class FrostIdleHudTest {
         assertEquals(compactSize, v.desiredSizePx())
         assertEquals(compactSize, requests.last())
         draw(v)
+    }
+
+    @Test fun frostRanksKeepTheirOwnReasonsAndNeverBorrowOne() {
+        val picking = board.copy(phase = DraftPhase.PICK,
+            bluePicks = listOf("MANDY", "MAX"), redPicks = listOf("BERRY", "RICO"), myBlueSlot = 2)
+        val state = idle.copy(snapshot = picking, strictLiveAdvice = true)
+        val response = SlengineEvaluation(picking.mapKey, .50, .8, picking.currentTurnTeam,
+            listOf(
+                PickRecommendation("CHUCK", "Chuck", .56, reasons = listOf("Strong on this map")),
+                PickRecommendation("LOU", "Lou", .54, reasons = listOf("Fits the team")),
+                PickRecommendation("COLT", "Colt", .52, reasons = emptyList())
+            ), emptyList(), requestKey = adviceRequestKey(state, picking))
+        val view = hud(state.copy(evaluation = response))
+        assertEquals(listOf("CHUCK", "LOU", "COLT"), view.styles.model().moves.map { it.key })
+        assertEquals(listOf("Strong on this map", "Fits the team", ""), view.styles.model().moves.map { it.reason })
+        draw(view) // real renderer, using local fixtures and no live API
     }
 
     @Test fun compactIndicatorOpensMenuAndRespectsManualEdgeStash() {
@@ -152,7 +173,9 @@ class FrostIdleHudTest {
     }
 
     @Test fun tapThroughLockRemainsInCompactWindow() {
-        val v = hud(idle.copy(settings = idle.settings.copy(tapThrough = true)))
+        val fresh = SlengineSettings(overlayStyle = OverlayStyle.FROST, english = true, reduceMotion = true)
+        assertTrue(fresh.tapThrough)
+        val v = hud(idle.copy(settings = fresh))
         assertTrue(v.locked)
         draw(v)
         assertTrue(v.parts().single().contains(v.lockSpot))
@@ -160,6 +183,23 @@ class FrostIdleHudTest {
         draw(v)
         assertTrue(v.parts().single().contains(v.lockSpot))
         v.updateState(idle.copy(settings = idle.settings.copy(tapThrough = true)))
+        draw(v)
+        assertTrue(v.parts().single().contains(v.lockSpot))
+    }
+
+    @Test fun restoredMenuLockRemainsActionableInCompactFrost() {
+        var toggles = 0
+        val active = idle.copy(snapshot = board)
+        val v = hud(active) { toggles++ }
+        v.styles.setMenu(true)
+        val menu = draw(v)
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(0, 0, action, menu.width * 1.5f / 4f, menu.height / 2f, 0)
+            try { assertTrue(v.dispatchTouchEvent(event)) } finally { event.recycle() }
+        }
+        assertEquals(1, toggles)
+        assertFalse(v.styles.menuOpen)
+        v.updateState(active.copy(settings = active.settings.copy(tapThrough = true)))
         draw(v)
         assertTrue(v.parts().single().contains(v.lockSpot))
     }

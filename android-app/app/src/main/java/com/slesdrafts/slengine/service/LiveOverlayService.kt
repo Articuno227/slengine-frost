@@ -181,7 +181,9 @@ class LiveOverlayService : Service() {
     private var detectedMyBlueSlot: Int? = null
     /** Sees when the player swaps places within the team. */
     private val namePlace = NamePlace()
+    private var nameForAccount: String? = null
     private var lastNameLookMs = 0L
+    private var nameMisses = 0
     private var detectedSlotForMap: String? = null
     private var captureW = 0
     private var captureH = 0
@@ -675,7 +677,7 @@ class LiveOverlayService : Service() {
         checkOwnWindow()
         analyzer.setOcclusion(if (seesThrough) emptyList() else recentWindows.with(hudNormRects, nowMs))
         val analysisStartedAt = SystemClock.elapsedRealtime()
-        val analysis = analyzer.analyze(frameBuffer, lockedPicks, lockedBans)
+        val analysis = analyzer.analyze(frameBuffer, lockedPicks, lockedBans, allowBlueReassignment = tracker.isFinished)
         DraftDiagnostics.live.analysis(run, nowMs, analysisStartedAt, SystemClock.elapsedRealtime(),
             analysis.isDraftScreen, analysis.isTransientFlash)
         watch.picture(nowMs, CaptureWatch.isBlack(frameBuffer.pixels, frameBuffer.width, frameBuffer.height, hudNormRects.map {
@@ -816,24 +818,40 @@ class LiveOverlayService : Service() {
             previous.hoveringRed != snap.hoveringRed || previous.hoveringBlue != snap.hoveringBlue)
         val accountName = SlengineSessionStore.state.value.account?.name
         if (!accountName.isNullOrBlank()) {
-            // A new draft on the same map has other places; when the picks begin, the names get another chance.
+            // A new draft on the same map has other places; when the picks begin the names get another chance.
             val started = resumedAtPicks || snap.phase == DraftPhase.BAN && namePhase != DraftPhase.BAN
+            val enteringFinished = snap.phase == DraftPhase.FINISHED && namePhase != DraftPhase.FINISHED
             if (namePhase == DraftPhase.BAN && snap.phase == DraftPhase.PICK) playerTries = 0
             namePhase = snap.phase
-            if (detectedSlotForMap != snap.mapKey || started) {
+            if (detectedSlotForMap != snap.mapKey || started || nameForAccount != accountName) {
                 detectedSlotForMap = snap.mapKey
+                nameForAccount = accountName
                 detectedMyBlueSlot = null
                 namePlace.reset()
+                lastNameLookMs = 0L
+                nameMisses = 0
                 lastPlayerOcrMs = 0L
                 playerTries = 0
             }
-            if (detectedMyBlueSlot != null) {
-                if (nowMs - lastNameLookMs >= 600L) {
-                    lastNameLookMs = nowMs
-                    namePlace.moved(nameShapes(analysis))?.let { detectedMyBlueSlot = it }
+            // Once an OCR name is learned, use cheap shape comparisons to follow physical
+            // rows, including the first preparation frame. Don't leave the old row on
+            // screen while a move still needs its second picture.
+            if ((namePlace.knows || detectedMyBlueSlot != null) &&
+                (enteringFinished || nowMs - lastNameLookMs >= 600L)) {
+                lastNameLookMs = nowMs
+                val verified = namePlace.confirmed(nameShapes(analysis))
+                if (verified != null) {
+                    detectedMyBlueSlot = verified
+                    nameMisses = 0
+                } else if (++nameMisses >= 2 || enteringFinished || snap.phase == DraftPhase.FINISHED) {
+                    if (detectedMyBlueSlot != null) lastPlayerOcrMs = nowMs
+                    detectedMyBlueSlot = null
+                    // During picks allow the normal second shape frame to confirm a switch,
+                    // avoiding intermediate owner-dependent requests. Preparation must hide
+                    // the stale personal build immediately. OCR retains its original budget.
                 }
-                finalSnap = snap.copy(myBlueSlot = detectedMyBlueSlot)
-            } else if (!timeCritical && playerTries < PLAYER_TRIES &&
+            }
+            if (detectedMyBlueSlot == null && !timeCritical && playerTries < PLAYER_TRIES &&
                 nowMs - lastPlayerOcrMs >= (if (playerTries < 3) 1_400L else 5_000L) &&
                 analysis.blueNameNormalizedRects.size == 3) {
                 lastPlayerOcrMs = nowMs
@@ -844,13 +862,19 @@ class LiveOverlayService : Service() {
                         ocrRecognizer.recognizePlayerSlot(strips, accountName)?.let { slot ->
                             detectedMyBlueSlot = slot
                             namePlace.learn(nameShapes(analysis), slot)
-                            finalSnap = snap.copy(myBlueSlot = slot)
+                            nameMisses = 0
+                            lastNameLookMs = nowMs
                         }
                     }
                 } finally {
                     strips.forEach { if (!it.isRecycled) it.recycle() }
                 }
             }
+            finalSnap = snap.copy(myBlueSlot = detectedMyBlueSlot)
+        } else if (nameForAccount != null) {
+            nameForAccount = null
+            detectedMyBlueSlot = null
+            namePlace.reset()
         }
 
         whileLive {
@@ -1712,6 +1736,12 @@ class LiveOverlayService : Service() {
         frameBitmap = null
         frameCopyScratch = IntArray(0)
         tracker.reset()
+        detectedMyBlueSlot = null
+        detectedSlotForMap = null
+        namePhase = null
+        nameForAccount = null
+        namePlace.reset()
+        nameMisses = 0
         pace.draftGone()
         matchHiding.show()
         analyzer.resetCache()

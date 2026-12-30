@@ -62,4 +62,16 @@ class NamePlaceTest {
         p.reset()
         repeat(2) { assertNull(p.moved(rows(2, 1, 3))) }
     }
+
+    @Test fun ownerIdentityIsUnknownWhileAReorderIsPendingOrAmbiguous() {
+        val p = NamePlace()
+        p.learn(rows(1, 2, 3), 0)
+        assertEquals(0, p.confirmed(rows(1, 2, 3)))
+        assertNull(p.confirmed(rows(2, 1, 3)))
+        assertEquals(1, p.confirmed(rows(2, 1, 3)))
+        val duplicate = rows(1, 1, 3)
+        assertNull(p.confirmed(duplicate))
+        assertNull(p.confirmed(duplicate))
+        assertEquals(1, p.confirmed(rows(2, 1, 3)))
+    }
 }

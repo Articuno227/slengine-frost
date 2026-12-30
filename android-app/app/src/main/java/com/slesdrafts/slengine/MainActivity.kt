@@ -82,6 +82,11 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.StartActivityForResult()
     ) { refreshSetupPermissions() }
 
+    // Management only: returning from this permission screen never installs anything.
+    private val setupInstallSettingsLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { refreshSetupPermissions() }
+
     private val setupNotificationSettingsLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { refreshSetupPermissions() }
@@ -180,7 +185,7 @@ class MainActivity : ComponentActivity() {
                 })
                 else if (setupVisible) PermissionSetupDialog(
                     setupStatus, setupError, ::openSetupAppInfo, ::openSetupOverlay,
-                    ::requestSetupNotification, ::finishPermissionsSetup
+                    ::requestSetupNotification, ::openSetupInstallSettings, ::finishPermissionsSetup
                 )
             }
         }
@@ -230,7 +235,8 @@ class MainActivity : ComponentActivity() {
             overlayAllowed = hasOverlayPermission, runtimeNotifications = runtime, notificationsAllowed = allowed,
             notificationsAsked = prefs.getBoolean(NOTICE_ASKED, false),
             notificationsDeferred = prefs.getBoolean(NOTICE_DEFERRED, false),
-            notificationRationale = runtime && !allowed && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+            notificationRationale = runtime && !allowed && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS),
+            installAllowed = runCatching { packageManager.canRequestPackageInstalls() }.getOrDefault(false)
         )
     }
 
@@ -290,6 +296,18 @@ class MainActivity : ComponentActivity() {
             setupOverlayLauncher.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         } catch (_: RuntimeException) {
             openSetupAppInfo(false)
+        }
+    }
+
+    private fun openSetupInstallSettings() {
+        if (!riskAccepted || !setupVisible) return
+        setupError = null
+        refreshSetupPermissions()
+        val page = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", packageName, null))
+        try {
+            setupInstallSettingsLauncher.launch(page)
+        } catch (_: RuntimeException) {
+            setupPageUnavailable()
         }
     }
 

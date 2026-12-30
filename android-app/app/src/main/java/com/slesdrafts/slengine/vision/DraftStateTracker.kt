@@ -42,6 +42,8 @@ class DraftStateTracker {
 
     // 6 pick slots (0..2 = Blue, 3..5 = Red) + score-weighted 4-frame sliding vote history
     private val slots = Array(6) { SlotState() }
+    private val finalAssignments = FinalBlueAssignments()
+    private fun lockedBlue() = (0 until 3).mapNotNull { slots[it].brawlerKey?.takeIf { _ -> slots[it].status == SlotStatus.LOCKED } }
     private val pickVotes = HashMap<String, MutableList<Vote>>()
     private val unlockMissCounts = IntArray(6)
     /** Another brawler read on a locked pick, and how often in a row (the locked one never in between). */
@@ -189,6 +191,7 @@ class DraftStateTracker {
         }
         pickVotes.clear()
         banVotes.clear()
+        finalAssignments.reset()
         lastPick = null
         reopened = null
     }
@@ -208,6 +211,7 @@ class DraftStateTracker {
         if (!immediate && (!analysis.isDraftScreen || analysis.isBanPhase) && takeLastPick()) {
             phase = DraftPhase.FINISHED
             enforceUniqueness()
+            finalAssignments.unreadable()
             return buildSnapshotIfMapReady()
         }
 
@@ -226,6 +230,9 @@ class DraftStateTracker {
                     phase = DraftPhase.NONE
                 }
             }
+            // A skipped/hidden preparation is not proof that the old draft assignment survives.
+            // Publish the cleared physical assignment once, retaining the evaluated roster.
+            if (phase == DraftPhase.FINISHED && finalAssignments.leftDraft()) return buildSnapshotIfMapReady()
             return null
         }
 
@@ -315,6 +322,10 @@ class DraftStateTracker {
                     isMapOutdated = !firm
                     phase = DraftPhase.BAN
                     updateBans(analysis.bans, immediate)
+                } else if (phase == DraftPhase.FINISHED) {
+                    // Preparation sometimes resembles bans and carries no readable portraits.
+                    if (analysis.hasBanHeader || awayFrames >= MATCH_FRAMES) finalAssignments.unreadable()
+                    else finalAssignments.read(analysis.picks, lockedBlue())
                 }
             } else {
                 phase = DraftPhase.BAN
@@ -328,6 +339,8 @@ class DraftStateTracker {
                 val open = analysis.picks.size == 6 && analysis.picks.count { it.isEmpty && !it.isHidden } >= 1
                 openBoardStreak = if (open) openBoardStreak + 1 else 0
                 if (!mapNamed || awayFrames < MATCH_FRAMES || openBoardStreak < 4) {
+                    if (awayFrames < MATCH_FRAMES) finalAssignments.read(analysis.picks, lockedBlue())
+                    else finalAssignments.unreadable()
                     enforceUniqueness()
                     return buildSnapshotIfMapReady()
                 }
@@ -371,13 +384,21 @@ class DraftStateTracker {
                     firstPickLockedByPick = true
                 }
             }
-            phase = if (lockedCount >= 6) DraftPhase.FINISHED else DraftPhase.PICK
+            val nextPhase = if (lockedCount >= 6) DraftPhase.FINISHED else DraftPhase.PICK
+            if (nextPhase == DraftPhase.FINISHED && phase != DraftPhase.FINISHED) {
+                finalAssignments.start(lockedBlue())
+                if (!immediate && analysis.picks.any { !it.isLocked || it.isHidden })
+                    finalAssignments.read(analysis.picks, lockedBlue())
+            } else if (nextPhase != DraftPhase.FINISHED) finalAssignments.reset()
+            phase = nextPhase
         }
 
         // A brawler cannot be both banned and picked, or picked twice.
         enforceUniqueness()
 
-        return buildSnapshotIfMapReady()
+        // A one-shot imported screenshot remains manually editable. Only Live owns
+        // a separate physical assignment, never the editor's compact roster.
+        return buildSnapshotIfMapReady(includeFinalAssignments = !immediate)
     }
 
     /** The draft as it will most likely be in a moment. [sure]: the pick is made, only the second look at it is missing. */
@@ -422,7 +443,7 @@ class DraftStateTracker {
     /** Something was seen once and waits for the second look: the next picture is worth more than usual. */
     val waitsForSecondLook: Set<String> get() = pickVotes.filterValues { it.isNotEmpty() }.keys + banVotes.filterValues { it.isNotEmpty() }.keys
 
-    private fun buildSnapshotIfMapReady(): DraftSnapshot? {
+    private fun buildSnapshotIfMapReady(includeFinalAssignments: Boolean = true): DraftSnapshot? {
         val map = currentMap ?: return null
         // Never with the map of the last draft: a wrong map means wrong suggestions. See [nameMissing].
         if (isMapOutdated) { outdatedFrames++; return null }
@@ -448,6 +469,7 @@ class DraftStateTracker {
             redBans = redBans,
             hoveringBlue = hoveringBlue,
             hoveringRed = hoveringRed,
+            finalBlueSlots = if (includeFinalAssignments && phase == DraftPhase.FINISHED) finalAssignments.slots else null,
         ).withOpenSlot()
     }
 
@@ -628,6 +650,14 @@ class DraftStateTracker {
         val r = i?.let { readings[it] }
         val key = r?.matchedKey
         if (readings.size != 6 || r == null || key == null || r.isEmpty || r.isHidden || r.matchScore < 0.72f || slots[i].confidence >= 0.999f) {
+            reopened = null
+            return false
+        }
+        // If another strongly read locked row has changed too, the same-team portraits
+        // may be rearranging in preparation, not one pick being taken back.
+        if (readings.withIndex().any { (idx, other) -> idx != i && !other.isHidden &&
+                other.isLocked && other.matchScore >= .78f && other.matchedKey != null &&
+                other.matchedKey != slots[idx].brawlerKey }) {
             reopened = null
             return false
         }

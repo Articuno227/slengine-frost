@@ -283,8 +283,11 @@ class FloatingHudView(
     /** The build of the own pick: after a pick that was not the first suggestion, and always at the end, when the game asks for it. */
     internal fun ownBuild(): Pair<String, List<BuildPart>>? {
         val key = ownPick()?.takeIf { state.settings.showBuild } ?: return null
-        val h = state.pickHistory.firstOrNull { it.team == TeamColor.BLUE && BrawlerCatalog.canonicalKey(it.brawlerKey) == key } ?: return null
-        return if (h.rank == 1 && state.snapshot?.phase != DraftPhase.FINISHED) null else buildOf(key).takeIf { it.isNotEmpty() }?.let { key to it }
+        if (state.snapshot?.phase != DraftPhase.FINISHED) {
+            val h = state.pickHistory.firstOrNull { it.team == TeamColor.BLUE && BrawlerCatalog.canonicalKey(it.brawlerKey) == key } ?: return null
+            if (h.rank == 1) return null
+        }
+        return buildOf(key).takeIf { it.isNotEmpty() }?.let { key to it }
     }
 
     private val partPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -577,7 +580,9 @@ class FloatingHudView(
         var freshStarts = false
         val showGrade = teamTip(newState) == null && newState.settings.pickMessage && snap != null && snap.phase != DraftPhase.BAN &&
             state.snapshot?.mapKey == snap.mapKey && newState.pickHistory.size >= snap.totalPicks
-        if (freshGrade != null && (!showGrade || freshGrade !in newState.pickHistory)) {
+        val changedAssignment = snap?.phase == DraftPhase.FINISHED &&
+            (state.snapshot?.finalBlueSlots != snap.finalBlueSlots || state.snapshot?.myBlueSlot != snap.myBlueSlot)
+        if (freshGrade != null && (!showGrade || changedAssignment || freshGrade !in newState.pickHistory)) {
             freshGrade = null
             removeCallbacks(dropFreshGrade)
             removeCallbacks(redraw)
@@ -1254,10 +1259,10 @@ class FloatingHudView(
             isFirstPick = snap?.firstPick == TeamColor.BLUE,
             isActiveTurn = snap?.currentTurnTeam == TeamColor.BLUE,
             isBanPhase = isBanPhase,
-            picks = snap?.bluePicks ?: emptyList(),
+            picks = snap?.shownBluePicks ?: emptyList(),
             hovering = snap?.hoveringBlue,
             bans = snap?.blueBans ?: emptyList(),
-            mySlotIdx = snap?.myBlueSlot,
+            mySlotIdx = snap?.myBlueSlot?.takeIf { snap.phase != DraftPhase.FINISHED || snap.ownLockedBrawler != null },
             historyByKey = historyByKey
         )
 
@@ -2321,7 +2326,7 @@ class FloatingHudView(
 
     /** Is this rating about the pick of the player? */
     internal fun isOwnPick(h: PickHistoryEntry) = h.team == TeamColor.BLUE && ownPick() == BrawlerCatalog.canonicalKey(h.brawlerKey)
-    private fun ownPick(): String? = state.snapshot?.let { d -> d.myBlueSlot?.let(d.bluePicks::getOrNull) }?.let(BrawlerCatalog::canonicalKey)
+    private fun ownPick(): String? = state.snapshot?.ownLockedBrawler?.let(BrawlerCatalog::canonicalKey)
 
     private fun drawRoundedBitmap(
         canvas: Canvas,

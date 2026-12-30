@@ -96,7 +96,7 @@ private data class Slot(val team: TeamColor, val index: Int, val ban: Boolean)
 enum class Panel { None, Map, Favorites, Comfort, Language, LessComfortable }
 
 /** "Me" has no place in the bar: the button at the top right opens it. */
-enum class Tab(val inBar: Boolean = true) { Live, Overlay, History, Settings, Me(false), Draft(false) }
+enum class Tab(val inBar: Boolean = true) { Live, Overlay, History, Settings, Me(false), Draft(false), OverlayBehavior(false) }
 
 /** Buttons that need the activity. */
 class MainActions(
@@ -150,7 +150,7 @@ fun MainContent(
     val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     Box(Modifier.fillMaxSize().background(SlesColors.Background)) {
-        if (tab != Tab.Live) BackHandler { tab = Tab.Live }
+        if (tab != Tab.Live) BackHandler { tab = if (tab == Tab.OverlayBehavior) Tab.Settings else Tab.Live }
         Column(Modifier.fillMaxSize().statusBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             val wide = isWide()
             Box(Modifier.fillMaxWidth().background(SlesColors.Surface), contentAlignment = Alignment.Center) {
@@ -172,10 +172,12 @@ fun MainContent(
                         onClose = { tab = Tab.Live }, onMap = { panel = Panel.Map }, onSlot = { slot = it })
                     else LaunchedEffect(Unit) { tab = Tab.Live }
                     Tab.Overlay -> OverlayPage(state.settings, store::updateSettings)
+                    Tab.OverlayBehavior -> OverlayBehaviorPage(state.settings, store::updateSettings) { tab = Tab.Settings }
                     Tab.History -> HistoryPage(state.savedDrafts, state.isLiveActive, screenshotFeedback,
                         onManual = { store.resetDraft(DraftPhase.BAN); tab = Tab.Draft },
                         onScreenshot = actions.onPickScreenshot,
-                        onOpen = { store.openSaved(it); tab = Tab.Draft }, onDelete = store::deleteSaved)
+                        onOpen = { store.openSaved(it); tab = Tab.Draft }, onDelete = store::deleteSaved,
+                        onComfortChoice = store::chooseHistoryComfort)
                     Tab.Me -> MePage(state, store::connectAccount, { store.refreshAccount(onlyIfOld = false) },
                         store::disconnectAccount, store::updateSettings, { panel = Panel.Favorites },
                         { panel = Panel.Comfort }, { panel = Panel.LessComfortable })
@@ -183,7 +185,7 @@ fun MainContent(
                         hasOverlayPermission && canSeeGame, actions.onReminder, { tab = Tab.Me }, { tab = Tab.Overlay },
                         onPermissionsSetup = actions.onPermissionsSetup, onLanguage = { panel = Panel.Language },
                         overlayPermissionAllowed = hasOverlayPermission, notificationPermissionPending = notificationPermissionPending,
-                        onRefreshData = store::refreshDraftData)
+                        onRefreshData = store::refreshDraftData, onOverlayBehavior = { tab = Tab.OverlayBehavior })
                 }
             }
             if (!typing) BottomBar(tab) { tab = it }

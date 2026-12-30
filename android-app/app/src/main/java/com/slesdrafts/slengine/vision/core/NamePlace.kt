@@ -25,16 +25,28 @@ class NamePlace {
         own = rows.getOrNull(slot); this.slot = slot; next = -1
     }
 
-    /** The new row after a swap, null = still the same. Counts only when two pictures in a row agree. */
-    fun moved(rows: List<Shape?>): Int? {
+    /** The currently verified row, including an unchanged row. A plausible move or a
+     * covered/ambiguous name is temporarily unknown, never the previous row by default. */
+    fun confirmed(rows: List<Shape?>): Int? {
         val name = own ?: return null
-        if (rows.size != 3) return null
+        if (rows.size != 3) { next = -1; return null }
         val like = rows.map { likeness(name, it) }
         val best = like.indices.maxByOrNull { like[it] } ?: return null
-        if (best == slot || like[best] < SAME || like[best] - like[slot] < AHEAD) { next = -1; return null }
+        val second = like.indices.filter { it != best }.maxOf { like[it] }
+        if (like[best] < SAME || like[best] - second < AHEAD) {
+            next = -1
+            return null
+        }
+        if (best == slot) { next = -1; return slot }
         if (next != best) { next = best; return null }
         slot = best; next = -1
-        return best
+        return slot
+    }
+
+    /** The new row after a swap, null = still the same or unknown. */
+    fun moved(rows: List<Shape?>): Int? {
+        val before = slot
+        return confirmed(rows)?.takeIf { it != before }
     }
 
     companion object {

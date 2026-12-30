@@ -38,6 +38,17 @@ class PermissionSetupStateTest {
         assertFalse(fresh.copy(overlayAllowed = true).shouldOfferStartup(true, true, false, false))
     }
 
+    @Test fun installPermissionNeverGatesStartupCompletion() {
+        val ready = fresh.copy(overlayAllowed = true, notificationsDeferred = true)
+        for (allowed in listOf(false, true)) {
+            val state = ready.copy(installAllowed = allowed)
+            assertTrue(state.startupSatisfied)
+            assertFalse(state.shouldOfferStartup(false, true, false, false))
+            assertFalse(state.canChainNotification)
+            assertTrue(state.copy(overlayAllowed = false).shouldOfferStartup(true, true, false, false))
+        }
+    }
+
     @Test fun explicitCombinedPathIsOneShotAndNotAResumeTrigger() {
         assertTrue(fresh.canChainNotification)
         assertTrue(fresh.requestAfterAppInfo(explicitChain = true, setupVisible = true))

@@ -63,6 +63,18 @@ object SlengineSessionStore {
         _state.update { it.copy(comfortKeys = archive.comfortKeys) }
     }
 
+    /** History preferences are local; do not reevaluate the current or archived draft. */
+    fun chooseHistoryComfort(key: String, choice: ComfortChoice) {
+        val current = _state.value
+        val before = ComfortLists(archive.comfortKeys, current.settings.lessComfortableKeys.toSet())
+        val after = before.choose(key, choice)
+        if (after == before) return
+        archive.setComfortKeys(after.comfortable)
+        val settings = current.settings.copy(lessComfortableKeys = after.lessComfortable.sorted())
+        if (settings != current.settings) saveSettings(settings)
+        _state.update { it.copy(comfortKeys = after.comfortable, settings = settings) }
+    }
+
     fun deleteSaved(timeMs: Long) {
         archive.delete(timeMs)
         _state.update { it.copy(savedDrafts = archive.drafts) }
@@ -742,7 +754,7 @@ object SlengineSessionStore {
                 overlayColors = o.optBoolean("overlayColors", false),
                 overlayNames = o.optBoolean("overlayNames", true),
                 pickMessage = o.optBoolean("pickMessage", true),
-                tapThrough = o.optBoolean("tapThrough", false),
+                tapThrough = o.optBoolean("tapThrough", true),
                 tapFade = o.optInt("tapFade", SlengineSettings.MIN_FADE).coerceIn(SlengineSettings.MIN_FADE, SlengineSettings.MAX_FADE),
                 glass = o.optInt("glass", SlengineSettings.MAX_GLASS).coerceIn(0, SlengineSettings.MAX_GLASS),
                 seeThrough = o.optBoolean("seeThrough", true),

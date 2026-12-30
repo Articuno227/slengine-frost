@@ -35,7 +35,10 @@ data class DraftSnapshot(
     /** Map header read in this frame (iOS `mapRecognized`); a held draft is never released without it. */
     val mapRecognized: Boolean = true,
     /** Only set by Live when the second player of a blue duo locked first. */
-    val remainingBlueSlot: Int? = null
+    val remainingBlueSlot: Int? = null,
+    /** Live final preparation: current assignments in physical blue rows. Null entries are unreadable,
+     * not historical picks. The chronological bluePicks remain the evaluated/rated roster. */
+    val finalBlueSlots: List<String?>? = null
 ) {
     val totalPicks: Int get() = bluePicks.size + redPicks.size
 
@@ -80,11 +83,34 @@ data class DraftSnapshot(
             return copy(
                 phase = if (count == 6) DraftPhase.FINISHED else DraftPhase.PICK,
                 bluePicks = bluePicks.take(blue), redPicks = redPicks.take(count - blue),
-                hoveringBlue = null, hoveringRed = null, remainingBlueSlot = null,
+                hoveringBlue = null, hoveringRed = null, remainingBlueSlot = null, finalBlueSlots = null,
             )
         }
         return state(number) to state(number + 1)
     }
+
+    /** Display the verified final permutation when complete; otherwise the known roster can
+     * still be shown as a team, but no player assignment may be inferred from that order. */
+    private val verifiedFinalSlots: List<String>?
+        get() = finalBlueSlots?.filterNotNull()?.takeIf { phase == DraftPhase.FINISHED &&
+            it.size == 3 && it.distinct().size == 3 && it.toSet() == bluePicks.toSet() }
+
+    val shownBluePicks: List<String>
+        get() = verifiedFinalSlots ?: bluePicks
+
+    /** Build advice must follow the player's actual physical assignment, not the old draft order. */
+    val ownLockedBrawler: String?
+        get() {
+            val slot = myBlueSlot?.takeIf { it in 0..2 } ?: return null
+            if (phase == DraftPhase.FINISHED && finalBlueSlots != null)
+                return verifiedFinalSlots?.getOrNull(slot)
+            val open = remainingBlueSlot
+            if (open != null) {
+                if (slot == open) return null
+                if (slot == open + 1) return bluePicks.getOrNull(open)
+            }
+            return bluePicks.getOrNull(slot)
+        }
 
     val myPickNumber: Int?
         get() {
@@ -116,7 +142,8 @@ data class DraftSnapshot(
             bluePicks.joinToString(","),
             redPicks.joinToString(","),
             bans.sorted().joinToString(","),
-            myBlueSlot?.toString() ?: ""
+            // No more picks: ownership/assignment changes do not change the server's team evaluation.
+            myBlueSlot?.takeIf { phase != DraftPhase.FINISHED }?.toString() ?: ""
         ).joinToString("|") + (remainingBlueSlot?.let { "|open=$it" } ?: "")
 }
 
@@ -406,7 +433,7 @@ data class SlengineSettings(
     /** Floating window: short message with the rating after every pick. */
     val pickMessage: Boolean = true,
     /** Floating window: taps go through it into the game, only its small lock can be touched. */
-    val tapThrough: Boolean = false,
+    val tapThrough: Boolean = true,
     /** Retired Frost option; retained in the model for source compatibility. */
     val hideInMatch: Boolean = false,
     /** How much of the game shines through the window while taps go through it, in per cent. */

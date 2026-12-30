@@ -20,25 +20,25 @@ import androidx.compose.ui.window.DialogProperties
 @Composable
 internal fun PermissionSetupDialog(
     state: PermissionSetupState, error: String?, onAppInfo: (Boolean) -> Unit,
-    onOverlay: () -> Unit, onNotifications: () -> Unit, onFinish: () -> Unit
+    onOverlay: () -> Unit, onNotifications: () -> Unit, onInstallSettings: () -> Unit, onFinish: () -> Unit
 ) {
-    Dialog(onDismissRequest = onFinish, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
-        PermissionSetupContent(state, error, onAppInfo, onOverlay, onNotifications, onFinish)
+    Dialog(onDismissRequest = onFinish, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false)) {
+        PermissionSetupContent(state, error, onAppInfo, onOverlay, onNotifications, onInstallSettings, onFinish)
     }
 }
 
 @Composable
 internal fun PermissionSetupContent(
     state: PermissionSetupState, error: String?, onAppInfo: (Boolean) -> Unit,
-    onOverlay: () -> Unit, onNotifications: () -> Unit, onFinish: () -> Unit
+    onOverlay: () -> Unit, onNotifications: () -> Unit, onInstallSettings: () -> Unit, onFinish: () -> Unit
 ) {
     Box(Modifier.fillMaxSize().background(SlesColors.Background).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().fillMaxHeight().padding(16.dp),
+        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().fillMaxHeight().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(t("Berechtigungen einrichten", "Permissions setup"),
                 Modifier.semantics { heading() }, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold)
             // The finish/skip button is outside the scrolling content, including on narrow phones and with large fonts.
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 PermissionDetail(t("Erteile nur den Zugriff, den du brauchst. Du kannst dies überspringen und später ändern.",
                     "Set up only the access you need. You can skip and change it later."))
                 if (error != null) Text(error, color = SlesColors.Yellow, fontSize = 13.5.sp, lineHeight = 19.sp)
@@ -78,6 +78,14 @@ internal fun PermissionSetupContent(
                         else t("Benachrichtigungen erlauben", "Allow notifications")
                         ActionButton(label, Modifier.fillMaxWidth(), Glyph.Bell, onClick = onNotifications)
                     }
+                }
+                Card(padding = 14.dp, gap = 10.dp) {
+                    PermissionHeading(t("APK-Updates installieren", "Install APK updates"), Glyph.Download,
+                        if (state.installAllowed) t("Erlaubt", "Allowed") else t("Nicht erlaubt", "Not allowed"), state.installAllowed)
+                    PermissionDetail(t("Optional. Nur für Updates von Slengine Frost aus der App erforderlich. Das Öffnen dieser Einstellungen installiert nichts, und Live funktioniert ohne diese Erlaubnis.",
+                        "Optional. Only needed for updating Slengine Frost from the app. Opening these settings installs nothing, and Live works without this permission."))
+                    ActionButton(t("Installationseinstellungen öffnen", "Open install permission settings"), Modifier.fillMaxWidth(),
+                        Glyph.Sliders, onClick = onInstallSettings)
                 }
                 PermissionDetail(t("Die Bildschirmaufnahme wird erst angefragt, wenn du Live startest.",
                     "Screen capture is requested only when you start Live."))

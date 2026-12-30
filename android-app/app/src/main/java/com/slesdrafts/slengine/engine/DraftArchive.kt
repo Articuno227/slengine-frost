@@ -98,6 +98,12 @@ class DraftArchive(private val prefs: SharedPreferences) {
         prefs.edit().putStringSet("comfort", comfortKeys).apply()
     }
 
+    internal fun setComfortKeys(keys: Set<String>) {
+        if (keys == comfortKeys) return
+        comfortKeys = keys.toSet()
+        prefs.edit().putStringSet("comfort", comfortKeys).apply()
+    }
+
     private fun save(list: List<SavedDraft>) {
         drafts = list
         prefs.edit().putString("drafts", JSONArray(list.map { it.toJson() }).toString()).apply()
