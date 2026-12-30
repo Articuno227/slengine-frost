@@ -422,6 +422,77 @@ class HudStylesTest {
     @Test fun glass() {
         for (style in OverlayStyle.entries) for (i in listOf(0, 3)) shot("${style.id}-glas-${states[i].first}", view(style, states[i].second.copy(settings = states[i].second.settings.copy(glass = SlengineSettings.MAX_GLASS))))
     }
+    @Test fun frostGlassUsesOneLayerForShellAndBothWaitingCards() {
+        val shell = 0xff07111d.toInt()
+        val panel = 0xff102637.toInt()
+        val accent = 0xff81e5f7.toInt()
+        val maxGlass = SlengineSettings.MAX_GLASS
+        assertEquals(shell, com.slesdrafts.slengine.service.frostGlassFill(shell, 0))
+        assertEquals(0x9907111d.toInt(), com.slesdrafts.slengine.service.frostGlassFill(shell, maxGlass))
+        assertEquals(0x99102637.toInt(), com.slesdrafts.slengine.service.frostGlassFill(panel, maxGlass))
+        assertEquals(shell, com.slesdrafts.slengine.service.frostGlassFill(shell, -5))
+        assertEquals(0x99102637.toInt(), com.slesdrafts.slengine.service.frostGlassFill(panel, 99))
+
+        val waiting = OverlayHudState(isLiveActive = true, settings = SlengineSettings(
+            english = true, reduceMotion = true, overlayStyle = OverlayStyle.FROST, glass = 0))
+        val v = view(OverlayStyle.FROST, waiting)
+        val opaque = windows(v)
+        v.updateState(waiting.copy(settings = waiting.settings.copy(glass = maxGlass)))
+        val clear = windows(v)
+        assertEquals(opaque.width to opaque.height, clear.width to clear.height)
+
+        // Interior pixels away from rounded edges; use the actual rendered dimensions.
+        fun countMatching(color: Int, left: Int, top: Int, right: Int, bottom: Int, alpha: Int): Int {
+            var count = 0
+            for (y in top * opaque.height / 200 until bottom * opaque.height / 200) {
+                for (x in left * opaque.width / 326 until right * opaque.width / 326) {
+                    if (opaque.getPixel(x, y) != color) continue
+                    val pixel = clear.getPixel(x, y)
+                    assertTrue("alpha at ($x,$y): ${pixel ushr 24}", kotlin.math.abs((pixel ushr 24) - alpha) <= 1)
+                    for (shift in listOf(0, 8, 16)) {
+                        assertTrue("RGB changed at ($x,$y)", kotlin.math.abs((pixel ushr shift and 255) - (color ushr shift and 255)) <= 1)
+                    }
+                    count++
+                }
+            }
+            return count
+        }
+        assertTrue("shell actually drawn", countMatching(shell, 3, 40, 6, 160, 153) > 20)
+        assertTrue("upper card actually drawn", countMatching(panel, 20, 38, 306, 72, 153) > 100)
+        assertTrue("lower card actually drawn", countMatching(panel, 20, 112, 306, 180, 153) > 100)
+        assertTrue("caption stays opaque", countMatching(accent, 8, 6, 70, 24, 255) > 5)
+    }
+
+    @Test fun frostGlassDoesNotFadeDarkPortraitPixels() {
+        val board = draft(2, 2)
+        val pick = com.slesdrafts.slengine.model.PickRecommendation("CHUCK", "Chuck", .57)
+        val evaluation = com.slesdrafts.slengine.model.SlengineEvaluation(board.mapKey, .5, .8, TeamColor.BLUE, listOf(pick), emptyList())
+        val ready = taggedFrostFixture(OverlayHudState(isLiveActive = true, snapshot = board, evaluation = evaluation,
+            settings = SlengineSettings(english = true, reduceMotion = true, overlayStyle = OverlayStyle.FROST,
+                glass = 0, overlayFigures = false, overlayColors = false, showBuild = false)))
+        val dark = 0xff18131a.toInt()
+        val id = "b:CHUCK"
+        val old = Pictures.cache.get(id)
+        Pictures.cache.put(id, Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).also { it.eraseColor(dark) })
+        try {
+            val v = view(OverlayStyle.FROST, ready)
+            assertEquals("CHUCK", v.styles.model().top.key)
+            val opaque = windows(v)
+            v.updateState(taggedFrostFixture(ready.copy(settings = ready.settings.copy(glass = SlengineSettings.MAX_GLASS))))
+            val clear = windows(v)
+            assertEquals(opaque.width to opaque.height, clear.width to clear.height)
+            var pixels = 0
+            for (y in 0 until opaque.height) for (x in 0 until opaque.width) {
+                if (opaque.getPixel(x, y) != dark) continue
+                assertEquals("dark portrait must not fade at ($x,$y)", dark, clear.getPixel(x, y))
+                pixels++
+            }
+            assertTrue("actual synthetic portrait drawn", pixels > 20)
+        } finally {
+            if (old == null) Pictures.cache.remove(id) else Pictures.cache.put(id, old)
+        }
+    }
+
     @Test fun broadcast() = all(OverlayStyle.UEBERTRAGUNG)
     @Test fun dock() = all(OverlayStyle.SOCKEL)
     @Test fun island() = all(OverlayStyle.INSEL)
@@ -1126,7 +1197,7 @@ class HudStylesTest {
         val shown = windows(v)
         assertEquals(initial.width to initial.height, shown.width to shown.height)
         assertTrue("The new advice must change the actual renderer", !initial.sameAs(shown))
-        val panelY = kotlin.math.ceil(initial.height * 88.0 / 200.0).toInt()
+        val panelY = kotlin.math.ceil(initial.height * 100.0 / 200.0).toInt()
         fun ranking(b: Bitmap) = Bitmap.createBitmap(b, 0, panelY, b.width, b.height - panelY)
         assertTrue("Team preview must not erase or cover the current ranking", ranking(initial).sameAs(ranking(shown)))
         v.updateState(ready)
@@ -1158,7 +1229,7 @@ class HudStylesTest {
         // A confirmed pair is never replaced with the old card over the ranking.
         v.updateState(s.copy(isLiveActive = false))
         val personal = windows(v)
-        val y = kotlin.math.ceil(actual.height * 88.0 / 200.0).toInt()
+        val y = kotlin.math.ceil(actual.height * 100.0 / 200.0).toInt()
         assertTrue(Bitmap.createBitmap(actual, 0, y, actual.width, actual.height - y).sameAs(
             Bitmap.createBitmap(personal, 0, y, personal.width, personal.height - y)))
     }

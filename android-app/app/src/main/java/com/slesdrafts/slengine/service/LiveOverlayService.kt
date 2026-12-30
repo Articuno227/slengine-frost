@@ -1627,10 +1627,23 @@ class LiveOverlayService : Service() {
         val v = hudView ?: return
         val p = hudParams ?: return
         val dm = screenSize()
-        if (SlengineSessionStore.state.value.settings.overlayStyle != OverlayStyle.KLASSISCH && !v.isMinimized) {
-            // The looks grow away from the edge they stand at.
-            if (p.x + p.width / 2 > dm.x / 2) p.x += p.width - w
-            if (p.y + p.height / 2 > dm.y / 2) p.y += p.height - h
+        val style = SlengineSessionStore.state.value.settings.overlayStyle
+        if (style != OverlayStyle.KLASSISCH && !v.isMinimized) {
+            // The stash has its own restoreX flow. Apart from that manual state, changing
+            // Frost's size keeps the position fraction the user saved for this orientation.
+            val oldWasStash = p.width == (FloatingHudView.STASH_W_DP * resources.displayMetrics.density).toInt()
+            if (style == OverlayStyle.FROST) {
+                // restoreX was already applied before restoring a manually stashed Frost window.
+                // Do not run the expansion adjustment a second time when leaving the edge tab.
+                if (!oldWasStash) {
+                    p.x = OverlayPlacement.resizedPosition(p.x, p.width, w, dm.x)
+                    p.y = OverlayPlacement.resizedPosition(p.y, p.height, h, dm.y)
+                }
+            } else {
+                // The legacy looks grow away from the edge they stand at.
+                if (p.x + p.width / 2 > dm.x / 2) p.x += p.width - w
+                if (p.y + p.height / 2 > dm.y / 2) p.y += p.height - h
+            }
         }
         p.width = w
         p.height = h

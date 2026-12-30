@@ -129,6 +129,41 @@ class MainScreenShotTest {
         File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** Only synthetic demo screens, saved in the existing CI test-report artifact (never the APK). */
+    private fun readmePicture(name: String) {
+        if (System.getenv("GITHUB_ACTIONS") != "true" && System.getenv("SLES_README_SHOTS") == null) return
+        settle()
+        val folder = File(System.getenv("SLES_README_SHOTS") ?: "build/reports/tests/readme-screenshots")
+        folder.mkdirs()
+        val view = rule.activity.window.decorView
+        val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread { view.draw(android.graphics.Canvas(bmp)) }
+        File(folder, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun readmeLiveDemo() = language("en") {
+        val state = OverlayHudState(settings = SlengineSettings(overlayStyle = OverlayStyle.FROST, reduceMotion = true).withLanguage("en"))
+        rule.setContent { SlengineTheme(true, "en") { MainContent(state, true, null, MainActions(), initialTab = Tab.Live) } }
+        rule.onNodeWithText("Team pick example · not live data").assertIsDisplayed()
+        readmePicture("live")
+    }
+
+    @Test @Config(qualifiers = "w400dp-h1000dp-xhdpi") fun readmeOverlayStyle() = language("en") {
+        val state = OverlayHudState(settings = SlengineSettings(overlayStyle = OverlayStyle.FROST, reduceMotion = true).withLanguage("en"))
+        rule.setContent { SlengineTheme(true, "en") { MainContent(state, true, null, MainActions(), initialTab = Tab.Overlay) } }
+        rule.onNodeWithText("Overlay settings").assertIsDisplayed()
+        readmePicture("overlay")
+    }
+
+    @Test @Config(qualifiers = "w400dp-h1100dp-xhdpi") fun readmeOverlayBehavior() = language("en") {
+        val state = OverlayHudState(settings = SlengineSettings(overlayStyle = OverlayStyle.FROST, reduceMotion = true).withLanguage("en"))
+        rule.setContent { SlengineTheme(true, "en") { MainContent(state, true, null, MainActions(), initialTab = Tab.Overlay) } }
+        rule.onNodeWithText("Behavior").performClick()
+        rule.onAllNodes(hasScrollToIndexAction())[0].performScrollToNode(hasText("See-through background"))
+        rule.onNodeWithText("See-through background").assertIsDisplayed()
+        readmePicture("settings")
+    }
+
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun lessComfortablePickerShowsSelectedCount() {
         val settings = SlengineSettings(lessComfortableKeys = listOf("CHUCK", "LOU")).withLanguage("en")
         shot("less-comfortable", OverlayHudState(settings = settings), "Less comfortable brawlers · 2",

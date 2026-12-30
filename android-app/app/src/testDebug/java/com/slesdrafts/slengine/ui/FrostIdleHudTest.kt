@@ -1,0 +1,182 @@
+package com.slesdrafts.slengine.ui
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Point
+import android.graphics.Rect
+import android.view.MotionEvent
+import androidx.activity.ComponentActivity
+import androidx.test.core.app.ApplicationProvider
+import coil.Coil
+import coil.ImageLoader
+import coil.map.Mapper
+import com.slesdrafts.slengine.engine.QuickTeam
+import com.slesdrafts.slengine.model.DraftPhase
+import com.slesdrafts.slengine.model.DraftSnapshot
+import com.slesdrafts.slengine.model.OverlayHudState
+import com.slesdrafts.slengine.model.OverlayStyle
+import com.slesdrafts.slengine.model.SlengineEvaluation
+import com.slesdrafts.slengine.model.SlengineSettings
+import com.slesdrafts.slengine.model.TeamColor
+import com.slesdrafts.slengine.service.CaptureWatch
+import com.slesdrafts.slengine.service.FloatingHudView
+import com.slesdrafts.slengine.service.HudNotice
+import com.slesdrafts.slengine.service.OverlayPlacement
+import com.slesdrafts.slengine.service.frostCanIdle
+import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import kotlin.math.abs
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w865dp-h399dp-land-xhdpi")
+class FrostIdleHudTest {
+    private val idle = OverlayHudState(isLiveActive = true,
+        settings = SlengineSettings(overlayStyle = OverlayStyle.FROST, english = true, reduceMotion = true))
+    private val board = DraftSnapshot("BELLESROCK", "Belle's Rock", "KNOCKOUT", DraftPhase.BAN,
+        TeamColor.BLUE, emptyList(), emptyList(), emptyList())
+    private val requests = mutableListOf<Pair<Int, Int>>()
+
+    @Before fun noNetwork() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        app.getSharedPreferences("slengine_hud", 0).edit().clear().commit()
+        Coil.setImageLoader(ImageLoader.Builder(app).allowHardware(false)
+            .dispatcher(Dispatchers.Unconfined).interceptorDispatcher(Dispatchers.Unconfined).components {
+                add(Mapper<String, File> { url, _ -> if (url.startsWith("http")) File("/not-a-test-image") else null })
+            }.build())
+    }
+
+    private fun hud(s: OverlayHudState = idle): FloatingHudView =
+        FloatingHudView(Robolectric.setupActivity(ComponentActivity::class.java),
+            { _, _ -> }, { w, h -> requests.add(w to h) }, {}, {}, {}, {}).also {
+            it.previewScreen = Point(1730, 798)
+            it.updateState(s)
+        }
+
+    private fun draw(v: FloatingHudView): Bitmap {
+        val (w, h) = v.desiredSizePx()
+        assertEquals(Rect(0, 0, w, h), v.parts().single())
+        v.layout(0, 0, w, h)
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) }
+    }
+
+    @Test fun onlyRealLiveWaitingIsCompact() {
+        assertTrue(frostCanIdle(idle))
+        assertTrue(frostCanIdle(idle.copy(isEvaluating = true, evaluationError = "previous request")))
+        assertFalse(frostCanIdle(idle.copy(isLiveActive = false)))
+        assertFalse(frostCanIdle(idle.copy(settings = idle.settings.copy(overlayStyle = OverlayStyle.PIP))))
+        assertFalse(frostCanIdle(idle.copy(readingMap = true)))
+        assertFalse(frostCanIdle(idle.copy(mapUnreadable = true)))
+        assertFalse(frostCanIdle(idle.copy(snapshot = board)))
+        assertFalse(frostCanIdle(idle.copy(snapshot = board.copy(phase = DraftPhase.PICK))))
+        assertFalse(frostCanIdle(idle.copy(snapshot = board.copy(phase = DraftPhase.FINISHED))))
+        val next = board.copy(phase = DraftPhase.PICK)
+        assertFalse(frostCanIdle(idle.copy(quickTeam = QuickTeam(next.changeSignature, next, listOf("MAX")))))
+        assertFalse(frostCanIdle(idle.copy(notice = HudNotice(HudNotice.Kind.MAP))))
+        assertFalse(frostCanIdle(idle.copy(captureProblem = CaptureWatch.Problem.BLACK)))
+    }
+
+    @Test fun realWindowExpandsBeforeEvaluationAndNeverOscillatesForServerUpdates() {
+        val v = hud()
+        val compact = draw(v)
+        assertEquals(192f to 48f, v.styles.size())
+        assertTrue(compact.getPixel(compact.width / 2, compact.height / 2) != 0)
+        val compactSize = v.desiredSizePx()
+        assertEquals(compactSize, requests.last())
+        val beforeWaitingUpdates = requests.size
+        val stale = SlengineEvaluation(board.mapKey, .5, .7, TeamColor.BLUE, emptyList(), emptyList())
+        v.updateState(idle.copy(isEvaluating = true))
+        v.updateState(idle.copy(evaluation = stale, evaluationError = "previous request"))
+        assertEquals(compactSize, v.desiredSizePx())
+        assertEquals(beforeWaitingUpdates, requests.size)
+
+        v.updateState(idle.copy(readingMap = true))
+        val expanded = draw(v)
+        assertTrue(expanded.width > compact.width && expanded.height > 3 * compact.height)
+        assertTrue("Real WindowManager area, not just the drawing, must shrink while idle",
+            compact.width.toLong() * compact.height * 4 < expanded.width.toLong() * expanded.height)
+        val fullSize = v.desiredSizePx()
+        assertEquals(fullSize, requests.last())
+        val beforeActiveUpdates = requests.size
+        val picking = idle.copy(snapshot = board.copy(phase = DraftPhase.PICK), isEvaluating = true)
+        v.updateState(picking)
+        v.updateState(picking.copy(evaluationError = "late server"))
+        v.updateState(picking.copy(evaluation = stale, isEvaluating = false))
+        v.updateState(picking.copy(snapshot = board.copy(phase = DraftPhase.FINISHED)))
+        assertEquals(fullSize, v.desiredSizePx())
+        assertEquals(beforeActiveUpdates, requests.size)
+        draw(v) // held result remains available during play; no hide-in-match option
+        v.updateState(idle)
+        assertEquals(compactSize, v.desiredSizePx())
+        assertEquals(compactSize, requests.last())
+        draw(v)
+    }
+
+    @Test fun compactIndicatorOpensMenuAndRespectsManualEdgeStash() {
+        val v = hud()
+        val compactSize = v.desiredSizePx()
+        val b = draw(v)
+        for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(0, 0, a, b.width / 2f, b.height / 2f, 0)
+            try { assertTrue(v.dispatchTouchEvent(event)) } finally { event.recycle() }
+        }
+        assertTrue(v.styles.menuOpen)
+        assertTrue(v.desiredSizePx().second > compactSize.second)
+        val fullSize = v.desiredSizePx()
+        draw(v)
+        v.updateState(idle.copy(readingMap = true))
+        assertEquals(fullSize, v.desiredSizePx())
+        v.styles.setMenu(false)
+        assertEquals(fullSize, v.desiredSizePx())
+        v.updateState(idle)
+        assertEquals(compactSize, v.desiredSizePx())
+        v.setMinimized(true)
+        val manualSize = v.desiredSizePx()
+        v.updateState(idle.copy(snapshot = board))
+        assertTrue(v.isMinimized)
+        assertEquals(manualSize, v.desiredSizePx())
+        v.setMinimized(false)
+        assertEquals(fullSize, v.desiredSizePx())
+        draw(v)
+    }
+
+    @Test fun tapThroughLockRemainsInCompactWindow() {
+        val v = hud(idle.copy(settings = idle.settings.copy(tapThrough = true)))
+        assertTrue(v.locked)
+        draw(v)
+        assertTrue(v.parts().single().contains(v.lockSpot))
+        v.updateState(idle.copy(readingMap = true, settings = idle.settings.copy(tapThrough = true)))
+        draw(v)
+        assertTrue(v.parts().single().contains(v.lockSpot))
+        v.updateState(idle.copy(settings = idle.settings.copy(tapThrough = true)))
+        draw(v)
+        assertTrue(v.parts().single().contains(v.lockSpot))
+    }
+
+    @Test fun normalizedResizeDoesNotChooseOppositeEdge() {
+        val screen = 1000
+        val small = 192
+        val large = 326
+        fun expand(x: Int) = OverlayPlacement.resizedPosition(x, small, large, screen)
+        fun shrink(x: Int) = OverlayPlacement.resizedPosition(x, large, small, screen)
+        assertEquals(0, expand(0))
+        assertEquals(screen - large, expand(screen - small))
+        for (x in 0..screen-small) {
+            val y = expand(x)
+            assertTrue(y in 0..screen-large)
+            assertTrue(abs(shrink(y) - x) <= 1)
+            assertEquals(y, expand(shrink(y)))
+        }
+    }
+}

@@ -835,6 +835,7 @@ class FloatingHudView(
 
     /** For TalkBack: the notice, else the best move. */
     private fun spokenSummary(): String {
+        if (frostCanIdle(state)) return "Slengine Frost · ${waiting().first}"
         state.notice?.let { return noticeTitle(it) }
         val rank = if (state.strictLiveAdvice && state.isLiveActive && state.snapshot?.phase == DraftPhase.PICK)
             strictAdvice(state).currentRanked else state.evaluation
@@ -898,10 +899,10 @@ class FloatingHudView(
     private var glassOf = 0
     private val glassPaint = Paint()
 
-    /** Makes only what is dark translucent, whatever the look draws: texts and pictures stay solid. */
+    /** Legacy dark-pixel filter. Frost paints only its background shapes with explicit alpha. */
     private fun glass(canvas: Canvas, draw: () -> Unit) {
         val g = state.settings.glass
-        if (g <= 0) return draw()
+        if (g <= 0 || state.settings.overlayStyle == OverlayStyle.FROST) return draw()
         if (g != glassOf) {
             glassOf = g
             glassPaint.colorFilter = android.graphics.ColorMatrixColorFilter(floatArrayOf(

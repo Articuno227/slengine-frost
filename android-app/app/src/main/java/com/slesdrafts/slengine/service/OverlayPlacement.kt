@@ -6,6 +6,7 @@ import com.slesdrafts.slengine.vision.core.NormRect
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** What the floating window tells the player about a place that cannot be read. */
 data class HudNotice(val kind: Kind, val count: Int = 1, /** The draft is known to be incomplete: suggestions would be wrong. */ val blocking: Boolean = false) {
@@ -16,6 +17,16 @@ data class HudNotice(val kind: Kind, val count: Int = 1, /** The draft is known 
 
 /** Where the floating window lies relative to the draft (all rects 0…1 of the screen). Pure Kotlin, unit tested. */
 object OverlayPlacement {
+    /** Preserve Frost's saved free-space position when its idle indicator expands or contracts.
+     * Unlike reselecting the nearest edge, crossing the screen midpoint during expansion cannot
+     * permanently move a user-positioned overlay on the following contraction.
+     */
+    internal fun resizedPosition(position: Int, oldSize: Int, newSize: Int, screenSize: Int): Int {
+        val oldFree = max(1, screenSize - oldSize)
+        val newFree = max(0, screenSize - newSize)
+        return (position.toDouble().coerceIn(0.0, oldFree.toDouble()) / oldFree * newFree).roundToInt()
+    }
+
     /** Same bar as the recognition: a place more than a quarter covered is not read. */
     private const val COVERED = 0.25
 
