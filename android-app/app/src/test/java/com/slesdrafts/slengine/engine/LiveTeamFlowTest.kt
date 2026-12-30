@@ -30,7 +30,8 @@ class LiveTeamFlowTest {
         val move = engine.confirm(after)
         state.value = state.value.copy(snapshot = after, evaluation = move.ready, quickTeam = move.quick, teamForecast = null)
         assertEquals(local.toSet(), gridTips(state.value).keys)
-        assertEquals(local, pipChoice(state.value)?.team?.keys)
+        val pip = state.value.copy(settings = state.value.settings.copy(overlayStyle = OverlayStyle.PIP))
+        assertEquals(local, pipChoice(pip)?.team?.keys)
         gate.complete(ok)
         val result = move.resolve { error("duplicate confirmed request") }
         assertNull(state.value.teamForecast)
