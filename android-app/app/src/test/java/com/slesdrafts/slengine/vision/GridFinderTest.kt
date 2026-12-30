@@ -73,6 +73,78 @@ class GridFinderTest {
         assertTrue(out.any { it.key == "RICO" })
     }
 
+    @Test fun gameSuggestionAnimationAllowsOnlyStrongDimmedMatchesAndRetiresThemWhenItEnds() {
+        val f = TestAssets.liveFrame("ipad-ban-empty-gemgrab-hardrockmine.jpg")
+        val a = areas(f)
+        val baseline = GridFinder(json)
+        val keys = setOf("RICO")
+        repeat(4) { baseline.find(f, a, keys, emptyList()) }
+        val real = baseline.find(f, a, keys, emptyList()).single().cell
+        // Match the game's global suggestion shade rather than ordinary eligible portraits.
+        for (i in f.pixels.indices) {
+            val p = f.pixels[i]
+            fun dim(c: Int) = c * 48 / 100
+            f.pixels[i] = 0xff000000.toInt() or (dim(p shr 16 and 255) shl 16) or
+                (dim(p shr 8 and 255) shl 8) or dim(p and 255)
+        }
+        val dark = f.pixels.copyOf()
+        val span = (real.width * f.width).toInt()
+        val area = requireNotNull(baseline.grid(a, f.width, f.height))
+        val options = listOf(
+            (area.x * f.width + 10).toInt() to (area.y * f.height + span * .5).toInt(),
+            (area.x * f.width + 10).toInt() to (area.y * f.height + span * 1.8).toInt(),
+            (area.x * f.width + 10).toInt() to (area.y * f.height + span * 3.1).toInt(),
+            (f.width - span - 8) to (area.y * f.height + span * 2.4).toInt()
+        ).filter { (x, y) ->
+            x + span < f.width && y + span / 10 < f.height &&
+                (x + span < real.x * f.width || x > (real.x + real.width) * f.width ||
+                    y + span / 10 < real.y * f.height || y - span / 4 > (real.y + real.height) * f.height)
+        }.take(2)
+        assertEquals(2, options.size)
+        fun goldRibbon(x: Int, y: Int) {
+            for (yy in y - span / 4 until y - span / 20)
+                for (xx in x until x + span) f.pixels[yy * f.width + xx] =
+                    if ((xx - x) / 4 % 2 == 0) 0xffffffff.toInt() else 0xff090909.toInt()
+            for (yy in y until y + span / 10)
+                f.pixels.fill(0xffffc31b.toInt(), yy * f.width + x, yy * f.width + x + span)
+        }
+        fun locate(): List<GridFinder.Found> {
+            var out = emptyList<GridFinder.Found>()
+            repeat(4) { out = baseline.find(f, a, keys, emptyList()) }
+            return out
+        }
+        assertTrue("Ordinary dark portrait must stay unmarked", locate().isEmpty())
+        goldRibbon(options[0].first, options[0].second)
+        assertTrue("One golden stripe is not proof of a game-wide animation", locate().isEmpty())
+        goldRibbon(options[1].first, options[1].second)
+        val recovered = locate().single()
+        assertEquals("RICO", recovered.key)
+        assertTrue(recovered.score >= .90f)
+        assertEquals(real.x, recovered.cell.x, real.width * .1)
+        assertEquals(real.y, recovered.cell.y, real.height * .1)
+        // Individual suggestion cards can move without the grid's global scroll.
+        val x0 = (real.x * f.width).toInt().coerceAtLeast(0)
+        val y0 = (real.y * f.height).toInt().coerceAtLeast(0)
+        val x1 = ((real.x + real.width) * f.width).toInt().coerceAtMost(f.width)
+        val y1 = ((real.y + real.height) * f.height).toInt().coerceAtMost(f.height)
+        val shift = (span * .42).toInt() * if (x1 + span / 2 < f.width) 1 else -1
+        for (y in y0 until y1) f.pixels.fill(0xff271614.toInt(), y * f.width + x0, y * f.width + x1)
+        for (y in y0 until y1) dark.copyInto(f.pixels, y * f.width + x0 + shift, y * f.width + x0, y * f.width + x1)
+        val moved = locate().single()
+        assertEquals(real.x + shift.toDouble() / f.width, moved.cell.x, real.width * .12)
+        assertEquals(real.y, moved.cell.y, real.height * .1)
+        // The game uses gold #FCBC21, not our brighter rank ribbon. It can hide the
+        // bottom of the portrait, but the verified upper face must still locate it.
+        val ribbonTop = y0 + ((y1 - y0) * .70).toInt()
+        for (y in ribbonTop until y1)
+            f.pixels.fill(0xfffcbc21.toInt(), y * f.width + x0 + shift, y * f.width + x1 + shift)
+        val ribbonMatch = locate().single()
+        assertEquals("RICO", ribbonMatch.key)
+        assertEquals(moved.cell.x, ribbonMatch.cell.x, real.width * .15)
+        dark.copyInto(f.pixels)
+        assertTrue("When the animation ends a dark portrait is excluded again", locate().isEmpty())
+    }
+
     @Test fun findsNothingOnTheOpenMap() {
         val f = TestAssets.liveFrame("tablet-map-open-brawlball-pinballdreams.jpg")
         val a = DraftFrameAnalyzer().analyze(RgbaFrame().also { it.copyFromArgb(f.pixels, f.width, f.height) }).areas ?: return

@@ -114,6 +114,7 @@ class GridFinder(json: String, knownUnit: Double = 0.0) {
     private var previousResult: List<Found>? = null
     private var emptyScans = 0
     private var edgeScans = 0
+    private var suggestionRibbons = false
     private var sums = emptyArray<IntArray>()
     private var coarse = FloatArray(0)
     private val offsetsX = IntArray(RW)
@@ -154,7 +155,16 @@ class GridFinder(json: String, knownUnit: Double = 0.0) {
         val moving = by != 0 || dx != 0
         val changed = !sameQuery || moving
         val samePixels = sameLayout && !moving && (previousResult != null || emptyScans > 0) && area.unchanged()
-        if (!samePixels) scanned.clear()
+        if (!samePixels) {
+            scanned.clear()
+            suggestionRibbons = area.hasSuggestionRibbons(k * CELL_W * (unit.takeIf { it > 0.0 } ?: SIZES.first()))
+        }
+        // In the game's suggestion animation the cards move independently, rather
+        // than all scrolling by dx/dy. Its yellow labels are visible even on a dimmed board.
+        val animated = suggestionRibbons
+        fun enoughContrast(contrast: Float, portrait: Portrait, score: Float): Boolean =
+            contrast >= portrait.contrast * DARK ||
+                animated && score >= DIMMED_SURE && contrast >= portrait.contrast * DIMMED_CONTRAST
         val identical = sameQuery && samePixels
         if (identical) {
             previousResult?.let { return it }
@@ -185,16 +195,16 @@ class GridFinder(json: String, knownUnit: Double = 0.0) {
             val score = dot(portrait.full, v)
             // Tracked spots already have a sample. Keep dark hits until after deciding
             // whether to scan the edge, just as when contrast was checked on a second read.
-            val spot = Spot(x, y, old.size, score, tracked = true, dark = area.contrast < portrait.contrast * DARK)
+            val spot = Spot(x, y, old.size, score, tracked = true, dark = !enoughContrast(area.contrast, portrait, score))
             if ((score >= SURE && portrait.matches(v, score, refs, v === upper)) || underMark(ref, spot, v)) {
                 best[ref.key] = ref to spot
             }
         }
         val rest = wanted.filter { it.key !in best }
-        val search = changed || !knownSize || skipped || rest.any { it in at }
+        val search = changed || !knownSize || skipped || rest.any { it in at } || (animated && !samePixels)
         // Previously absent portraits can enter from the leading edge. Only trust that when all
         // tracked faces moved together; rescan fully on stopping, losing a face or every fourth step.
-        val edgeOnly = sameQuery && moving && best.isNotEmpty() && best.size == at.size &&
+        val edgeOnly = !animated && sameQuery && moving && best.isNotEmpty() && best.size == at.size &&
             rest.isNotEmpty() && edgeScans < 3 && covered.none {
                 (it.x + it.width) * f.width > left && (it.y + it.height) * f.height > top
             }
@@ -240,7 +250,7 @@ class GridFinder(json: String, knownUnit: Double = 0.0) {
                 val v = area.sample(s.x, s.y, s.size) ?: return@mapNotNull null
                 val ribbon = v === upper
                 val portrait = ref.portrait(ribbon)
-                if (area.contrast < portrait.contrast * DARK ||
+                if (!enoughContrast(area.contrast, portrait, s.score) ||
                     !portrait.matches(v, s.score, refs, ribbon)) return@mapNotNull null
             }
             val cell = cellOf(ref, s)
@@ -285,6 +295,68 @@ class GridFinder(json: String, knownUnit: Double = 0.0) {
     private inner class Area(private val f: ArgbFrameBuffer, private val left: Int, private val top: Int) {
         val w = f.width - left
         val h = f.height - top
+        /**
+         * The game temporarily darkens the entire board and animates separate cards
+         * with broad golden SUGGEST labels. Recognise two separated gold bars with
+         * nearby high-contrast lettering, not ordinary yellow portrait art or our
+         * green/cyan/orange marks. No OCR/model or full-frame allocation.
+         */
+        fun hasSuggestionRibbons(cellWidth: Double): Boolean {
+            val span = cellWidth.roundToInt().coerceAtLeast(20)
+            val minRun = (span * .66).roundToInt()
+            val maxRun = (span * 1.6).roundToInt()
+            val step = max(2, span / 38)
+            var firstX = -1
+            var firstY = -1
+            fun golden(pixel: Int): Boolean {
+                val r = pixel shr 16 and 255
+                val g = pixel shr 8 and 255
+                val b = pixel and 255
+                return r >= 220 && g in 150..215 && b < 75
+            }
+            fun lettering(x0: Int, x1: Int, y: Int): Boolean {
+                val run = x1 - x0
+                val inner = max(1, run / 12)
+                for (direction in intArrayOf(-1, 1)) {
+                    val from = (y + direction * (run * .08).roundToInt()).coerceIn(0, h)
+                    val to = (y + direction * (run * .24).roundToInt()).coerceIn(0, h)
+                    var white = 0; var black = 0; var n = 0
+                    for (yy in minOf(from, to) until maxOf(from, to) step 2) {
+                        val offset = (top + yy) * f.width + left
+                        for (xx in x0 + inner until x1 - inner step 2) {
+                            val p = f.pixels[offset + xx]
+                            val r = p shr 16 and 255; val g = p shr 8 and 255; val b = p and 255
+                            if (minOf(r, g, b) > 200) white++
+                            if (maxOf(r, g, b) < 65) black++
+                            n++
+                        }
+                    }
+                    if (n > 0 && white * 1000 > n * 75 && black * 100 > n * 9) return true
+                }
+                return false
+            }
+            for (y in 0 until h step step) {
+                val offset = (top + y) * f.width + left
+                var start = -1
+                for (x in 0..w step 2) {
+                    if (x < w && golden(f.pixels[offset + x])) {
+                        if (start < 0) start = x
+                        continue
+                    }
+                    if (start < 0) continue
+                    val length = x - start
+                    val separated = firstX < 0 || abs(y - firstY) >= span * .28 || abs(start - firstX) >= span * .35
+                    if (length in minRun..maxRun && separated && lettering(start, x.coerceAtMost(w), y)) {
+                        if (firstX >= 0) return true
+                        firstX = start
+                        firstY = y
+                    }
+                    start = -1
+                }
+            }
+            return false
+        }
+
         /** Of the last [sample]. */
         var contrast = 0f
             private set
@@ -363,8 +435,15 @@ class GridFinder(json: String, knownUnit: Double = 0.0) {
                     else -> 0
                 }
             }
-            val color = band(f.pixels[offset + start])
-            return color != 0 && color == band(f.pixels[offset + end])
+            val leftPixel = f.pixels[offset + start]
+            val rightPixel = f.pixels[offset + end]
+            val color = band(leftPixel)
+            if (color != 0 && color == band(rightPixel)) return true
+            // The game's SUGGEST banner is slightly darker gold (e.g. #FCBC21)
+            // than our own yellow marker. Its text obscures the lower face too.
+            fun gameGold(p: Int) = (p shr 16 and 255) >= 220 &&
+                (p shr 8 and 255) in 150..215 && (p and 255) < 75
+            return suggestionRibbons && gameGold(leftPixel) && gameGold(rightPixel)
         }
 
         /** The two best places of every brawler, on every fourth pixel and with rough pictures. */
@@ -529,6 +608,9 @@ class GridFinder(json: String, knownUnit: Double = 0.0) {
         const val STILL_THERE = 0.45f
         // Ban phase about 0.77, darkened about 0.37.
         const val DARK = 0.55f
+        // Only under a verified game-wide suggestion animation, with stricter identity.
+        const val DIMMED_SURE = 0.90f
+        const val DIMMED_CONTRAST = 0.32f
 
         /** Takes the mean of every colour away and scales to length 1; returns the length before, 0 for an even area. */
         fun normalize(v: FloatArray): Float {
