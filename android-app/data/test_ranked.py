@@ -68,6 +68,59 @@ class RankedTest(unittest.TestCase):
             self.assertEqual(scores[0, 0], -scores[0, 3])
 
 
+    def test_count_accumulation_matches_independent_oracle(self):
+        """Protect count-kernel optimizations: repeated indices, chunks and both teams."""
+        np = ranked.np
+        rng = np.random.default_rng(20261230)
+        map_count, width = 4, 17
+        teams = np.array([rng.choice(width, size=6, replace=False) for _ in range(80)], dtype=np.int32)
+        maps = rng.integers(map_count, size=len(teams), dtype=np.int32)
+        wins = rng.integers(2, size=len(teams), dtype=np.int32)
+        # Duplicate fixtures force collisions (advanced indexing += would silently undercount).
+        teams = np.concatenate([teams, teams[:13].repeat(17, axis=0)])
+        maps = np.concatenate([maps, maps[:13].repeat(17)])
+        wins = np.concatenate([wins, wins[:13].repeat(17)])
+        shape = (2, 2, map_count, width, width)
+        expected = np.zeros(shape, dtype=np.int32)
+        for map_id, row, result in zip(maps, teams, wins):
+            for own, other, win in ((row[:3], row[3:], result), (row[3:], row[:3], 1-result)):
+                for x in own:
+                    for a in own:
+                        expected[0, win, map_id, x, a] += 1
+                    for opponent in other:
+                        expected[1, win, map_id, x, opponent] += 1
+        actual = np.zeros_like(expected)
+        for indices in (slice(0, 0), slice(0, 10), slice(10, -1), slice(-1, None)):
+            ranked.add(actual, maps[indices], teams[indices], wins[indices])
+        np.testing.assert_array_equal(actual, expected)
+        self.assertEqual(int(actual[0].sum()), 18 * len(teams))
+        self.assertEqual(int(actual[1].sum()), 18 * len(teams))
+        # Accumulation semantics include a preexisting array, not just a zero destination.
+        ranked.add(actual, maps, teams, wins)
+        np.testing.assert_array_equal(actual, 2 * expected)
+
+    def test_batch_filter_rejects_null_unknown_duplicate_and_boundary_rows(self):
+        """Only complete, uniquely picked, in-window sets are eligible for the local data."""
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'filter.parquet'
+            start, valid, end = ranked.window(ranked.CFG)
+            def row(day, brawlers='ABCDEF', result='T1-T1', map_name='Gem Fort'):
+                return dict(zip(ranked.SLOTS, brawlers), record=result, map=map_name,
+                            battle_time=None if day is None else day + 'T060000.000Z')
+            rows = [row(start), row(valid, 'FEDCBA', 'T2-T2'), row(end), row(None),
+                    row(start, 'ABCDEC'), row(start, 'ABCDEX'), row(start, 'ABCDEF', None),
+                    row(start, 'ABCDEF', 'T1-T2'), row(start, 'ABCDEF', map_name=None),
+                    row(start, 'ABCDEF', map_name='Unknown map')]
+            missing = row(start); missing[ranked.SLOTS[0]] = None
+            rows.append(missing)
+            pq.write_table(pa.Table.from_pylist(rows), path, row_group_size=3)
+            batches = list(ranked.batches(path, {'GEMFORT': 0}, {k:i for i,k in enumerate('ABCDEF')}, ranked.CFG))
+            maps, teams, wins, valid_flags = [ranked.np.concatenate([batch[i] for batch in batches]) for i in range(4)]
+            self.assertEqual(maps.tolist(), [0, 0])
+            self.assertEqual(teams.tolist(), [list(range(6)), list(reversed(range(6)))])
+            self.assertEqual(wins.tolist(), [1, 0])
+            self.assertEqual(valid_flags.tolist(), [False, True])
+
     def test_compact_roundtrip_and_asymmetric_fallback(self):
         np = ranked.np
         labels = ['2026-12-17', '2027-01-09', 'A,B,C', 'M1,M2']
