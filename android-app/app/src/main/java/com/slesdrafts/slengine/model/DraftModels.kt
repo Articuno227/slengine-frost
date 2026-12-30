@@ -437,7 +437,7 @@ data class SlengineSettings(
     /** Retired Frost option; retained in the model for source compatibility. */
     val hideInMatch: Boolean = false,
     /** How much of the game shines through the window while taps go through it, in per cent. */
-    val tapFade: Int = MIN_FADE,
+    val tapFade: Int = DEFAULT_FADE,
     /** How much of the game shines through the dark areas of the window, in per cent. Texts and pictures stay. */
     val glass: Int = MAX_GLASS,
     /** Android 14+: Live may record a single app; then our window is not in the picture and hides nothing. */
@@ -466,6 +466,7 @@ data class SlengineSettings(
     companion object {
         /** Android 12+ lets a tap through a window only if at least this much shines through. */
         const val MIN_FADE = 20
+        const val DEFAULT_FADE = 40
         const val MAX_FADE = 70
         const val MAX_GLASS = 40
     }
