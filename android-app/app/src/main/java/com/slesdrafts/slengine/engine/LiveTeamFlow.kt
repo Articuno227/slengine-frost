@@ -12,11 +12,14 @@ internal class LiveTeamFlow(
     private val paused: () -> Boolean,
     private val local: (DraftSnapshot, SlengineSettings) -> List<String> = { d, s -> RankedTable.quick(d, s) },
     private val evaluate: suspend (DraftSnapshot, SlengineSettings, Set<String>?, Set<String>) -> SlengineEvaluation =
-        SlengineApiClient::evaluate
+        SlengineApiClient::evaluate,
+    private val prepareRaw: suspend (DraftSnapshot, SlengineSettings, Set<String>?, Set<String>) -> Unit =
+        SlengineApiClient::prepare
 ) {
     private var early = EarlyAsk()
     private val ahead = TeamLookahead()
     private val pending = mutableMapOf<EvaluationKey, Deferred<SlengineEvaluation?>>()
+    private val rawPending = mutableSetOf<Job>()
 
     data class Promotion(
         val ready: SlengineEvaluation? = null,
@@ -37,6 +40,11 @@ internal class LiveTeamFlow(
         ahead.reset()
         pending.values.forEach { it.cancel() }
         pending.clear()
+        // Raw opponent/ban prefetch does not publish a forecast. It still belongs to
+        // this board generation and should not trigger another retry after reset.
+        val raw = rawPending.toList()
+        rawPending.clear()
+        raw.forEach { it.cancel() }
     }
 
     private fun quickFor(s: OverlayHudState, now: DraftSnapshot, board: DraftSnapshot): QuickTeam? {
@@ -118,7 +126,15 @@ internal class LiveTeamFlow(
             state.update { it.copy(teamForecast = hit, quickTeam = quick) }
         if (hit != null || !early.worth(before, draft.changeSignature, sure, urgent = team)) return
         if (key == null) {
-            scope.launch { SlengineApiClient.prepare(draft, s.settings, ready, fav) }
+            val job = scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    prepareRaw(draft, s.settings, ready, fav)
+                } finally {
+                    coroutineContext[Job]?.let(rawPending::remove)
+                }
+            }
+            rawPending.add(job)
+            job.start()
             return
         }
         val generation = early

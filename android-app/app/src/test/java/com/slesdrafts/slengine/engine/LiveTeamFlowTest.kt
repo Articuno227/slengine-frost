@@ -79,6 +79,30 @@ class LiveTeamFlowTest {
         assertNull(move.request)
     }
 
+    @Test fun resettingADraftCancelsObsoleteRawPrefetch() = runBlocking {
+        val start = now.copy(firstPick = TeamColor.BLUE)
+        val enemyNext = start.copy(bluePicks = listOf("COLT"))
+        state.value = state.value.copy(snapshot = start)
+        val entered = CompletableDeferred<Unit>()
+        val stopped = CompletableDeferred<Unit>()
+        var calls = 0
+        val engine = LiveTeamFlow(state, this, { false }, { _, _ -> local }, { _, _, _, _ -> ok },
+            { _, _, _, _ ->
+                try {
+                    calls++
+                    entered.complete(Unit)
+                    awaitCancellation()
+                } finally {
+                    stopped.complete(Unit)
+                }
+            })
+        engine.prepare(enemyNext, true)
+        entered.await()
+        engine.reset()
+        stopped.await()
+        assertEquals(1, calls)
+    }
+
     @Test fun badReplyNeverDisplacesALegalLocalDuo() = runBlocking {
         val engine = flow(this) { error("no forecast") }
         val move = engine.confirm(after)
