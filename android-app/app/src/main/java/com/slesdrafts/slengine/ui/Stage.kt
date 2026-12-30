@@ -128,7 +128,7 @@ fun DraftStage(
 private fun StageTeam(snap: DraftSnapshot, team: TeamColor, percent: Int?, history: List<PickHistoryEntry>, example: Boolean, onSlot: ((TeamColor, Int, Boolean) -> Unit)?) {
     val blue = team == TeamColor.BLUE
     val accent = if (blue) SlesColors.Blue else SlesColors.Red
-    val picks = if (blue) snap.bluePicks else snap.redPicks
+    val picks = if (blue) snap.shownBluePicks else snap.redPicks
     val bans = (if (blue) snap.blueBans else snap.redBans).ifEmpty { if (blue) snap.bans.take(3) else snap.bans.drop(3) }
     val numbers = snap.pickOrder.indices.filter { snap.pickOrder[it] == team }
     val turn = snap.currentTurnTeam == team && snap.phase != DraftPhase.BAN
@@ -159,7 +159,8 @@ private fun StageTeam(snap: DraftSnapshot, team: TeamColor, percent: Int?, histo
         }
         for (i in 0..2) {
             val key = picks.getOrNull(i)
-            val mine = blue && snap.myBlueSlot == i
+            val mine = blue && if (snap.phase == DraftPhase.FINISHED)
+                key != null && key == snap.ownLockedBrawler else snap.myBlueSlot == i
             val h = key?.let { k -> history.firstOrNull { it.team == team && it.brawlerKey == BrawlerCatalog.canonicalKey(k) } }
             Column(Modifier.weight(1f).fillMaxHeight().then(if (onSlot != null) Modifier.clickable { onSlot(team, i, false) } else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.BottomCenter) {

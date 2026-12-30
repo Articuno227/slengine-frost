@@ -2113,7 +2113,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
         c.restore()
 
         val snap = s.snapshot
-        val picks = (snap?.bluePicks ?: emptyList()).take(3) + (snap?.redPicks ?: emptyList()).take(3)
+        val picks = (snap?.shownBluePicks ?: emptyList()).take(3) + (snap?.redPicks ?: emptyList()).take(3)
         val byKey = s.pickHistory.associateBy { BrawlerCatalog.canonicalKey(it.brawlerKey) }
         val w = 86f
         val hints = hud.plan()?.rows.orEmpty()
@@ -2121,7 +2121,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
         picks.forEachIndexed { i, k ->
             val px = i * (w + 1.5f) + if (i > 2) 5f else 0f
             val own = i < 3
-            val me = own && snap?.myBlueSlot == i
+            val me = own && snap?.ownLockedBrawler?.let(BrawlerCatalog::canonicalKey) == BrawlerCatalog.canonicalKey(k)
             val pw = if (i == 5) 300f else w
             head(k, px, pw, 110f, 72f, .32f, w)
             plate(px, pw, 182f, 36f, if (me) white else if (own) blue else red)
@@ -2280,7 +2280,11 @@ internal class HudStyles(private val hud: FloatingHudView) {
                 }
             }
         }
-        snap.bluePicks.take(3).forEachIndexed { i, key -> note(i, key) }
+        // Final preparation may permute physical allies. Avoid attaching a historical
+        // grade to the wrong on-screen character if final assignments are unreadable.
+        (snap.finalBlueSlots ?: snap.bluePicks).take(3).forEachIndexed { i, key ->
+            key?.let { note(i, it) }
+        }
         snap.redPicks.take(3).forEachIndexed { i, key -> note(3 + i, key) }
 
         // At the right edge: everything that has no place of its own
