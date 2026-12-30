@@ -26,6 +26,8 @@ Empfehlungen für eigene Picks und Teammitglieder, Tipps zur Teamzusammenstellun
 
 Nur bestehende GET-API und Caching; keine zusätzlichen Abfragen in Intervallen, Massen- oder Hintergrundanfragen. Bei 429 stoppen, bei 503 fünf Minuten pausieren. Keine Werbung, Zahlungen, kostenpflichtigen Funktionen oder Spenden für Vorteile. Kein neues Tracking oder Hochladen von Screenshots.
 
+Aktive Drafts nutzen weiterhin GET-Anfragen an den Server. Identische erfolgreiche Antworten werden bis zu fünf Minuten im Arbeitsspeicher wiederverwendet (32 Einträge; nicht dauerhaft). Gespeichertes Profil und mitgelieferte oder zwischengespeicherte Erkennungsressourcen liegen auf dem Gerät. Manuelles Aktualisieren ersetzt automatische Nachfragen nach dem Match und Datenaktualisierungen im Hintergrund; der genaue Lobby-Elo ist vorübergehend nicht automatisch verfügbar. Keine automatische Aktualisierungsschleife.
+
 ## Urheberschaft und Support
 
 Inoffizieller Fork von [Slengine von Slesta](https://github.com/Slesta21/slengine-ios). Slengine-API von [slesdrafts.com](https://slesdrafts.com).

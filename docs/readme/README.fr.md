@@ -26,6 +26,8 @@ Recommandations pour soi et ses coéquipiers, conseils de composition, surcouche
 
 API GET et cache existants uniquement ; aucune interrogation périodique supplémentaire ni requête massive ou en arrière-plan. Arrêt en cas de 429 ; pause de cinq minutes en cas de 503. Pas de publicité, paiements, fonctions payantes ni dons en échange d’avantages. Aucun nouveau suivi ni envoi de captures.
 
+Les drafts actifs utilisent toujours les requêtes GET au serveur. Les réponses réussies identiques sont réutilisées en mémoire jusqu’à cinq minutes (32 entrées ; sans persistance). Le profil enregistré et les ressources de reconnaissance intégrées ou mises en cache sont stockés sur l’appareil. L’actualisation manuelle remplace les interrogations automatiques après match et les mises à jour en arrière-plan ; l’Elo exact du lobby est temporairement indisponible automatiquement. Pas de boucle d’actualisation automatique.
+
 ## Crédits et assistance
 
 Fork non officiel de [Slengine par Slesta](https://github.com/Slesta21/slengine-ios). API Slengine par [slesdrafts.com](https://slesdrafts.com).

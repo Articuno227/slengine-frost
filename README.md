@@ -26,6 +26,8 @@ Own and teammate recommendations, team composition advice, the Frost overlay and
 
 Existing GET API and caching only; no extra polling, bulk or background requests. Stop on 429; pause five minutes on 503. No ads, payments, paid features or donations for advantages. No new tracking or screenshot uploads.
 
+Active drafts still use server GETs. Identical successful responses are reused in memory for up to five minutes (32 entries; not persistent). The saved profile and bundled/cached recognition assets are stored on-device. Manual refresh replaces automatic post-match polling and background data refresh; exact lobby Elo is temporarily unavailable automatically. No automatic refresh loop.
+
 ## Credits and support
 
 Unofficial fork of [Slengine by Slesta](https://github.com/Slesta21/slengine-ios). Slengine API by [slesdrafts.com](https://slesdrafts.com).

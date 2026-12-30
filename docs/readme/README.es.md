@@ -26,6 +26,8 @@ Recomendaciones para ti y tus compañeros, sugerencias de composición de equipo
 
 Solo la API GET y la caché existentes; sin consultas periódicas adicionales, peticiones masivas ni en segundo plano. Detenerse ante 429; pausa de cinco minutos ante 503. Sin anuncios, pagos, funciones de pago ni donaciones a cambio de ventajas. Sin nuevo seguimiento ni subida de capturas.
 
+Los drafts activos siguen usando GET al servidor. Las respuestas exitosas idénticas se reutilizan en memoria durante un máximo de cinco minutos (32 entradas; sin persistencia). El perfil guardado y los recursos de reconocimiento incluidos o almacenados en caché se guardan en el dispositivo. La actualización manual sustituye las consultas automáticas tras la partida y la actualización de datos en segundo plano; el Elo exacto de la sala no está disponible automáticamente por ahora. Sin bucle de actualización automática.
+
 ## Créditos y soporte
 
 Fork no oficial de [Slengine de Slesta](https://github.com/Slesta21/slengine-ios). API de Slengine de [slesdrafts.com](https://slesdrafts.com).

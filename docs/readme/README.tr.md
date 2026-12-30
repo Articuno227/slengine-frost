@@ -26,6 +26,8 @@ Kendinize ve takım arkadaşlarınıza ayrı öneriler, takım kompozisyonu tavs
 
 Yalnızca mevcut GET API ve önbellek; ek periyodik sorgu, toplu veya arka plan isteği yok. 429’da dur, 503’te beş dakika bekle. Reklam, ödeme, ücretli özellik veya avantaj karşılığı bağış yok. Yeni takip veya ekran görüntüsü yükleme yok.
 
+Aktif seçim süreçleri sunucuya GET istekleri kullanmaya devam eder. Aynı başarılı yanıtlar bellekte beş dakikaya kadar yeniden kullanılır (32 kayıt; kalıcı değil). Kaydedilen profil ve yerleşik veya önbelleğe alınan tanıma kaynakları cihazda saklanır. Maç sonrası otomatik sorguların ve arka planda veri yenilemenin yerini manuel yenileme alır; kesin lobi Elo’su şimdilik otomatik olarak alınamaz. Otomatik yenileme döngüsü yoktur.
+
 ## Katkıda bulunanlar ve destek
 
 [Slesta’nın Slengine uygulamasının](https://github.com/Slesta21/slengine-ios) resmî olmayan çatalı. Slengine API: [slesdrafts.com](https://slesdrafts.com).

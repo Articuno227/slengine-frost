@@ -26,6 +26,8 @@ Osobne rekomendacje dla siebie i członków drużyny, porady dotyczące składu,
 
 Tylko istniejące API GET i pamięć podręczna; bez dodatkowego odpytywania, żądań masowych i w tle. Zatrzymanie przy 429, pięciominutowa przerwa przy 503. Bez reklam, płatności, płatnych funkcji i darowizn w zamian za korzyści. Bez nowego śledzenia ani przesyłania zrzutów ekranu.
 
+Aktywne drafty nadal korzystają z żądań GET do serwera. Identyczne udane odpowiedzi są ponownie wykorzystywane w pamięci przez maksymalnie pięć minut (32 wpisy; bez trwałego zapisu). Zapisany profil oraz wbudowane lub buforowane zasoby rozpoznawania są przechowywane na urządzeniu. Ręczne odświeżanie zastępuje automatyczne odpytywanie po meczu i aktualizacje danych w tle; dokładne Elo lobby jest tymczasowo niedostępne automatycznie. Bez automatycznej pętli odświeżania.
+
 ## Autorstwo i wsparcie
 
 Nieoficjalny fork [Slengine autorstwa Slesty](https://github.com/Slesta21/slengine-ios). API Slengine od [slesdrafts.com](https://slesdrafts.com).
