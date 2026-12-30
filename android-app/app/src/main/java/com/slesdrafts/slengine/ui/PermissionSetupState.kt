@@ -7,7 +7,8 @@ internal data class PermissionSetupState(
     val notificationsAllowed: Boolean = false,
     val notificationsAsked: Boolean = false,
     val notificationsDeferred: Boolean = false,
-    val notificationRationale: Boolean = false
+    val notificationRationale: Boolean = false,
+    val installAllowed: Boolean = false
 ) {
     val needsNotificationPermission: Boolean get() = runtimeNotifications && !notificationsAllowed
     val canChainNotification: Boolean get() = needsNotificationPermission && !notificationsAsked && !notificationsDeferred
