@@ -77,14 +77,18 @@ class GridScroll {
         private var now = ShortArray(0)
         private var lastRough = ShortArray(0)
         private var rough = ShortArray(0)
+        private var lastRoughValid = false
+        private var roughValid = false
 
         fun read(x0: Int, y0: Int, span: Int, n: Int, w: Int, h: Int, covered: List<NormRect>, luma: Luma) {
             if (size != n) {
                 size = n
                 last = ShortArray(n * COLS); now = ShortArray(n * COLS)
                 lastRough = ShortArray(n / R * COLS); rough = ShortArray(n / R * COLS)
+                lastRoughValid = false; roughValid = false
             }
             swap()
+            roughValid = false
             for (c in 0 until COLS) {
                 val x = x0 + (2 * c + 1) * span / (2 * COLS)
                 for (y in 0 until n) now[y * COLS + c] = (if (across) luma.at(y + y0, x) else luma.at(x, y + y0)).toShort()
@@ -96,17 +100,23 @@ class GridScroll {
                     val high = low + if (across) r.width else r.height
                     for (y in maxOf(0, (low * h).toInt() - 2 - y0)..minOf(n - 1, (high * h).toInt() + 2 - y0)) now[y * COLS + c] = -1
                 }
-                for (y in 0 until n / R) {
-                    var s = 0
-                    for (i in 0 until R) { val v = now[(y * R + i) * COLS + c]; if (v < 0) { s = -1; break }; s += v }
-                    rough[y * COLS + c] = if (s < 0) -1 else (s / R).toShort()
-                }
+            }
+        }
+
+        /** Most consecutive captures are still. Build these coarse rows only for a
+         * displacement search, and keep the validity with the buffer when swapping. */
+        private fun coarse(from: ShortArray, to: ShortArray) {
+            for (y in 0 until size / R) for (c in 0 until COLS) {
+                var s = 0
+                for (i in 0 until R) { val v = from[(y * R + i) * COLS + c]; if (v < 0) { s = -1; break }; s += v }
+                to[y * COLS + c] = if (s < 0) -1 else (s / R).toShort()
             }
         }
 
         fun swap() {
             last = now.also { now = last }
             lastRough = rough.also { rough = lastRough }
+            lastRoughValid = roughValid.also { roughValid = lastRoughValid }
         }
 
         fun measure(): Int {
@@ -114,6 +124,8 @@ class GridScroll {
             val still = cost(last, now, size, 0, 1, off)
             error = still
             if (still <= STILL || still == Float.MAX_VALUE) return 0
+            if (!lastRoughValid) { coarse(last, lastRough); lastRoughValid = true }
+            if (!roughValid) { coarse(now, rough); roughValid = true }
             val m = size / R
             var best = 0
             var low = Float.MAX_VALUE

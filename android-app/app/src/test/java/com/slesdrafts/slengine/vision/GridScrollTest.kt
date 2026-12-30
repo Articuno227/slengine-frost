@@ -40,6 +40,31 @@ class GridScrollTest {
         }
     }
 
+    /** Coarse rows may be deferred on still captures, but must refer to the current
+     * two samples when movement begins, including after an invalidated frame. */
+    @Test fun motionAfterRepeatedStillCaptures() {
+        val f = TestAssets.liveFrame("tablet-ban-class-brawlball-pinballdreams.jpg")
+        val s = GridScroll()
+        val window = listOf(NormRect(.7, .7, .3, .3))
+        var at = 0
+        s.next(f.width, f.height, area, window, luma(f, at, 100))
+        for (step in listOf(13, -7, 50, -41, 1)) {
+            repeat(8) {
+                assertEquals(0, s.next(f.width, f.height, area, window, luma(f, at, 100)))
+            }
+            at += step
+            assertEquals(step, s.next(f.width, f.height, area, window, luma(f, at, 100)))
+            assertEquals(at, s.total)
+            assertEquals(0, s.epoch)
+        }
+        s.reset()
+        val epoch = s.epoch
+        repeat(8) { assertEquals(0, s.next(f.width, f.height, area, window, luma(f, at, 100))) }
+        assertEquals(20, s.next(f.width, f.height, area, window, luma(f, at + 20, 100)))
+        assertEquals(at + 20, s.total)
+        assertEquals(epoch, s.epoch)
+    }
+
     @Test fun followsHorizontalSwipesWithAFixedWindow() {
         for (name in listOf("tablet-pick-class-brawlball-pinballdreams", "phone-wide-pick-brawlball-centerstage")) {
             val f = TestAssets.liveFrame("$name.jpg")
