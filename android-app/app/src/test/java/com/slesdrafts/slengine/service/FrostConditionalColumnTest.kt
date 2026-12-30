@@ -17,6 +17,7 @@ class FrostConditionalColumnTest {
         assertNull(columns.conditionalUnavailable)
         val teammate = requireNotNull(columns.teammates)
         assertEquals("Rico", teammate.names)
+        assertEquals(listOf("RICO"), teammate.keys)
         assertEquals(AdviceTiming.NEXT, teammate.timing)
         assertEquals(AdviceSource.LOCAL, teammate.source)
         assertTrue(teammate.conditional)
@@ -38,6 +39,8 @@ class FrostConditionalColumnTest {
         assertTrue(columns.conditionalOwn && columns.conditionalTeammate)
         assertEquals("Rico", columns.own?.names)
         assertEquals("Chuck", columns.teammates?.names)
+        assertEquals(listOf("RICO"), columns.own?.keys)
+        assertEquals(listOf("CHUCK"), columns.teammates?.keys)
         assertTrue(columns.own!!.conditional && columns.teammates!!.conditional)
         val unavailable = frostAdviceColumns(DraftAdvice(AdviceTurn.OPPONENT, conditionalNext =
             own.copy(slots = emptyList(), unavailable = NextLocalUnavailable.OWN_POOL_UNKNOWN)))
