@@ -20,11 +20,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.slesdrafts.slengine.model.BrawlerCatalog
 import com.slesdrafts.slengine.model.DraftPhase
 import com.slesdrafts.slengine.model.MapCatalog
 import com.slesdrafts.slengine.model.OverlayHudState
 import com.slesdrafts.slengine.service.CaptureWatch
 import com.slesdrafts.slengine.service.teamTip
+import com.slesdrafts.slengine.service.strictAdvice
 import com.slesdrafts.slengine.model.TeamColor
 import com.slesdrafts.slengine.update.AppUpdate
 
@@ -182,6 +184,8 @@ private fun LivePreview(state: OverlayHudState, onOverlay: () -> Unit, onBoard: 
 private fun TeamLiveStatus(state: OverlayHudState) {
     val snap = state.snapshot
     val tip = teamTip(state)
+    val conditional = if (state.strictLiveAdvice && !com.slesdrafts.slengine.engine.SlesdraftsApp.isBlocked)
+        strictAdvice(state).conditionalNext else null
     val detail = when {
         state.captureProblem != CaptureWatch.Problem.NONE -> t("Keine Aufnahme-Daten", "No screen capture data")
         state.readingMap || state.mapUnreadable -> t("Warte auf den Kartennamen", "Waiting for the map name")
@@ -190,6 +194,10 @@ private fun TeamLiveStatus(state: OverlayHudState) {
         snap.phase != DraftPhase.PICK -> t("Warte auf die Pick-Phase", "Waiting for the pick phase")
         !snap.fitsOrder -> t("Warte auf erkannte Picks", "Waiting for confirmed picks")
         tip != null -> "${tip.label}: ${tip.names}"
+        conditional != null && conditional.slots.isNotEmpty() ->
+            t("Nächster Team-Pick", "Next teammate pick") + " · " + t("FALLS FREI · LOKAL", "IF FREE · LOCAL") + ": " +
+                conditional.slots.joinToString(" + ") { BrawlerCatalog.displayName(it.key) }
+        conditional?.unavailable != null -> t(conditional.unavailable.de, conditional.unavailable.en)
         snap.currentTurnTeam == TeamColor.RED -> t("Noch kein Team-Vorschlag", "No team preview yet")
         snap.isMyOwnPickTurn && !snap.isDoublePickTurn -> t("Dein eigener Pick", "Your own pick")
         state.isEvaluating -> t("Warte auf die Auswertung", "Waiting for evaluation")
@@ -198,7 +206,7 @@ private fun TeamLiveStatus(state: OverlayHudState) {
     }
     Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(t("Team-Pick live", "Team pick live"), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Text(detail, color = if (tip != null && state.captureProblem == CaptureWatch.Problem.NONE) MaterialTheme.colorScheme.primary else SlesColors.TextSecondary,
+        Text(detail, color = if ((tip != null || conditional?.slots?.isNotEmpty() == true) && state.captureProblem == CaptureWatch.Problem.NONE) MaterialTheme.colorScheme.primary else SlesColors.TextSecondary,
             fontSize = 13.sp, lineHeight = 18.sp)
     }
 }

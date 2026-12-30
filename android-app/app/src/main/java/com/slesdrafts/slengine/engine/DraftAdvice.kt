@@ -36,7 +36,10 @@ internal data class DraftAdvice(
     val next: AdviceGroup? = null,
     val rankedEntries: List<RankedAdvice> = emptyList(),
     /** Optional alternative for the player's confirmed single turn, independent of the server list. */
-    val personalOwn: PersonalPick? = null
+    val personalOwn: PersonalPick? = null,
+    /** Known-board-only candidate while an opponent has not yet chosen. Separate from
+     * observed-next and confirmed results; never used as a server rank or promoted on lock. */
+    val conditionalNext: ConditionalNextAdvice? = null
 )
 
 /** Compute account/favorites only if a request really applies the owner's filters. Reuse within one state. */
@@ -176,11 +179,30 @@ private fun matchesComing(now: DraftSnapshot, next: DraftSnapshot): Boolean {
     return added.singleOrNull() == hovering
 }
 
+/** Validate even a cached local result against the *current* known board. */
+private fun verifiedConditional(board: DraftSnapshot, candidate: ConditionalNextAdvice?): ConditionalNextAdvice? {
+    val turn = board.upcomingTeammateTurn() ?: return null
+    if (candidate == null || candidate.boardSignature != board.changeSignature || candidate.turn != turn)
+        return null
+    if (candidate.slots.isEmpty()) return candidate.takeIf { it.unavailable != null }
+    val known = (board.bluePicks + board.redPicks + board.bans + board.blueBans + board.redBans +
+        listOfNotNull(board.hoveringRed)).map(BrawlerCatalog::canonicalKey).toSet()
+    val keys = candidate.slots.map { BrawlerCatalog.canonicalKey(it.key) }
+    if (candidate.unavailable != null || keys.size != turn.blueSlots.size ||
+        keys.distinct().size != keys.size || keys.any { it in known || BrawlerCatalog.info(it) == null } ||
+        candidate.slots.any { it.role != AdviceRole.TEAMMATE || it.blueSlot != turn.blueSlots.singleOrNull() })
+        return null
+    return candidate
+}
+
 /**
  * UI-facing contract. Current server ranking, current advice and observed-next advice are separate.
  * Call once per published state. A local/next result never supplies a current score or overwrites the rankings.
  */
-internal fun classifyDraftAdvice(state: OverlayHudState): DraftAdvice {
+internal fun classifyDraftAdvice(
+    state: OverlayHudState,
+    nextLocal: (DraftSnapshot, SlengineSettings) -> ConditionalNextAdvice? = RankedTable::nextTeammate
+): DraftAdvice {
     val now = state.snapshot ?: return DraftAdvice(AdviceTurn.UNKNOWN)
     val target = targets(now)
     if (state.readingMap || state.mapUnreadable || state.captureProblem != CaptureWatch.Problem.NONE ||
@@ -213,5 +235,7 @@ internal fun classifyDraftAdvice(state: OverlayHudState): DraftAdvice {
             if (settings.useAccountFamiliarity) state.account?.familiarity?.score(key) ?: 0.0 else 0.0
         }
     } else null
-    return DraftAdvice(target.turn, ranked?.evaluation, current, next, ranked?.entries.orEmpty(), personal)
+    val conditional = if (target.turn == AdviceTurn.OPPONENT && next == null)
+        verifiedConditional(now, nextLocal(now, settings)) else null
+    return DraftAdvice(target.turn, ranked?.evaluation, current, next, ranked?.entries.orEmpty(), personal, conditional)
 }

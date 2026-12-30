@@ -20,6 +20,7 @@ import com.slesdrafts.slengine.engine.AdviceSource
 import com.slesdrafts.slengine.engine.AdviceTiming
 import com.slesdrafts.slengine.engine.AdviceTurn
 import com.slesdrafts.slengine.engine.DraftAdvice
+import com.slesdrafts.slengine.engine.NextLocalUnavailable
 import com.slesdrafts.slengine.engine.RoleCoverage
 import com.slesdrafts.slengine.engine.TeamPlan
 import com.slesdrafts.slengine.engine.teamPlan
@@ -122,12 +123,16 @@ internal fun frostGlassFill(color: Int, glass: Int): Int {
 private fun String.singleFrostLine() = replace('\n', ' ').replace('\r', ' ').replace('\t', ' ').trim()
 
 /** Independent display roles. A known current answer wins over a next forecast for that role. */
-internal data class FrostAdviceColumn(val role: AdviceRole, val names: String, val timing: AdviceTiming, val source: AdviceSource, val personal: Boolean = false) {
+internal data class FrostAdviceColumn(val role: AdviceRole, val names: String, val timing: AdviceTiming, val source: AdviceSource,
+                                     val personal: Boolean = false, val conditional: Boolean = false) {
     val provisional: Boolean get() = timing == AdviceTiming.NEXT || source != AdviceSource.SERVER
 }
-internal data class FrostAdviceColumns(val own: FrostAdviceColumn?, val teammates: FrostAdviceColumn?, val unknown: FrostAdviceColumn?)
+internal data class FrostAdviceColumns(val own: FrostAdviceColumn?, val teammates: FrostAdviceColumn?, val unknown: FrostAdviceColumn?,
+                                      val conditionalTeammate: Boolean = false,
+                                      val conditionalUnavailable: NextLocalUnavailable? = null)
 
 internal fun frostAdviceColumns(advice: DraftAdvice): FrostAdviceColumns {
+    val conditional = advice.conditionalNext?.takeIf { advice.current == null && advice.next == null }
     fun forRole(role: AdviceRole): FrostAdviceColumn? {
         if (role == AdviceRole.OWN) advice.personalOwn?.let {
             return FrostAdviceColumn(role, BrawlerCatalog.displayName(it.ranked.recommendation.key),
@@ -139,9 +144,16 @@ internal fun frostAdviceColumns(advice: DraftAdvice): FrostAdviceColumns {
             if (names.isEmpty()) return null
             return FrostAdviceColumn(role, names.joinToString(" + "), group.timing, group.source)
         }
-        return from(advice.current) ?: from(advice.next)
+        return from(advice.current) ?: from(advice.next) ?: conditional
+            ?.takeIf { role == AdviceRole.TEAMMATE && it.slots.isNotEmpty() }
+            ?.let {
+                FrostAdviceColumn(role, it.slots.joinToString(" + ") { slot -> BrawlerCatalog.displayName(slot.key) },
+                    AdviceTiming.NEXT, AdviceSource.LOCAL, conditional = true)
+            }
     }
-    return FrostAdviceColumns(forRole(AdviceRole.OWN), forRole(AdviceRole.TEAMMATE), forRole(AdviceRole.UNKNOWN))
+    return FrostAdviceColumns(forRole(AdviceRole.OWN), forRole(AdviceRole.TEAMMATE), forRole(AdviceRole.UNKNOWN),
+        conditionalTeammate = conditional != null,
+        conditionalUnavailable = conditional?.unavailable)
 }
 
 /**
@@ -432,7 +444,8 @@ internal class HudStyles(private val hud: FloatingHudView) {
     private fun frostPlanLine(plan: TeamPlan): String? {
         val step = plan.current ?: plan.next ?: return null
         if (!step.hasCompositionEvidence) return null
-        val phase = (if (step.timing == AdviceTiming.NEXT) "NEXT" else "NOW") + when (step.source) {
+        val phase = if (step.knownBoardOnly) tx("FALLS FREI · LOKAL", "IF FREE · LOCAL")
+        else (if (step.timing == AdviceTiming.NEXT) "NEXT" else "NOW") + when (step.source) {
             AdviceSource.SERVER -> ""
             AdviceSource.LOCAL -> " · LOCAL"
             AdviceSource.RETAINED_SERVER_PAIR -> " · PAIR"
@@ -466,6 +479,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
     }
 
     private fun adviceStage(column: FrostAdviceColumn): String {
+        if (column.conditional) return tx("FALLS FREI · LOKAL", "IF FREE · LOCAL")
         val whenText = if (column.timing == AdviceTiming.NEXT) "NEXT" else "NOW"
         return when (column.source) {
             AdviceSource.SERVER -> if (column.personal) "$whenText · PERSONAL" else whenText

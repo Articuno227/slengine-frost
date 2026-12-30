@@ -35,7 +35,9 @@ internal data class TeamPlanStep(
     val reasons: List<String>,
     val personalReason: PersonalPickReason? = null,
     /** Only set when the current classifier establishes a shared turn, but one assignment is missing. */
-    val incompletePair: Boolean = false
+    val incompletePair: Boolean = false,
+    /** Conditional on still being available after the unobserved remaining enemy picks. */
+    val knownBoardOnly: Boolean = false
 ) {
     val provisional: Boolean get() = timing == AdviceTiming.NEXT || source != AdviceSource.SERVER
     val ownershipUnknown: Boolean get() = slots.any { it.role == AdviceRole.UNKNOWN }
@@ -67,7 +69,12 @@ internal fun DraftAdvice.teamPlan(board: DraftSnapshot): TeamPlan? {
             it.boardSignature == board.changeSignature
     }
     val later = next?.takeIf { it.timing == AdviceTiming.NEXT && it.boardSignature != board.changeSignature }
-    if (present == null && later == null) return null
+    val conditional = conditionalNext?.takeIf {
+        later == null && board.currentTurnTeam == TeamColor.RED &&
+            it.boardSignature == board.changeSignature && it.turn == board.upcomingTeammateTurn() &&
+            it.slots.isNotEmpty()
+    }
+    if (present == null && later == null && conditional == null) return null
 
     val locked = board.bluePicks.map { BrawlerCatalog.canonicalKey(it) }.map {
         TeamPlanMember(it, BrawlerCatalog.info(it)?.role)
@@ -100,5 +107,9 @@ internal fun DraftAdvice.teamPlan(board: DraftSnapshot): TeamPlan? {
                 (group.own == null || group.teammates.isEmpty()))
     }
 
-    return TeamPlan(locked, present?.let { step(it, true) }, later?.let { step(it, false) })
+    val nextStep = later?.let { step(it, false) } ?: conditional?.let {
+        TeamPlanStep(AdviceSource.LOCAL, AdviceTiming.NEXT, it.boardSignature, it.slots.map(::pick),
+            emptyList(), knownBoardOnly = true)
+    }
+    return TeamPlan(locked, present?.let { step(it, true) }, nextStep)
 }
