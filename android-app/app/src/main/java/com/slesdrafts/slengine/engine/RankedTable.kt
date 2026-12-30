@@ -145,6 +145,8 @@ internal class RankedTable private constructor(
 
     companion object {
         @Volatile private var table: RankedTable? = null
+        internal val active: RankedTable? get() = table
+
         private data class NextMemo(
             val table: RankedTable?, val signature: String, val hover: String?,
             val blueBans: List<String>, val redBans: List<String>, val model: String, val day: LocalDate,
