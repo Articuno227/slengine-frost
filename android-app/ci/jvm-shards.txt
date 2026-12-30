@@ -1,0 +1,18 @@
+# Exact HudStylesTest methods with measured long execution times, CI run 52803002255.
+# Everything not listed here (including future tests) belongs to debug-rest.
+debug-hud-a quickSelection
+debug-hud-a everyChangeEndsCleanE
+debug-hud-a everyChangeEndsCleanC
+debug-hud-a everyChangeEndsCleanB
+debug-hud-a tapThrough
+debug-hud-a chaosStrategist
+debug-hud-a resultGrows
+debug-hud-a chaosDock
+debug-hud-b everyChangeEndsCleanF
+debug-hud-b everyChangeEndsCleanD
+debug-hud-b everyChangeEndsCleanA
+debug-hud-b figuresAndNames
+debug-hud-b chaosClassic
+debug-hud-b chaosCards
+debug-hud-b blends
+debug-hud-b chaosRail

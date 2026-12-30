@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.testing.Test
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -69,6 +71,34 @@ android {
         jniLibs.useLegacyPackaging = true
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+}
+
+// The full JVM lane runs the expensive HUD methods in two separate hosted jobs.
+// Exact filters keep new methods/classes in debug-rest; ordinary/local/fast CI
+// invocations without -PfrostJvmShard are unchanged. Release is never filtered.
+providers.gradleProperty("frostJvmShard").orNull?.let { shard ->
+    val shardedGroups = setOf("debug-hud-a", "debug-hud-b")
+    require(shard == "debug-rest" || shard in shardedGroups) { "Unknown JVM shard: $shard" }
+    val hudClass = "com.slesdrafts.slengine.ui.HudStylesTest"
+    val plan = rootProject.file("ci/jvm-shards.txt").readLines()
+        .map { it.substringBefore('#').trim() }.filter { it.isNotEmpty() }
+        .map { line ->
+            val columns = line.split(Regex("\\s+"))
+            require(columns.size == 2 && columns[0] in shardedGroups &&
+                Regex("[A-Za-z][A-Za-z0-9_]*").matches(columns[1])) { "Invalid JVM shard entry: $line" }
+            columns[0] to "$hudClass.${columns[1]}"
+        }
+    require(plan.map { it.second }.distinct().size == plan.size)
+    require(shardedGroups.all { group -> plan.any { it.first == group } })
+    tasks.withType<Test>().configureEach {
+        if (name == "testDebugUnitTest") {
+            filter {
+                if (shard == "debug-rest") plan.forEach { excludeTestsMatching(it.second) }
+                else plan.filter { it.first == shard }.forEach { includeTestsMatching(it.second) }
+                setFailOnNoMatchingTests(true)
+            }
         }
     }
 }

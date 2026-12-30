@@ -15,9 +15,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  unit-tests:
-    name: JVM unit tests
+  unit-test-shards:
+    name: JVM test shard (${{ matrix.shard }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [debug-rest, debug-hud-a, debug-hud-b, release]
     permissions:
       contents: read
 
@@ -48,14 +52,56 @@ jobs:
 
       - name: Run JVM unit tests
         working-directory: android-app
-        run: gradle :app:testReleaseUnitTest testDebugUnitTest --no-daemon --stacktrace
+        env:
+          FROST_JVM_SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          case "$FROST_JVM_SHARD" in
+            release) gradle :app:testReleaseUnitTest --no-daemon --stacktrace ;;
+            debug-rest|debug-hud-a|debug-hud-b)
+              gradle :app:testDebugUnitTest "-PfrostJvmShard=$FROST_JVM_SHARD" --no-daemon --stacktrace ;;
+            *) exit 2 ;;
+          esac
 
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@v4
         with:
+          name: Slengine-Android-Tests-${{ matrix.shard }}
+          path: |
+            android-app/app/build/reports/tests/
+            android-app/app/build/test-results/
+          if-no-files-found: error
+          retention-days: 14
+
+  # Keep the original gate job ID/name for owner-preview polling and public release.
+  unit-tests:
+    name: JVM unit tests
+    needs: [unit-test-shards]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download every shard report
+        uses: actions/download-artifact@v4
+        with:
+          pattern: Slengine-Android-Tests-*
+          path: jvm-artifacts
+      - name: Verify all shards and complete coverage
+        env:
+          SHARDS_RESULT: ${{ needs.unit-test-shards.result }}
+        run: |
+          set -euo pipefail
+          test "$SHARDS_RESULT" = success
+          python3 android-app/ci/check-jvm-shards.py jvm-artifacts
+      - name: Upload combined test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
           name: Slengine-Android-Tests
-          path: android-app/app/build/reports/tests/
+          path: jvm-artifacts/
           if-no-files-found: ignore
           retention-days: 14
 
