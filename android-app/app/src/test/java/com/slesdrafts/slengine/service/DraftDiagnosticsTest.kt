@@ -111,6 +111,18 @@ class DraftDiagnosticsTest {
         assertTrue(d.report(), d.report().contains("first current answer local=0, evaluated=1"))
     }
 
+    @Test fun duplicateCrossTeamOrBannedPickDoesNotStartLatencyClock() {
+        val d = DraftDiagnostics()
+        val r = d.start(100)
+        val previous = before.copy(firstPick = TeamColor.BLUE, bluePicks = listOf("COLT"))
+        val invalid = previous.copy(redPicks = listOf("COLT", "RICO"))
+        val oneRed = previous.copy(redPicks = listOf("RICO"))
+        d.accepted(r, oneRed, invalid, 105, 110, 112)
+        val banned = before.copy(bans = listOf("COLT"))
+        d.accepted(r, banned, banned.copy(redPicks = listOf("COLT")), 115, 120, 122)
+        assertTrue(d.report(), d.report().contains("Single accepted pick leading to blue: 0"))
+    }
+
     @Test fun strictTimingCountsOnlyVerifiedActionableAdvice() {
         val d = DraftDiagnostics()
         val r = d.start(100)

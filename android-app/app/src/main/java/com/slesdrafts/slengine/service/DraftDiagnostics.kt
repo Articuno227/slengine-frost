@@ -170,24 +170,12 @@ internal class DraftDiagnostics(private val capacity: Int = 64, private val samp
         pendingFrame = arrived
         acceptedFrameToHandler.add(entry - arrived)
         singleBlueConfirmations++
-        event(completedAt, "accepted-single-pick-to-blue", context(after))
+        event(completedAt, "accepted-single-pick-to-blue")
     }
 
-    private fun legalSingleLock(a: DraftSnapshot, b: DraftSnapshot): Boolean {
-        val old: List<String>
-        val next: List<String>
-        when (a.currentTurnTeam) {
-            TeamColor.BLUE -> { if (a.redPicks != b.redPicks) return false; old = a.bluePicks; next = b.bluePicks }
-            TeamColor.RED -> { if (a.bluePicks != b.bluePicks) return false; old = a.redPicks; next = b.redPicks }
-            null -> return false
-        }
-        if (next.size != old.size + 1) return false
-        // Second slot can appear first during a pair, so insertion is legal. Never accept replacement.
-        return (next.dropLast(1) == old || old.isNotEmpty() &&
-            a.pickOrder.getOrNull(a.totalPicks - 1) == a.currentTurnTeam &&
-            next.last() == old.last() && next.dropLast(2) == old.dropLast(1)) &&
-            next.distinct().size == next.size
-    }
+    /** Use the production board transition validator; the observed player slot may be corrected in the same frame. */
+    private fun legalSingleLock(a: DraftSnapshot, b: DraftSnapshot): Boolean =
+        a.copy(myBlueSlot = b.myBlueSlot).leadsToTeam(b)
 
     private fun context(s: DraftSnapshot?): Context = when {
         s == null -> Context.NO_DRAFT
