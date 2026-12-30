@@ -1,11 +1,8 @@
 package com.slesdrafts.slengine.ui
 
 import kotlinx.coroutines.launch
-import androidx.compose.ui.graphics.SweepGradientShader
-import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.animation.core.LinearEasing
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -36,6 +33,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
@@ -139,7 +136,7 @@ internal fun UpdateWindow(u: AppUpdate, moves: Boolean, actions: MainActions) {
 }
 
 /**
- * The coloured ring of the logo is the progress: it closes from the top, its colours travel, and it changes between rounded
+ * The Frost accent ring is the progress: it closes from the top, and it changes between rounded
  * square and circle all the time. In the new version it settles into the logo again and a tick pops up.
  */
 @Composable
@@ -164,7 +161,9 @@ private fun Ring(u: AppUpdate, part: () -> Float, moves: Boolean) {
     }
     val run = if (moves && (u.busy || work.isRunning)) rememberInfiniteTransition(label = "ring") else null
     val circle = run?.animateFloat(0f, 1f, infiniteRepeatable(tween(900, delayMillis = 150, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "form")
-    val turn = run?.animateFloat(0f, 360f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "colours")
+    val accent = MaterialTheme.colorScheme.primary
+    val onAccent = MaterialTheme.colorScheme.onPrimary
+    val logoBackground = SlesColors.FrostDeep
     Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(92.dp)) {
             val on = work.value
@@ -172,32 +171,26 @@ private fun Ring(u: AppUpdate, part: () -> Float, moves: Boolean) {
             val w = (1.8f + 4.2f * on.coerceIn(0f, 1f)).dp.toPx()
             val side = size.minDimension - w
             val path = ringPath(Offset(w / 2, w / 2), side, side * (LOGO_CORNER + (0.5f - LOGO_CORNER) * form).coerceIn(0.1f, 0.5f))
-            drawPath(path, Color.Black)
-            // Times "on": the colours come to rest where the logo has them, without a jump.
-            val colours = object : ShaderBrush() {
-                override fun createShader(size: Size) = SweepGradientShader(center, LogoColors).apply {
-                    setLocalMatrix(android.graphics.Matrix().apply { setRotate((turn?.value ?: 0f) * on, center.x, center.y) })
-                }
-            }
+            drawPath(path, logoBackground)
             val closed = if (done || !u.busy) 1f else part()
-            if (closed >= 0.999f) drawPath(path, colours, style = Stroke(w))
+            if (closed >= 0.999f) drawPath(path, accent, style = Stroke(w))
             else {
                 drawPath(path, SlesColors.HairlineStrong, style = Stroke(w))
                 val m = PathMeasure().apply { setPath(path, false) }
                 val now = Path().also { m.getSegment(0f, m.length * closed, it, true) }
-                if (closed > 0f) drawPath(now, colours, style = Stroke(w, cap = StrokeCap.Round))
+                if (closed > 0f) drawPath(now, accent, style = Stroke(w, cap = StrokeCap.Round))
             }
         }
-        SMark(64.dp, false)
+        FrostMark(78.dp, accent)
         if (done) Box(
-            Modifier.align(Alignment.BottomEnd).size(32.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.clip(CircleShape).background(SlesColors.TextPrimary),
+            Modifier.align(Alignment.BottomEnd).size(32.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.clip(CircleShape).background(accent),
             contentAlignment = Alignment.Center
         ) {
             Canvas(Modifier.size(17.dp)) {
                 val all = Path().apply { moveTo(size.width * 0.1f, size.height * 0.54f); lineTo(size.width * 0.4f, size.height * 0.82f); lineTo(size.width * 0.92f, size.height * 0.22f) }
                 val m = PathMeasure().apply { setPath(all, false) }
                 val now = Path().also { m.getSegment(0f, m.length * tick.value, it, true) }
-                if (tick.value > 0f) drawPath(now, Color.Black, style = Stroke(3.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                if (tick.value > 0f) drawPath(now, onAccent, style = Stroke(3.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
         }
     }
