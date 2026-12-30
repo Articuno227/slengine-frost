@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Developer feedback only; not a release verification or a build/sign/publish command.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+profile="${1:-smoke}"
+if [[ $# -gt 2 || ( $# -eq 2 && "$2" != --dry-run ) ]]; then
+  echo "Usage: $0 {smoke|core|ui|vision} [--dry-run]" >&2
+  exit 2
+fi
+pkg=com.slesdrafts.slengine
+smoke=(
+  "$pkg.engine.DraftAdviceTest"
+  "$pkg.engine.StrictAdviceAdapterTest"
+  "$pkg.engine.LiveTeamFlowTest"
+  "$pkg.engine.TeamPlanTest"
+  "$pkg.engine.PersonalPickPolicyTest"
+  "$pkg.model.FrostOverlayDefaultsTest"
+  "$pkg.service.DraftDiagnosticsTest"
+  "$pkg.ui.FrostIdleHudTest"
+  "$pkg.ui.FrostAppearanceTest"
+  "$pkg.ui.PermissionSetupStateTest"
+  "$pkg.ui.PermissionSetupScreenTest"
+  "$pkg.ui.HudStylesTest.frost*"
+  "$pkg.ui.HudStylesTest.pipSearchWithDefaultGridMarksEndsAtRest"
+  "$pkg.ui.HudStylesTest.floatingMenuKeepsStyleAndUsesSecondButtonForMinimizeWithoutTogglingTapThrough"
+  "$pkg.ui.MainScreenShotTest.teamPreviewFrontDoor"
+  "$pkg.ui.MainScreenShotTest.frostPreviewShowsSelectableStyle"
+  "$pkg.ui.MainScreenShotTest.lessComfortablePickerShowsSelectedCount"
+  "$pkg.vision.FeatureVectorParityTest"
+)
+case "$profile" in
+  smoke) tests=("${smoke[@]}");;
+  core) tests=("${smoke[@]}" "$pkg.engine.*" "$pkg.model.*" "$pkg.service.*" "$pkg.update.*" "$pkg.relay.*");;
+  ui) tests=("${smoke[@]}" "$pkg.ui.MainScreenShotTest" "$pkg.ui.MarkMotionTest" "$pkg.ui.PreviewSizeTest" "$pkg.ui.NothingOldTest" "$pkg.ui.HudStylesTest.quickSelection");;
+  vision) tests=("${smoke[@]}" "$pkg.vision.*");;
+  *) echo "Unknown profile: $profile (choose smoke, core, ui, vision)" >&2; exit 2;;
+esac
+args=(gradle :app:testDebugUnitTest --no-daemon --stacktrace)
+for test in "${tests[@]}"; do args+=(--tests "$test"); done
+printf 'FAST (%s) — developer feedback only, no APK or release approval.\n' "$profile"
+printf '%q ' "${args[@]}"; printf '\n'
+if [[ "${2:-}" = --dry-run ]]; then exit 0; fi
+exec "${args[@]}"

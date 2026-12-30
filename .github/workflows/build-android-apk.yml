@@ -3,6 +3,9 @@ name: DraftCue Android
 on:
   workflow_dispatch:
   push:
+    # Dedicated dev/fast branches carry their own test-only lane.
+    branches-ignore:
+      - 'dev/fast/**'
     paths:
       - 'android-app/**'
       - '.github/workflows/build-android-apk.yml'
