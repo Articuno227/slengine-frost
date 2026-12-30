@@ -71,7 +71,7 @@ internal fun DraftAdvice.teamPlan(board: DraftSnapshot): TeamPlan? {
     val later = next?.takeIf { it.timing == AdviceTiming.NEXT && it.boardSignature != board.changeSignature }
     val conditional = conditionalNext?.takeIf {
         later == null && board.currentTurnTeam == TeamColor.RED &&
-            it.boardSignature == board.changeSignature && it.turn == board.upcomingTeammateTurn() &&
+            it.boardSignature == board.changeSignature && it.turn == board.upcomingAlliedTurn() &&
             it.slots.isNotEmpty()
     }
     if (present == null && later == null && conditional == null) return null

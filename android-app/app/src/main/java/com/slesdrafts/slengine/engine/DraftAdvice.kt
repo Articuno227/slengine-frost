@@ -180,8 +180,9 @@ private fun matchesComing(now: DraftSnapshot, next: DraftSnapshot): Boolean {
 }
 
 /** Validate even a cached local result against the *current* known board. */
-private fun verifiedConditional(board: DraftSnapshot, candidate: ConditionalNextAdvice?): ConditionalNextAdvice? {
-    val turn = board.upcomingTeammateTurn() ?: return null
+private fun verifiedConditional(board: DraftSnapshot, candidate: ConditionalNextAdvice?,
+                                ownPool: ConditionalOwnPool): ConditionalNextAdvice? {
+    val turn = board.upcomingAlliedTurn() ?: return null
     if (candidate == null || candidate.boardSignature != board.changeSignature || candidate.turn != turn)
         return null
     if (candidate.slots.isEmpty()) return candidate.takeIf { it.unavailable != null }
@@ -189,8 +190,13 @@ private fun verifiedConditional(board: DraftSnapshot, candidate: ConditionalNext
         listOfNotNull(board.hoveringRed)).map(BrawlerCatalog::canonicalKey).toSet()
     val keys = candidate.slots.map { BrawlerCatalog.canonicalKey(it.key) }
     if (candidate.unavailable != null || keys.size != turn.blueSlots.size ||
-        keys.distinct().size != keys.size || keys.any { it in known || BrawlerCatalog.info(it) == null } ||
-        candidate.slots.any { it.role != AdviceRole.TEAMMATE || it.blueSlot != turn.blueSlots.singleOrNull() })
+        keys.distinct().size != keys.size || keys.any { it in known || BrawlerCatalog.info(it) == null })
+        return null
+    val own = candidate.slots.filter { it.role == AdviceRole.OWN }
+    val mates = candidate.slots.filter { it.role == AdviceRole.TEAMMATE }
+    if (own.size != (if (turn.ownSlot == null) 0 else 1)) return null
+    if (own.any { it.blueSlot != turn.ownSlot || !ownPool.permits(it.key) } ||
+        mates.size != turn.teammateSlots.size || mates.any { it.blueSlot != turn.teammateSlots.singleOrNull() })
         return null
     return candidate
 }
@@ -201,7 +207,7 @@ private fun verifiedConditional(board: DraftSnapshot, candidate: ConditionalNext
  */
 internal fun classifyDraftAdvice(
     state: OverlayHudState,
-    nextLocal: (DraftSnapshot, SlengineSettings) -> ConditionalNextAdvice? = RankedTable::nextTeammate
+    nextLocal: (DraftSnapshot, SlengineSettings, ConditionalOwnPool) -> ConditionalNextAdvice? = RankedTable::nextAllied
 ): DraftAdvice {
     val now = state.snapshot ?: return DraftAdvice(AdviceTurn.UNKNOWN)
     val target = targets(now)
@@ -235,7 +241,13 @@ internal fun classifyDraftAdvice(
             if (settings.useAccountFamiliarity) state.account?.familiarity?.score(key) ?: 0.0 else 0.0
         }
     } else null
-    val conditional = if (target.turn == AdviceTurn.OPPONENT && next == null)
-        verifiedConditional(now, nextLocal(now, settings)) else null
+    val conditional = if (target.turn == AdviceTurn.OPPONENT && next == null) {
+        val upcoming = now.upcomingAlliedTurn()
+        if (upcoming == null) null else {
+            val pool = if (upcoming.ownSlot == null) ConditionalOwnPool.Unrestricted
+                else ConditionalOwnPool.from(settings, state.account)
+            verifiedConditional(now, nextLocal(now, settings, pool), pool)
+        }
+    } else null
     return DraftAdvice(target.turn, ranked?.evaluation, current, next, ranked?.entries.orEmpty(), personal, conditional)
 }

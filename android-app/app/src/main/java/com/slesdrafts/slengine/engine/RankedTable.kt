@@ -24,10 +24,11 @@ internal class RankedTable private constructor(
         return suggestKnown(d, map, if (d.isDoublePickTurn) 2 else 1, d.bans)
     }
 
-    /** A conditional next teammate hint is scored on the actually known board only. It
+    /** A conditional next allied hint is scored on the actually known board only. It
      * remains a local candidate, never a confirmed evaluation of the unknown enemy picks. */
-    fun suggestNextTeammate(d: DraftSnapshot, today: LocalDate): ConditionalNextAdvice? {
-        val turn = d.upcomingTeammateTurn() ?: return null
+    fun suggestNextAllied(d: DraftSnapshot, today: LocalDate,
+                          ownPool: ConditionalOwnPool = ConditionalOwnPool.Unrestricted): ConditionalNextAdvice? {
+        val turn = d.upcomingAlliedTurn() ?: return null
         fun unavailable(reason: NextLocalUnavailable) =
             ConditionalNextAdvice(d.changeSignature, turn, unavailable = reason)
         if (today >= expiry) return unavailable(NextLocalUnavailable.EXPIRED)
@@ -46,15 +47,35 @@ internal class RankedTable private constructor(
         val knownBans = (d.bans + d.blueBans + d.redBans).map(BrawlerCatalog::canonicalKey).toSet()
         if (locked.any { it in knownBans })
             return unavailable(NextLocalUnavailable.INSUFFICIENT)
-        val picks = suggestKnown(d, map, turn.blueSlots.size, exclusions)
-        if (picks.size != turn.blueSlots.size) return unavailable(NextLocalUnavailable.INSUFFICIENT)
-        val slots = picks.map { key ->
-            AdviceSlot(key, AdviceRole.TEAMMATE, turn.blueSlots.singleOrNull())
+        val ownSlot = turn.ownSlot
+        if (ownSlot == null) {
+            // Existing teammate-only behavior stays unchanged and ignores the owner's pool.
+            val picks = suggestKnown(d, map, turn.blueSlots.size, exclusions)
+            if (picks.size != turn.blueSlots.size) return unavailable(NextLocalUnavailable.INSUFFICIENT)
+            return ConditionalNextAdvice(d.changeSignature, turn, picks.map {
+                AdviceSlot(it, AdviceRole.TEAMMATE, turn.blueSlots.singleOrNull())
+            })
         }
-        return ConditionalNextAdvice(d.changeSignature, turn, slots)
+        if (ownPool == ConditionalOwnPool.Unavailable) return unavailable(NextLocalUnavailable.OWN_POOL_UNKNOWN)
+        if (ownPool is ConditionalOwnPool.Eligible && ownPool.keys.isEmpty())
+            return unavailable(NextLocalUnavailable.NO_ELIGIBLE_OWN)
+        if (turn.blueSlots.size == 1) {
+            val key = suggestKnown(d, map, 1, exclusions, ownPool).singleOrNull()
+                ?: return unavailable(NextLocalUnavailable.NO_ELIGIBLE_OWN)
+            return ConditionalNextAdvice(d.changeSignature, turn, listOf(AdviceSlot(key, AdviceRole.OWN, ownSlot)))
+        }
+        // A mixed double pick must be a legal pair, not two independent best picks.
+        // Score all eligible own/mate combinations once per memoized known board.
+        val pair = suggestMixed(d, map, exclusions, ownPool)
+            ?: return unavailable(NextLocalUnavailable.NO_ELIGIBLE_OWN)
+        return ConditionalNextAdvice(d.changeSignature, turn, listOf(
+            AdviceSlot(pair.first, AdviceRole.OWN, ownSlot),
+            AdviceSlot(pair.second, AdviceRole.TEAMMATE, turn.teammateSlots.single())
+        ))
     }
 
-    private fun suggestKnown(d: DraftSnapshot, map: Int, count: Int, exclusions: List<String>): List<String> {
+    private fun suggestKnown(d: DraftSnapshot, map: Int, count: Int, exclusions: List<String>,
+                             ownPool: ConditionalOwnPool = ConditionalOwnPool.Unrestricted): List<String> {
         fun id(key: String) = ids[BrawlerCatalog.canonicalKey(key)]
         val team = d.bluePicks.mapNotNull(::id).toMutableList()
         val enemy = d.redPicks.mapNotNull(::id)
@@ -67,7 +88,7 @@ internal class RankedTable private constructor(
             val hasThrower = team.any { BrawlerCatalog.info(keys[it])?.role == BrawlerRole.THROWER }
             for (k in keys.indices) {
                 val index = map * width + k
-                if (k in used || base[index] == Short.MIN_VALUE) continue
+                if (k in used || base[index] == Short.MIN_VALUE || !ownPool.permits(keys[k])) continue
                 if (hasThrower && BrawlerCatalog.info(keys[k])?.role == BrawlerRole.THROWER) continue
                 val start = index * width
                 var value = base[index].toDouble()
@@ -83,12 +104,49 @@ internal class RankedTable private constructor(
         return out
     }
 
+    private fun suggestMixed(d: DraftSnapshot, map: Int, exclusions: List<String>,
+                             ownPool: ConditionalOwnPool): Pair<String, String>? {
+        fun id(key: String) = ids[BrawlerCatalog.canonicalKey(key)]
+        val team = d.bluePicks.mapNotNull(::id)
+        val enemy = d.redPicks.mapNotNull(::id)
+        val used = (team + enemy + exclusions.mapNotNull(::id)).toSet()
+        val width = keys.size
+        val thrower = BooleanArray(width) { BrawlerCatalog.info(keys[it])?.role == BrawlerRole.THROWER }
+        val hasThrower = team.any { thrower[it] }
+        val scores = DoubleArray(width) { Double.NEGATIVE_INFINITY }
+        for (k in keys.indices) {
+            val index = map * width + k
+            if (k in used || base[index] == Short.MIN_VALUE || hasThrower && thrower[k]) continue
+            val start = index * width
+            var value = base[index].toDouble()
+            for (a in team) value += pairs[start + a] / 2.0
+            for (b in enemy) value += pairs[base.size * width + start + b] / 3.0
+            scores[k] = value
+        }
+        var bestOwn = -1
+        var bestMate = -1
+        var bestScore = Double.NEGATIVE_INFINITY
+        for (own in keys.indices) {
+            if (!scores[own].isFinite() || !ownPool.permits(keys[own])) continue
+            for (mate in keys.indices) {
+                if (mate == own || !scores[mate].isFinite() || thrower[own] && thrower[mate]) continue
+                // Both picks are only provisional; the local pair residual is a heuristic,
+                // never a displayed chance and never applied to an unobserved enemy.
+                val ally = (pairs[(map * width + own) * width + mate] +
+                    pairs[(map * width + mate) * width + own]) / 4.0
+                val value = scores[own] + scores[mate] + ally
+                if (value > bestScore) { bestScore = value; bestOwn = own; bestMate = mate }
+            }
+        }
+        return if (bestOwn < 0) null else keys[bestOwn] to keys[bestMate]
+    }
+
     companion object {
         @Volatile private var table: RankedTable? = null
         private data class NextMemo(
             val table: RankedTable?, val signature: String, val hover: String?,
             val blueBans: List<String>, val redBans: List<String>, val model: String, val day: LocalDate,
-            val result: ConditionalNextAdvice
+            val ownPool: ConditionalOwnPool, val result: ConditionalNextAdvice
         )
         @Volatile private var nextMemo: NextMemo? = null
 
@@ -105,25 +163,27 @@ internal class RankedTable private constructor(
 
         /** Memoize one real source board, so continuous capture/diagnostic updates do not
          * repeatedly score all brawlers. Include hover, explicit bans, date and table generation. */
-        fun nextTeammate(d: DraftSnapshot, settings: SlengineSettings): ConditionalNextAdvice? =
-            nextTeammateUsing(d, settings, table, LocalDate.now(ZoneOffset.UTC))
+        fun nextAllied(d: DraftSnapshot, settings: SlengineSettings, ownPool: ConditionalOwnPool): ConditionalNextAdvice? =
+            nextAlliedUsing(d, settings, table, LocalDate.now(ZoneOffset.UTC), ownPool)
 
         @Synchronized
-        internal fun nextTeammateUsing(d: DraftSnapshot, settings: SlengineSettings, currentTable: RankedTable?,
-                                      day: LocalDate): ConditionalNextAdvice? {
-            val turn = d.upcomingTeammateTurn() ?: return null
+        internal fun nextAlliedUsing(d: DraftSnapshot, settings: SlengineSettings, currentTable: RankedTable?,
+                                     day: LocalDate, ownerEligibility: ConditionalOwnPool = ConditionalOwnPool.Unrestricted): ConditionalNextAdvice? {
+            val turn = d.upcomingAlliedTurn() ?: return null
+            val ownPool = if (turn.ownSlot == null) ConditionalOwnPool.Unrestricted else ownerEligibility
             val signature = d.changeSignature
             val hover = d.hoveringRed?.let(BrawlerCatalog::canonicalKey)
             nextMemo?.let {
                 if (it.table === currentTable && it.signature == signature && it.hover == hover &&
-                    it.blueBans == d.blueBans && it.redBans == d.redBans && it.model == settings.model && it.day == day)
+                    it.blueBans == d.blueBans && it.redBans == d.redBans && it.model == settings.model && it.day == day &&
+                    it.ownPool == ownPool)
                     return it.result
             }
             val result = if (settings.model == "pro")
                 ConditionalNextAdvice(signature, turn, unavailable = NextLocalUnavailable.UNSUPPORTED_MODEL)
-            else currentTable?.suggestNextTeammate(d, day)
+            else currentTable?.suggestNextAllied(d, day, ownPool)
                 ?: ConditionalNextAdvice(signature, turn, unavailable = NextLocalUnavailable.NO_DATA)
-            nextMemo = NextMemo(currentTable, signature, hover, d.blueBans, d.redBans, settings.model, day, result)
+            nextMemo = NextMemo(currentTable, signature, hover, d.blueBans, d.redBans, settings.model, day, ownPool, result)
             return result
         }
 
