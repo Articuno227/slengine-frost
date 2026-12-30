@@ -142,26 +142,47 @@ private const val WEAK = 0.05
  * [com.slesdrafts.slengine.vision.GridScroll] measures, until the next look corrects it. All in pixels of the recording.
  */
 class FollowedMarks {
-    private class Place(val cell: NormRect, val scroll: Int, val scrollX: Int, var missed: Int)
+    private class Place(var cell: NormRect, var scroll: Int, var scrollX: Int, var missed: Int = 0) {
+        fun x(at: Int, width: Int, lead: Double = 0.0) = cell.x + (at - scrollX + lead) / width
+        fun y(at: Int, height: Int, lead: Double = 0.0) = cell.y + (at - scroll + lead) / height
+
+        fun visible(x: Double, y: Double, area: NormRect, covered: List<NormRect>): Boolean {
+            if (x < area.x || x + cell.width * .5 > area.x + area.width ||
+                y < area.y || y + cell.height * .5 > area.y + area.height) return false
+            return covered.none { it.x < x + cell.width && x < it.x + it.width && it.y < y + cell.height && y < it.y + it.height }
+        }
+    }
     private val places = HashMap<String, Place>()
+
     /** Remember off-screen candidates, but retire visible ones after two missed scans. */
     fun found(cells: Map<String, NormRect>, asked: Set<String>, scroll: Int, height: Int, area: NormRect,
               covered: List<NormRect>, scrollX: Int = 0, width: Int = 1) {
-        val inSight = at(scroll, 0.0, height, area, covered, scrollX, width = width)
-        for (k in asked) if (k !in cells && k in inSight) places[k]?.let { if (++it.missed > 1) places.remove(k) }
-        for ((k, r) in cells) places[k] = Place(r, scroll, scrollX, 0)
+        // Only a missing, requested mark needs a visibility check.
+        for (k in asked) {
+            if (k in cells) continue
+            val p = places[k] ?: continue
+            if (p.visible(p.x(scrollX, width), p.y(scroll, height), area, covered) && ++p.missed > 1) places.remove(k)
+        }
+        for ((k, r) in cells) {
+            val p = places[k]
+            if (p == null) places[k] = Place(r, scroll, scrollX)
+            else {
+                p.cell = r
+                p.scroll = scroll
+                p.scrollX = scrollX
+                p.missed = 0
+            }
+        }
     }
 
     /** The places now. Marks outside of [area] or under our window are left out until they come back. */
     fun at(scroll: Int, lead: Double, height: Int, area: NormRect, covered: List<NormRect>,
            scrollX: Int = 0, leadX: Double = 0.0, width: Int = 1): Map<String, NormRect> = buildMap {
         for ((key, p) in places) {
-            val x = p.cell.x + (scrollX - p.scrollX + leadX) / width
-            val y = p.cell.y + (scroll - p.scroll + lead) / height
-            if (x < area.x || x + p.cell.width * .5 > area.x + area.width ||
-                y < area.y || y + p.cell.height * .5 > area.y + area.height) continue
-            if (covered.any { it.x < x + p.cell.width && x < it.x + it.width && it.y < y + p.cell.height && y < it.y + it.height }) continue
-            put(key, p.cell.copy(x = x, y = y))
+            val x = p.x(scrollX, width, leadX)
+            val y = p.y(scroll, height, lead)
+            if (!p.visible(x, y, area, covered)) continue
+            put(key, if (x.toBits() == p.cell.x.toBits() && y.toBits() == p.cell.y.toBits()) p.cell else p.cell.copy(x = x, y = y))
         }
     }
 
@@ -236,8 +257,13 @@ class MarkMotion(private val still: Boolean = false) {
     }
 
     /** Whether the next picture of the screen looks different. */
-    fun moves(now: Long): Boolean = !still && ((speed != 0f && now - setMs < GLIDE_MS) || abs(error * exp(-(now - setMs) / SETTLE_MS)) > .5f ||
-        darkness(now) != (if (dark) 1f else 0f) || seen.values.any { it.leaves || fade(it.from, it.since, true, now) < 1f })
+    fun moves(now: Long): Boolean {
+        if (still) return false
+        if (darkness(now) != (if (dark) 1f else 0f)) return true
+        if (seen.isEmpty()) return false
+        return (speed != 0f && now - setMs < GLIDE_MS) || abs(error * exp(-(now - setMs) / SETTLE_MS)) > .5f ||
+            seen.values.any { it.leaves || fade(it.from, it.since, true, now) < 1f }
+    }
 
     companion object {
         /** Shorter than the service waits for the new light. */
@@ -330,15 +356,22 @@ class GridMarks(private val context: Context, private val wm: WindowManager, pri
         fun update(next: Map<String, NormRect>, suggestions: Map<String, GridTip>, shade: GridShade, button: NormRect? = null,
                    style: MarkStyle = this.style, hook: String? = null, pip: NormRect? = null, speed: Float = 0f,
                    still: Boolean = true, now: Long = SystemClock.uptimeMillis()) {
+            val effectiveSpeed = if (still) 0f else speed
             if (this.still != still) {
                 this.still = still
                 motion = MarkMotion(still)
-            } else if (marks == next && tips == suggestions && this.shade == shade && this.button == button && this.style == style &&
-                this.hook == hook && this.pip == pip && this.speed == speed) return
-            this.speed = speed
+            } else if (marks == next && this.shade == shade && this.button == button && this.style == style &&
+                this.hook == hook && this.pip == pip && this.speed == effectiveSpeed) {
+                // Off-screen tips cannot affect a still scene. During motion an update
+                // also anchors the glide and fade, so keep its original timing.
+                if (tips === suggestions) return
+                val sameTips = if (still) next.keys.all { tips[it] == suggestions[it] } else tips == suggestions
+                if (sameTips) return
+            }
+            this.speed = effectiveSpeed
             val cells = next.mapNotNull { (k, r) -> suggestions[k]?.let { MarkAt(k, it, r.px()) } }
             if (shade != GridShade.OFF) lastShade = shade
-            motion.set(MarkScene(cells, style, if (shade == GridShade.OFF) null else area.px(), speed), now)
+            motion.set(MarkScene(cells, style, if (shade == GridShade.OFF) null else area.px(), effectiveSpeed), now)
             marks = next
             tips = suggestions
             this.shade = shade
@@ -353,10 +386,11 @@ class GridMarks(private val context: Context, private val wm: WindowManager, pri
             val now = SystemClock.uptimeMillis()
             val drawn = motion.marks(now)
             if (motion.moves(now)) postInvalidateOnAnimation()
-            if (drawn.isEmpty() && motion.darkArea(now) == null) return
+            val shaded = motion.darkArea(now) != null
+            if (drawn.isEmpty() && !shaded) return
             c.save()
             c.translate(-leftPx.toFloat(), -topPx.toFloat())
-            if (motion.darkArea(now) != null) {
+            if (shaded) {
                 c.save()
                 val top = (area.y * screenH).toFloat()
                 val bottom = ((area.y + area.height) * screenH).toFloat()
