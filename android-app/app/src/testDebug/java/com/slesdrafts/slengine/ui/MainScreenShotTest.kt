@@ -141,28 +141,38 @@ class MainScreenShotTest {
         File(folder, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun readmeLiveDemo() = language("en") {
+    private fun withReadmeVersion(block: () -> Unit) {
+        val app = com.slesdrafts.slengine.engine.SlesdraftsApp
+        val oldName = app.versionName
+        val oldCode = app.versionCode
+        val version = File("../version-name.txt").readText().trim()
+        app.setVersion(version, oldCode)
+        try { block() } finally { app.setVersion(oldName, oldCode) }
+    }
+
+    @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun readmeLiveDemo() = language("en") { withReadmeVersion {
         val state = OverlayHudState(settings = SlengineSettings(overlayStyle = OverlayStyle.FROST, reduceMotion = true).withLanguage("en"))
         rule.setContent { SlengineTheme(true, "en") { MainContent(state, true, null, MainActions(), initialTab = Tab.Live) } }
         rule.onNodeWithText("Team pick example · not live data").assertIsDisplayed()
+        rule.onNodeWithText("v" + File("../version-name.txt").readText().trim()).assertIsDisplayed()
         readmePicture("live")
-    }
+    } }
 
-    @Test @Config(qualifiers = "w400dp-h1000dp-xhdpi") fun readmeOverlayStyle() = language("en") {
+    @Test @Config(qualifiers = "w400dp-h1000dp-xhdpi") fun readmeOverlayStyle() = language("en") { withReadmeVersion {
         val state = OverlayHudState(settings = SlengineSettings(overlayStyle = OverlayStyle.FROST, reduceMotion = true).withLanguage("en"))
         rule.setContent { SlengineTheme(true, "en") { MainContent(state, true, null, MainActions(), initialTab = Tab.Overlay) } }
         rule.onNodeWithText("Overlay settings").assertIsDisplayed()
         readmePicture("overlay")
-    }
+    } }
 
-    @Test @Config(qualifiers = "w400dp-h1100dp-xhdpi") fun readmeOverlayBehavior() = language("en") {
+    @Test @Config(qualifiers = "w400dp-h1100dp-xhdpi") fun readmeOverlayBehavior() = language("en") { withReadmeVersion {
         val state = OverlayHudState(settings = SlengineSettings(overlayStyle = OverlayStyle.FROST, reduceMotion = true).withLanguage("en"))
         rule.setContent { SlengineTheme(true, "en") { MainContent(state, true, null, MainActions(), initialTab = Tab.Overlay) } }
         rule.onNodeWithText("Behavior").performClick()
         rule.onAllNodes(hasScrollToIndexAction())[0].performScrollToNode(hasText("See-through background"))
         rule.onNodeWithText("See-through background").assertIsDisplayed()
         readmePicture("settings")
-    }
+    } }
 
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun lessComfortablePickerShowsSelectedCount() {
         val settings = SlengineSettings(lessComfortableKeys = listOf("CHUCK", "LOU")).withLanguage("en")

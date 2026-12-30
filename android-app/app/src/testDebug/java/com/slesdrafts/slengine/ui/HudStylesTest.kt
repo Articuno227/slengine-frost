@@ -21,6 +21,7 @@ import com.slesdrafts.slengine.service.GridMarks
 import com.slesdrafts.slengine.model.MarkStyle
 import com.slesdrafts.slengine.service.FollowedMarks
 import com.slesdrafts.slengine.service.PipChoice
+import com.slesdrafts.slengine.service.PipGuide
 import com.slesdrafts.slengine.service.gridTips
 import com.slesdrafts.slengine.service.GridShade
 import com.slesdrafts.slengine.service.Pictures
@@ -344,9 +345,47 @@ class HudStylesTest {
             val last = keys[3]
             v.updateState(look(style, last))
             idle(1_600)
-            if (!windows(v).sameAs(windows(view(style, look(style, last))))) bad.add("${style.id} $pause ms")
+            // With grid marks now on by default, PiP intentionally searches for 4.8s.
+            // Do not mistake a different search pose for a leftover recommendation.
+            // The interrupted sequence above remains unchanged; only the terminal frames wait.
+            if (style == OverlayStyle.PIP) ShadowLooper.idleMainLooper(PipGuide.SEARCH_MS, TimeUnit.MILLISECONDS)
+            val actual = windows(v)
+            val reference = view(style, look(style, last))
+            if (style == OverlayStyle.PIP) {
+                (reference.context as ComponentActivity).setContentView(reference)
+                windows(reference)
+                ShadowLooper.idleMainLooper(PipGuide.SEARCH_MS, TimeUnit.MILLISECONDS)
+            }
+            if (!actual.sameAs(windows(reference))) bad.add("${style.id} $pause ms")
         }
         assertTrue("still something of another brawler: $bad", bad.isEmpty())
+    }
+
+    /** The default search is real motion, but must return to the exact stationary sprite at its deadline. */
+    @Test fun pipSearchWithDefaultGridMarksEndsAtRest() {
+        val activity = Robolectric.setupActivity(ComponentActivity::class.java)
+        val v = FloatingHudView(activity, { _, _ -> }, { _, _ -> }, {}, {}, {}, {})
+        activity.setContentView(v)
+        val solo = base(draft(2, 2), "pick")
+        val s = solo.copy(settings = solo.settings.copy(overlayStyle = OverlayStyle.PIP, reduceMotion = false))
+        assertTrue("Grid marks must remain enabled by default", s.settings.markGrid)
+        v.updateState(s)
+        assertTrue(v.isShown)
+        assertTrue(v.pip.choice != null && !v.pip.found)
+        fun frame(): Bitmap = Bitmap.createBitmap(154, 88, Bitmap.Config.ARGB_8888).also {
+            // Draw the production companion in its own coordinate space to isolate its search
+            // from portraits, ordinary recommendation transitions and fade-in.
+            v.pip.draw(Canvas(it))
+        }
+        frame()
+        ShadowLooper.idleMainLooper(600, TimeUnit.MILLISECONDS) // quarter of the 2.4s swing
+        val moving = frame()
+        ShadowLooper.idleMainLooper(PipGuide.SEARCH_MS - 600, TimeUnit.MILLISECONDS)
+        val settled = frame()
+        v.updateState(s.copy(settings = s.settings.copy(reduceMotion = true)))
+        val stationary = frame()
+        assertTrue("PiP moves while searching with default grid marks", !moving.sameAs(stationary))
+        assertTrue("PiP must be at its exact stationary pose when search ends", settled.sameAs(stationary))
     }
 
     /** Any state, any order: no combination of draft, answer, message and settings may end the app. */
@@ -481,13 +520,24 @@ class HudStylesTest {
             v.updateState(taggedFrostFixture(ready.copy(settings = ready.settings.copy(glass = SlengineSettings.MAX_GLASS))))
             val clear = windows(v)
             assertEquals(opaque.width to opaque.height, clear.width to clear.height)
+            // Rounded portrait clipping anti-aliases fractional edge pixels against the card.
+            // On an opaque card, such a pixel can round to exactly the synthetic RGB even
+            // though the portrait does not fully cover it; a translucent card reveals that.
+            // Erode the opaque-color mask by three device pixels to test only the solid
+            // interior. The glass-on pixel must still be exactly 0xff18131a, not merely
+            // close to opaque. A missing/too-small portrait cannot vacuously pass.
+            val inset = 3
             var pixels = 0
-            for (y in 0 until opaque.height) for (x in 0 until opaque.width) {
+            for (y in inset until opaque.height - inset) for (x in inset until opaque.width - inset) {
                 if (opaque.getPixel(x, y) != dark) continue
-                assertEquals("dark portrait must not fade at ($x,$y)", dark, clear.getPixel(x, y))
+                val interior = (y - inset..y + inset).all { yy ->
+                    (x - inset..x + inset).all { xx -> opaque.getPixel(xx, yy) == dark }
+                }
+                if (!interior) continue
+                assertEquals("fully covered dark portrait must not fade at ($x,$y)", dark, clear.getPixel(x, y))
                 pixels++
             }
-            assertTrue("actual synthetic portrait drawn", pixels > 20)
+            assertTrue("actual synthetic portrait has a solid opaque interior", pixels > 20)
         } finally {
             if (old == null) Pictures.cache.remove(id) else Pictures.cache.put(id, old)
         }
@@ -761,7 +811,13 @@ class HudStylesTest {
             fun set(i: Int) = v.updateState(states[i].second.let { s -> s.copy(settings = s.settings.copy(overlayStyle = style, pickMessage = false, overlayFigures = figures)) }.let { if (style == OverlayStyle.FROST) taggedFrostFixture(it) else it })
             fun pixels(b: Bitmap) = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
             fun run(ms: Long) = ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
-            fun rest(): Bitmap { repeat(9) { windows(v); run(100) }; return windows(v) }
+            fun rest(): Bitmap {
+                repeat(9) { windows(v); run(100) }
+                // Normal HUD transitions have settled after 900ms, but the visible PiP
+                // companion searches longer for the highest-ranked grid target.
+                if (style == OverlayStyle.PIP) run(PipGuide.SEARCH_MS)
+                return windows(v)
+            }
             v.setAreas(areas)
             set(0)
             activity.setContentView(v)
