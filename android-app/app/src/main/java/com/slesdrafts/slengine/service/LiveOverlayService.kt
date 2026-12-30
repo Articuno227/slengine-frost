@@ -163,6 +163,8 @@ class LiveOverlayService : Service() {
     @Volatile
     private var isProcessingFrame = false
     private var frameBitmap: Bitmap? = null
+    // The rare unpadded capture-plane fallback runs on the main thread. Reuse its pixel workspace.
+    private var frameCopyScratch = IntArray(0)
     private var lastFrameMs = 0L
     private var diagnosticCollectJob: Job? = null
     private var diagnosticRun = 0L
@@ -338,6 +340,7 @@ class LiveOverlayService : Service() {
         // 960 px long side like iOS, but the short side stays >= 670 px (wide phones: 1488×670 on 20:9),
         // otherwise the draft is only ~430 px high and the portraits no longer match.
         val (cw, ch) = LiveCaptureSize.fit(rawW, rawH)
+        if (frameCopyScratch.size != cw * ch) frameCopyScratch = IntArray(0)
         captureW = cw
         captureH = ch
         recordedScreen = Triple(dm.widthPixels, dm.heightPixels, dm.densityDpi)
@@ -400,9 +403,10 @@ class LiveOverlayService : Service() {
                     ?: Bitmap.createBitmap(paddedW, captureH, Bitmap.Config.ARGB_8888).also { frameBitmap = it }
                 if (buffer.remaining() >= raw.byteCount) raw.copyPixelsFromBuffer(buffer)
                 else {
-                    val argb = IntArray(captureW * captureH)
-                    CaptureWatch.copyRows(buffer, rowStride, pixelStride, captureW, captureH, argb)
-                    raw.setPixels(argb, 0, captureW, 0, 0, captureW, captureH)
+                    val count = captureW * captureH
+                    if (frameCopyScratch.size != count) frameCopyScratch = IntArray(count)
+                    CaptureWatch.copyRows(buffer, rowStride, pixelStride, captureW, captureH, frameCopyScratch)
+                    raw.setPixels(frameCopyScratch, 0, captureW, 0, 0, captureW, captureH)
                 }
                 raw
             } catch (e: Exception) {
@@ -1707,6 +1711,7 @@ class LiveOverlayService : Service() {
         relayHandler = null
 
         frameBitmap = null
+        frameCopyScratch = IntArray(0)
         tracker.reset()
         pace.draftGone()
         matchHiding.show()

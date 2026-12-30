@@ -68,13 +68,29 @@ class CaptureWatch {
          * in one piece then fails for every single picture.
          */
         fun copyRows(from: java.nio.ByteBuffer, rowStride: Int, pixelStride: Int, w: Int, h: Int, to: IntArray) {
-            val b = from.duplicate().order(java.nio.ByteOrder.LITTLE_ENDIAN)
-            val base = from.position()
-            for (y in 0 until h) for (x in 0 until w) {
-                val at = base + y * rowStride + x * pixelStride
-                if (at + 4 > b.limit()) return
-                val v = b.getInt(at) // R G B A in memory
-                to[y * w + x] = (v and 0xFF00FF00.toInt()) or ((v and 255) shl 16) or ((v shr 16) and 255)
+            val count = w.toLong() * h
+            require(w > 0 && h > 0 && pixelStride >= 4 && count <= to.size &&
+                rowStride.toLong() >= (w - 1L) * pixelStride + 4 &&
+                (h - 1L) * rowStride + (w - 1L) * pixelStride + 4 <= from.remaining()) {
+                "Incomplete capture plane"
+            }
+            val b = from.slice().order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            if (pixelStride == 4 && rowStride % 4 == 0) {
+                // Bulk reads avoid one checked ByteBuffer.getInt per pixel on the capture/UI thread.
+                val ints = b.asIntBuffer()
+                for (y in 0 until h) {
+                    ints.position(y * (rowStride / 4))
+                    ints.get(to, y * w, w)
+                }
+                for (i in 0 until count.toInt()) {
+                    val v = to[i] // R G B A in memory
+                    to[i] = (v and 0xFF00FF00.toInt()) or ((v and 255) shl 16) or ((v shr 16) and 255)
+                }
+            } else {
+                for (y in 0 until h) for (x in 0 until w) {
+                    val v = b.getInt(y * rowStride + x * pixelStride)
+                    to[y * w + x] = (v and 0xFF00FF00.toInt()) or ((v and 255) shl 16) or ((v shr 16) and 255)
+                }
             }
         }
     }

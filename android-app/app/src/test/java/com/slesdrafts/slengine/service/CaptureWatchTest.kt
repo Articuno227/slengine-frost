@@ -47,4 +47,43 @@ class CaptureWatchTest {
         CaptureWatch.copyRows(b, stride, 4, w, h, out)
         assertArrayEquals(IntArray(w * h) { (0xFF shl 24) or ((10 + it % w) shl 16) or ((20 + it / w) shl 8) or 30 }, out)
     }
+
+    @Test
+    fun rowCopyMatchesChannelOrderAndKeepsBufferPosition() {
+        val random = java.util.Random(31)
+        for (pixelStride in listOf(4, 5, 8)) for (direct in listOf(false, true)) {
+            for (pad in listOf(0, 3, 16)) {
+                val w = 113; val h = 47; val prefix = 7
+                val stride = w * pixelStride + pad
+                val end = prefix + (h - 1) * stride + (w - 1) * pixelStride + 4
+                val buf = if (direct) ByteBuffer.allocateDirect(end) else ByteBuffer.allocate(end)
+                val bytes = ByteArray(end).also(random::nextBytes)
+                buf.put(bytes).position(prefix)
+                val expected = IntArray(w * h) { i ->
+                    val j = prefix + (i / w) * stride + (i % w) * pixelStride
+                    ((bytes[j + 3].toInt() and 255) shl 24) or ((bytes[j].toInt() and 255) shl 16) or
+                        ((bytes[j + 1].toInt() and 255) shl 8) or (bytes[j + 2].toInt() and 255)
+                }
+                val out = IntArray(w * h)
+                CaptureWatch.copyRows(buf, stride, pixelStride, w, h, out)
+                assertArrayEquals(expected, out)
+                assertEquals(prefix, buf.position())
+                assertEquals(end, buf.limit())
+            }
+        }
+    }
+
+    @Test
+    fun incompletePlaneDoesNotPublishPartialOrStalePixels() {
+        val out = IntArray(6) { 0xffabcdef.toInt() }
+        val before = out.copyOf()
+        // Last RGBA pixel is incomplete; the old loop silently returned the partial frame.
+        val b = ByteBuffer.allocate(27)
+        try {
+            CaptureWatch.copyRows(b, 16, 4, 3, 2, out)
+            throw AssertionError("Expected incomplete plane to fail")
+        } catch (_: IllegalArgumentException) {
+            assertArrayEquals(before, out)
+        }
+    }
 }

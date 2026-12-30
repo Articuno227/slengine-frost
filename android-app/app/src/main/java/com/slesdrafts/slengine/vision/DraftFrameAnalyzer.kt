@@ -43,11 +43,9 @@ class ArgbFrameBuffer {
         if (width - x0 < 8 || height - y0 < 8) return null // nothing to read at the very edge, and an empty range would end the app
         val cw = (normRect.width() * width).roundToInt().coerceIn(8, width - x0)
         val ch = (normRect.height() * height).roundToInt().coerceIn(8, height - y0)
-        val out = IntArray(cw * ch)
-        for (row in 0 until ch) {
-            System.arraycopy(pixels, (y0 + row) * width + x0, out, row * cw, cw)
-        }
-        return Bitmap.createBitmap(out, cw, ch, Bitmap.Config.ARGB_8888)
+        // Bitmap's source offset and row stride select exactly the same crop, while
+        // avoiding an intermediate pixel array and one extra copy for every OCR region.
+        return Bitmap.createBitmap(pixels, y0 * width + x0, width, cw, ch, Bitmap.Config.ARGB_8888)
     }
 }
 
