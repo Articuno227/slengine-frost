@@ -57,7 +57,7 @@ import kotlinx.coroutines.launch
 private const val RATIO = PreviewView.W / PreviewView.H
 
 /** Which moment of a draft the large picture shows. */
-private val MOMENTS = listOf(PreviewScene.Ban, PreviewScene.Next, PreviewScene.Rated)
+private val MOMENTS = listOf(PreviewScene.Ban, PreviewScene.Next, PreviewScene.Rated, PreviewScene.Team)
 
 /** Choose the floating window by looking at it: the real window on top shows every change below at once. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -118,12 +118,14 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
                     .semantics { contentDescription = description }.clickable(role = Role.Button, onClickLabel = full) { large = true },
                     scene = scene, moving = moves, onCovered = if (s == style) ({ covered = it }) else null)
             }
-            val phases = if (compact) listOf(t("Ban", "Ban"), t("Picks", "Picks"), t("Note", "Rating"))
-                else listOf(t("Ban-Phase", "Ban phase"), t("Dein Pick", "Your pick"), t("Bewertung", "Rating"))
+            val phases = if (compact) listOf(t("Ban", "Ban"), t("Picks", "Picks"), t("Note", "Rating"), t("Team", "Team"))
+                else listOf(t("Ban", "Ban"), t("Dein Pick", "Your pick"), t("Bewertung", "Rating"), t("Team", "Team"))
             val selected = if (demo == null) moment else -1
             val choose = { i: Int -> moment = i; demo = null }
             if (compact) Tabs(phases, selected, Modifier.fillMaxWidth(), filled = true, onSelect = choose)
             else Segmented(phases, selected, Modifier.fillMaxWidth(), onSelect = choose)
+            if (scene == PreviewScene.Team) Text(t("Team-Pick-Beispiel · keine Live-Daten", "Team pick example · not live data"),
+                color = SlesColors.TextSecondary, fontSize = 13.sp)
             if (style == OverlayStyle.PIP && tab == 0) MarkRows(settings, onUpdate, compact = true)
         }
     }

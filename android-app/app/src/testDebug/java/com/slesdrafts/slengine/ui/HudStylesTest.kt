@@ -1021,6 +1021,33 @@ class HudStylesTest {
         }
     }
 
+    @Test fun teamExampleUsesTheActualPreviewRenderer() {
+        val s = PreviewView.example(SlengineSettings(english = true, reduceMotion = true), PreviewScene.Team)
+        val tip = com.slesdrafts.slengine.service.teamTip(s)!!
+        assertEquals("NEXT · LOCAL", tip.label)
+        assertEquals(listOf("MAX", "COLT"), tip.keys)
+        assertTrue(tip.preview && s.evaluation == null && s.snapshot!!.currentTurnTeam == TeamColor.RED)
+        assertTrue(s.quickTeam!!.board.currentTurnTeam == TeamColor.BLUE)
+    }
+
+    @Test fun confirmedTeammateTipIsVisibleInEveryOverlayStyle() {
+        val board = draft(1, 2).copy(myBlueSlot = 0)
+        val recommendation = com.slesdrafts.slengine.model.PickRecommendation("RICO", "Rico", .57, partnerKey = "LOU")
+        val s = OverlayHudState(isLiveActive = true, snapshot = board,
+            evaluation = com.slesdrafts.slengine.model.SlengineEvaluation(board.mapKey, .5, .8, TeamColor.BLUE,
+                listOf(recommendation), emptyList()), settings = SlengineSettings(english = true, reduceMotion = true))
+        assertEquals("TEAM", com.slesdrafts.slengine.service.teamTip(s)?.label)
+        for (style in OverlayStyle.entries) {
+            val b = windows(view(style, s))
+            val pixels = IntArray(b.width * b.height)
+            b.getPixels(pixels, 0, b.width, 0, 0, b.width, b.height)
+            // Lime confirmation label from drawTeamTip; distinguish it from the normal blue/green HUD.
+            assertTrue("${style.id}: confirmed teammate card not visible", pixels.any { p ->
+                android.graphics.Color.alpha(p) > 180 && android.graphics.Color.red(p) > 140 &&
+                    android.graphics.Color.green(p) > 190 && android.graphics.Color.blue(p) < 135 })
+        }
+    }
+
     /** Every brawler under every mark: one that is lost would make its mark flicker, and another one must never take its place. */
     @Test fun marksLoseNobody() {
         com.slesdrafts.slengine.vision.TestAssets.loadReferences()

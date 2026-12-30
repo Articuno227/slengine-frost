@@ -19,21 +19,23 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import com.slesdrafts.slengine.R
 
-/** "Klar" colours, identical to the website and iOS `SlesdraftsTheme`. Colour is for data only. */
+/** Frost chrome uses cool navy and ice. Match/team colours keep their semantic meaning. */
 object SlesColors {
-    val Background = Color(0xFF000000)
-    val Surface = Color(0xFF0C0C0C)
-    val SurfaceElevated = Color(0xFF161616)
-    val Hairline = Color(0x1AFFFFFF)
-    val HairlineStrong = Color(0x2EFFFFFF)
+    val Background = Color(0xFF07111D)
+    val Surface = Color(0xFF0E1C2A)
+    val SurfaceElevated = Color(0xFF162838)
+    val Hairline = Color(0x26A6D5E8)
+    val HairlineStrong = Color(0x48A6D5E8)
+    val Frost = Color(0xFF81E5F7)
+    val FrostDeep = Color(0xFF143147)
     val Blue = Color(0xFF5B9DFF)
     val Red = Color(0xFFFF6B81)
     val Green = Color(0xFF3ECF8E)
     val Yellow = Color(0xFFFFC94D)
     val Comfort = Color(0xFFF9A8D4)
-    val TextPrimary = Color(0xFFFAFAFA)
-    val TextSecondary = Color(0xFFA1A1AA)
-    val TextMuted = Color(0xFF71717A)
+    val TextPrimary = Color(0xFFF0F8FC)
+    val TextSecondary = Color(0xFFAAC1D0)
+    val TextMuted = Color(0xFF859BAB)
 }
 
 val Inter = FontFamily(
@@ -43,7 +45,7 @@ val Inter = FontFamily(
 )
 
 private val DarkScheme = darkColorScheme(
-    primary = SlesColors.TextPrimary,
+    primary = SlesColors.Frost,
     secondary = SlesColors.TextSecondary,
     background = SlesColors.Background,
     surface = SlesColors.Surface,

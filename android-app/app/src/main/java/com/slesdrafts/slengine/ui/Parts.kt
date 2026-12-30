@@ -196,12 +196,18 @@ internal fun SMark(size: Dp, slengine: Boolean) {
 
 internal val LogoColors = listOf(Color(0xFF3ECF8E), Color(0xFF5B9DFF), Color(0xFFA78BFA), Color(0xFFFB923C), Color(0xFFFF6B81), Color(0xFF3ECF8E))
 
-/** Website logo: white S on black with the coloured ring. */
+/** Original Frost snowflake, distinct from the upstream logo. */
 @Composable
 fun Logo(size: Dp) {
     val shape = RoundedCornerShape(size * 0.28f)
-    val ring = Brush.sweepGradient(LogoColors)
-    Box(Modifier.size(size).clip(shape).background(Color.Black).border(1.6.dp, ring, shape), contentAlignment = Alignment.Center) { SMark(size * 0.72f, false) }
+    val frost = remember { PathParser().parsePathString("M54 27V81 M30.6 40.5L77.4 67.5 M30.6 67.5L77.4 40.5 M47 34L54 41L61 34 M47 74L54 67L61 74 M33 49L42 48L38 39 M70 69L66 60L75 59 M33 59L42 60L38 69 M70 39L66 48L75 49").toPath() }
+    Box(Modifier.size(size).clip(shape).background(SlesColors.FrostDeep).border(1.dp, SlesColors.Frost, shape), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(size * 0.85f)) {
+            scale(this.size.width / 108f, Offset.Zero) {
+                drawPath(frost, SlesColors.Frost, style = Stroke(4.2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
+    }
 }
 
 /** Slengine mark (website Build 895): the S that ends in the next pick. */
@@ -273,7 +279,7 @@ fun ActionButton(
     val ink = if (primary) Color.Black else SlesColors.TextPrimary
     Row(
         modifier.alpha(if (enabled) 1f else 0.45f).heightIn(min = height).clip(shape)
-            .background(if (primary) SlesColors.TextPrimary else SlesColors.SurfaceElevated)
+            .background(if (primary) SlesColors.Frost else SlesColors.SurfaceElevated)
             .then(if (primary) Modifier else Modifier.border(BorderStroke(1.dp, SlesColors.HairlineStrong), shape))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

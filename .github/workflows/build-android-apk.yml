@@ -168,9 +168,9 @@ jobs:
             keytool -genkeypair -keystore "$key" -alias preview -storetype PKCS12 -storepass:env KEY_PASS -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=DraftCue Test"
             echo 'One-time private test key. A subsequent build signed with another key requires reinstalling this preview.' > notes.txt
           fi
-          "$signer" sign --ks "$key" --ks-pass env:KEY_PASS --out DraftCue.apk android-app/app/build/outputs/apk/release/app-release.apk
-          "$signer" verify --verbose --print-certs DraftCue.apk
-          sha256sum DraftCue.apk | tee -a notes.txt
+          "$signer" sign --ks "$key" --ks-pass env:KEY_PASS --out SlengineFrost.apk android-app/app/build/outputs/apk/release/app-release.apk
+          "$signer" verify --verbose --print-certs SlengineFrost.apk
+          sha256sum SlengineFrost.apk | tee -a notes.txt
       - name: Check verification jobs before saving the owner draft
         env:
           GH_TOKEN: ${{ github.token }}
@@ -187,7 +187,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "draftcue-check-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" DraftCue.apk --draft --target "$GITHUB_SHA" --title "DraftCue · test $GITHUB_RUN_NUMBER" --notes-file notes.txt
+          gh release create "draftcue-check-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" SlengineFrost.apk --draft --target "$GITHUB_SHA" --title "Slengine Frost · test $GITHUB_RUN_NUMBER" --notes-file notes.txt
 
   build-apk:
     if: "!github.event.repository.fork || vars.ALLOW_ANDROID_DISTRIBUTION == 'true'"

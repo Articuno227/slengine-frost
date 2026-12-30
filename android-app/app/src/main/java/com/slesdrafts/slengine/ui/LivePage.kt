@@ -1,6 +1,8 @@
 package com.slesdrafts.slengine.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -23,6 +26,8 @@ import com.slesdrafts.slengine.model.MapCatalog
 import com.slesdrafts.slengine.model.OverlayHudState
 import com.slesdrafts.slengine.model.SlengineSettings
 import com.slesdrafts.slengine.service.CaptureWatch
+import com.slesdrafts.slengine.service.teamTip
+import com.slesdrafts.slengine.model.TeamColor
 import com.slesdrafts.slengine.update.AppUpdate
 
 @Composable
@@ -36,7 +41,20 @@ internal fun LivePage(
     val wide = isWide()
     val space = barSpace()
     val preview = @Composable {
-        LivePreview(state, onOverlay, onBoard)
+        val frostShape = RoundedCornerShape(22.dp)
+        Column(Modifier.fillMaxWidth().clip(frostShape)
+            .background(Brush.verticalGradient(listOf(SlesColors.FrostDeep, SlesColors.Surface)))
+            .border(1.dp, SlesColors.HairlineStrong, frostShape).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Caps(t("TEAM-ASSIST", "TEAM ASSIST"), SlesColors.Frost)
+                Text(if (live) t("LIVE", "LIVE") else t("VORSCHAU", "PREVIEW"),
+                    color = if (live) SlesColors.Green else SlesColors.Frost,
+                    fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            LivePreview(state, onOverlay, onBoard)
+        }
         Spacer(Modifier.height(16.dp))
         val start = t("Live starten", "Start live")
         val open = t("Brawl Stars öffnen", "Open Brawl Stars")
@@ -59,12 +77,18 @@ internal fun LivePage(
             else -> null
         }
         if (hint != null) Text(hint, Modifier.padding(top = 12.dp), color = SlesColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
-        if (live) Feedback(state, feedback)
+        if (live) {
+            TeamLiveStatus(state)
+            Feedback(state, feedback)
+        }
         else state.update?.takeUnless { it.popup || it.step == AppUpdate.Step.DONE }?.let { UpdateRow(it, actions) }
     }
     val controls = @Composable {
         if (wide) SectionTitle(t("Im Spiel", "In game"), Modifier.padding(vertical = 12.dp))
         MarkRows(settings, onUpdate, compact = true)
+        if (!settings.markGrid) Text(t("Team-Hinweise im Overlay bleiben sichtbar. Für Markierungen direkt auf Brawlern schalte die Option oben ein.",
+            "Team tips in the overlay stay visible. To mark brawlers directly, turn on the option above."),
+            color = SlesColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(bottom = 8.dp))
         Hairline()
         SwitchRow(t("Build anzeigen", "Show the build"), "", settings.showBuild) { v -> onUpdate { it.copy(showBuild = v) } }
         Hairline()
@@ -92,10 +116,11 @@ private fun LivePreview(state: OverlayHudState, onOverlay: () -> Unit, onBoard: 
     val settings = state.settings
     val style = settings.overlayStyle
     val live = if (state.isLiveActive) state.copy(diagnosticText = "") else null
-    var ban by rememberSaveable { mutableStateOf(false) }
+    val examples = listOf(PreviewScene.Ban, PreviewScene.Next, PreviewScene.Team)
+    var moment by rememberSaveable { mutableIntStateOf(2) }
     var large by rememberSaveable { mutableStateOf(false) }
-    val showBans = if (live == null) ban else live.snapshot?.phase == DraftPhase.BAN
-    val scene = if (showBans) PreviewScene.Ban else PreviewScene.Next
+    val scene = if (live == null) examples.getOrElse(moment) { PreviewScene.Team }
+        else if (live.snapshot?.phase == DraftPhase.BAN) PreviewScene.Ban else PreviewScene.Next
     if (large) FullSize(settings, null, scene, live) { large = false }
     val previewLabel = t("Overlay-Vorschau", "Overlay preview")
     val styleName = t(style.labelDe, style.labelEn)
@@ -119,8 +144,8 @@ private fun LivePreview(state: OverlayHudState, onOverlay: () -> Unit, onBoard: 
     }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (live == null) Tabs(listOf(t("Ban-Phase", "Ban phase"), t("Dein Pick", "Your pick")),
-            if (ban) 0 else 1, Modifier.weight(1f)) { ban = it == 0 }
+        if (live == null) Tabs(listOf(t("Ban", "Ban"), t("Dein Pick", "Your pick"), t("Team-Pick", "Team pick")),
+            moment, Modifier.weight(1f)) { moment = it }
         else if (live.snapshot != null) Row(
             Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = t("Draft", "Draft"), onClick = onBoard).heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -131,5 +156,34 @@ private fun LivePreview(state: OverlayHudState, onOverlay: () -> Unit, onBoard: 
             Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 17.sp)
         Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = expand).semantics { contentDescription = fullSize },
             contentAlignment = Alignment.Center) { GlyphIcon(Glyph.Grow, 22.dp) }
+    }
+    if (live == null && scene == PreviewScene.Team) Text(
+        t("Team-Pick-Beispiel · keine Live-Daten", "Team pick example · not live data"),
+        color = SlesColors.TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+}
+
+/** Explain the actual state without claiming a prediction was available. */
+@Composable
+private fun TeamLiveStatus(state: OverlayHudState) {
+    val snap = state.snapshot
+    val tip = teamTip(state)
+    val detail = when {
+        state.captureProblem != CaptureWatch.Problem.NONE -> t("Keine Aufnahme-Daten", "No screen capture data")
+        state.readingMap || state.mapUnreadable -> t("Warte auf den Kartennamen", "Waiting for the map name")
+        state.notice?.blocking == true -> t("Draft verdeckt", "Draft is obstructed")
+        snap == null -> t("Warte auf einen Draft", "Waiting for a draft")
+        snap.phase != DraftPhase.PICK -> t("Warte auf die Pick-Phase", "Waiting for the pick phase")
+        !snap.fitsOrder -> t("Warte auf erkannte Picks", "Waiting for confirmed picks")
+        tip != null -> "${tip.label}: ${tip.names}"
+        snap.currentTurnTeam == TeamColor.RED -> t("Noch kein Team-Vorschlag", "No team preview yet")
+        snap.isMyOwnPickTurn && !snap.isDoublePickTurn -> t("Dein eigener Pick", "Your own pick")
+        state.isEvaluating -> t("Warte auf die Auswertung", "Waiting for evaluation")
+        state.evaluationError != null -> state.evaluationError!!
+        else -> t("Kein Team-Vorschlag verfügbar", "No team suggestion available")
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(t("Team-Pick live", "Team pick live"), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(detail, color = if (tip != null && state.captureProblem == CaptureWatch.Problem.NONE) SlesColors.Frost else SlesColors.TextSecondary,
+            fontSize = 13.sp, lineHeight = 18.sp)
     }
 }
