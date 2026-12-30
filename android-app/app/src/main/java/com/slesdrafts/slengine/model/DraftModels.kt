@@ -33,7 +33,9 @@ data class DraftSnapshot(
     val hoveringRed: String? = null,
     val myBlueSlot: Int? = null,
     /** Map header read in this frame (iOS `mapRecognized`); a held draft is never released without it. */
-    val mapRecognized: Boolean = true
+    val mapRecognized: Boolean = true,
+    /** Only set by Live when the second player of a blue duo locked first. */
+    val remainingBlueSlot: Int? = null
 ) {
     val totalPicks: Int get() = bluePicks.size + redPicks.size
 
@@ -78,7 +80,7 @@ data class DraftSnapshot(
             return copy(
                 phase = if (count == 6) DraftPhase.FINISHED else DraftPhase.PICK,
                 bluePicks = bluePicks.take(blue), redPicks = redPicks.take(count - blue),
-                hoveringBlue = null, hoveringRed = null,
+                hoveringBlue = null, hoveringRed = null, remainingBlueSlot = null,
             )
         }
         return state(number) to state(number + 1)
@@ -97,6 +99,7 @@ data class DraftSnapshot(
             if (phase != DraftPhase.PICK || currentTurnTeam != TeamColor.BLUE) return false
             val slot = myBlueSlot ?: return false
             if (slot !in 0..2) return false
+            if (remainingBlueSlot != null && !isDoublePickTurn) return slot == remainingBlueSlot
             val nextBlueIdx = bluePicks.size
             return if (isDoublePickTurn) {
                 slot == nextBlueIdx || slot == nextBlueIdx + 1
@@ -114,7 +117,7 @@ data class DraftSnapshot(
             redPicks.joinToString(","),
             bans.sorted().joinToString(","),
             myBlueSlot?.toString() ?: ""
-        ).joinToString("|")
+        ).joinToString("|") + (remainingBlueSlot?.let { "|open=$it" } ?: "")
 }
 
 /** The website's 8 grades (`lvKlasse`, `NOTE_P`, `LV_NFARBE`). [icon] is an SVG path on a 12x12 grid, [stroked] = line icon. */

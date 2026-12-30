@@ -387,13 +387,14 @@ class DraftStateTracker {
     val coming: Coming?
         get() {
             if (phase != DraftPhase.PICK) return null
-            val made = (0 until 6).firstNotNullOfOrNull { i ->
+            val now = buildSnapshotIfMapReady() ?: return null
+            if (!now.fitsOrder) return null
+            val team = now.currentTurnTeam ?: return null
+            val places = if (team == TeamColor.BLUE) 0 until 3 else 3 until 6
+            val made = places.firstNotNullOfOrNull { i ->
                 pickVotes["p$i"]?.lastOrNull()?.takeIf { slots[i].status != SlotStatus.LOCKED }?.let { i to it.key }
             }
-            val now = buildSnapshotIfMapReady() ?: return null
             val next = made ?: run {
-                val team = now.currentTurnTeam ?: return null
-                val places = if (team == TeamColor.BLUE) 0 until 3 else 3 until 6
                 val key = selected(places) ?: return null
                 places.first { slots[it].status == SlotStatus.HOVERING && slots[it].brawlerKey == key } to key
             }
@@ -402,8 +403,21 @@ class DraftStateTracker {
             val blue = picks(0 until 3)
             val red = picks(3 until 6)
             return Coming(now.copy(bluePicks = blue, redPicks = red, hoveringBlue = null, hoveringRed = null,
-                phase = if (blue.size + red.size == 6) DraftPhase.FINISHED else DraftPhase.PICK), made != null)
+                phase = if (blue.size + red.size == 6) DraftPhase.FINISHED else DraftPhase.PICK).withOpenSlot(next.first), made != null)
         }
+
+    // A compact list loses the empty place when the right-hand player locks first.
+    // Only infer ownership if the occupied slots match the expected duo exactly.
+    private fun DraftSnapshot.withOpenSlot(adding: Int? = null): DraftSnapshot {
+        val first = if (firstPick == TeamColor.RED) 0 else 1
+        fun filled(i: Int) = adding == i || slots[i].status == SlotStatus.LOCKED && slots[i].brawlerKey != null
+        val open = first.takeIf {
+            phase == DraftPhase.PICK && fitsOrder && currentTurnTeam == TeamColor.BLUE &&
+                bluePicks.size == first + 1 && !isDoublePickTurn && !filled(first) && filled(first + 1) &&
+                (0 until first).all(::filled)
+        }
+        return if (remainingBlueSlot == open) this else copy(remainingBlueSlot = open)
+    }
 
     /** Something was seen once and waits for the second look: the next picture is worth more than usual. */
     val waitsForSecondLook: Set<String> get() = pickVotes.filterValues { it.isNotEmpty() }.keys + banVotes.filterValues { it.isNotEmpty() }.keys
@@ -434,7 +448,7 @@ class DraftStateTracker {
             redBans = redBans,
             hoveringBlue = hoveringBlue,
             hoveringRed = hoveringRed,
-        )
+        ).withOpenSlot()
     }
 
     private fun hasDraftContent(): Boolean = hasLockedPicks() || banSlots.any { it.brawlerKey != null }

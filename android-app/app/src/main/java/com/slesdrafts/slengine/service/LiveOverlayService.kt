@@ -363,18 +363,19 @@ class LiveOverlayService : Service() {
             val swiping = gridArea != null && !pace.hot && now - lastScrollMs < 500L
             val interval = when {
                 gridArea != null && !pace.hot && moving != wasMoving -> TURN_MS
-                swiping -> SCROLL_SCAN_MS
+                swiping && !pace.confirming -> SCROLL_SCAN_MS
                 else -> pace.pictureMs(nonDraftStreak, tracker.isFinished, banScreen, tracker.currentMapInfo != null, now)
             }
             if (isProcessingFrame || now - lastFrameMs < interval) {
                 img.close()
                 // This may have been the last picture for a while (Android sends none of a still screen): ask for one more.
                 mainHandler.removeCallbacks(askForPicture)
-                mainHandler.postDelayed(askForPicture, if (swiping) SCROLL_SCAN_MS else max(400L, interval))
+                mainHandler.postDelayed(askForPicture, pace.wakeDelay(interval, now - lastFrameMs, swiping))
                 return@setOnImageAvailableListener
             }
 
             isProcessingFrame = true
+            pace.pictureTaken()
             lastFrameMs = now
             mainHandler.removeCallbacks(askForPicture)
 
@@ -681,9 +682,11 @@ class LiveOverlayService : Service() {
             mainHandler.post { showWindows() }
         }
 
-        if (early == null || !analysis.isDraftScreen || early.areas?.picks != analysis.areas?.picks) {
-            markGrid(analysis, nowMs)
-        } else lastAnalysis = analysis
+        // On a pick frame publish the new board before searching the grid. Searching
+        // for the previous turn's portraits here can block the first useful tip.
+        val scanGrid = early == null || !analysis.isDraftScreen || early.areas?.picks != analysis.areas?.picks
+        val afterPick = analysis.isDraftScreen && analysis.isPickPhase && scanGrid
+        if (scanGrid && !afterPick) markGrid(analysis, nowMs) else lastAnalysis = analysis
 
         if (!analysis.isDraftScreen) {
             nonDraftStreak++
@@ -751,18 +754,30 @@ class LiveOverlayService : Service() {
         val update = tracker.update(analysis, mapResult)
         val resumedAtPicks = wasFinished && update?.phase == DraftPhase.PICK && update.totalPicks < 5 && tracker.mapNamed
         // Of a still screen no further picture may come: mark as soon as the draft read here is passed on.
-        if (!fitted && tracker.suggestionsFit(analysis.isBanPhase)) visionHandler?.post { markGrid(analysis, SystemClock.elapsedRealtime()) }
+        val refit = !fitted && tracker.suggestionsFit(analysis.isBanPhase)
         val gone = lockedPicks.keys - tracker.confirmedExclusions.first.keys
         if (gone.isNotEmpty()) {
             android.util.Log.i("SlengineLive", "picks taken back: $gone, window moved ${nowMs - lastHudMoveMs} ms ago")
             keepTestFrame(nowMs)
         }
-        pace.known(update?.let { listOf(it.mapKey, it.phase, it.bluePicks, it.redPicks, it.bans, it.hoveringBlue, it.hoveringRed) } to tracker.waitsForSecondLook, nowMs)
+        val waiting = tracker.waitsForSecondLook
+        pace.known(update?.let { listOf(it.mapKey, it.phase, it.bluePicks, it.redPicks, it.bans, it.hoveringBlue, it.hoveringRed) } to waiting, nowMs)
+        val coming = if (update?.phase == DraftPhase.PICK) tracker.coming else null
+        pace.pendingLock(update?.phase == DraftPhase.PICK && waiting.any { it.startsWith("p") })
+        if (pace.confirming) whileLive {
+            // The accepted frame may have been the last picture of a still screen.
+            if (pace.confirming && lastFrameMs == nowMs) {
+                mainHandler.removeCallbacks(askForPicture)
+                mainHandler.postDelayed(askForPicture,
+                    pace.wakeDelay(ReadPace.CONFIRM_MS, SystemClock.elapsedRealtime() - nowMs, false))
+            }
+        }
         if (mapResult != null) pace.mapTried(true)
         publishAreas(analysis.areas)
         "${update?.mapKey} at ${captureW}x$captureH".let { if (it != lastRead) { lastRead = it; android.util.Log.i("SlengineLive", "reads $it, screen ${recordedScreen.first}x${recordedScreen.second}") } }
         if (update != null) unnamedSinceMs = 0L
         val snap = update ?: run {
+            if (afterPick || refit) markGrid(analysis, nowMs)
             // The player search looks like a draft in single pictures: the window jumped between "waiting" and "draft detected".
             if (unnamedSinceMs == 0L) unnamedSinceMs = nowMs
             if (tracker.nameMissing) whileLive { SlengineSessionStore.dropOldDraft() }
@@ -774,6 +789,11 @@ class LiveOverlayService : Service() {
 
         // 2) Auto-detect own Blue pick slot (`DU`) via ML Kit OCR on the 3 Blue player-name strips
         var finalSnap = snap
+        val previous = SlengineSessionStore.state.value.snapshot
+        // Defer player-name OCR only on a transition. A sustained hover must not starve slot detection.
+        val timeCritical = snap.phase == DraftPhase.PICK && (coming?.sure == true ||
+            previous == null || previous.changeSignature != snap.copy(myBlueSlot = previous.myBlueSlot).changeSignature ||
+            previous.hoveringRed != snap.hoveringRed || previous.hoveringBlue != snap.hoveringBlue)
         val accountName = SlengineSessionStore.state.value.account?.name
         if (!accountName.isNullOrBlank()) {
             // A new draft on the same map has other places; when the picks begin, the names get another chance.
@@ -793,7 +813,9 @@ class LiveOverlayService : Service() {
                     namePlace.moved(nameShapes(analysis))?.let { detectedMyBlueSlot = it }
                 }
                 finalSnap = snap.copy(myBlueSlot = detectedMyBlueSlot)
-            } else if (playerTries < PLAYER_TRIES && nowMs - lastPlayerOcrMs >= (if (playerTries < 3) 1_400L else 5_000L) && analysis.blueNameNormalizedRects.size == 3) {
+            } else if (!timeCritical && playerTries < PLAYER_TRIES &&
+                nowMs - lastPlayerOcrMs >= (if (playerTries < 3) 1_400L else 5_000L) &&
+                analysis.blueNameNormalizedRects.size == 3) {
                 lastPlayerOcrMs = nowMs
                 playerTries++
                 val strips = analysis.blueNameNormalizedRects.mapNotNull { frameBuffer.cropBitmap(it) }
@@ -811,10 +833,9 @@ class LiveOverlayService : Service() {
             }
         }
 
-        val coming = tracker.coming
         whileLive {
-            SlengineSessionStore.onLiveSnapshot(finalSnap, analysis.diagnosticSummary, resumedAtPicks)
-            SlengineSessionStore.prepare(coming?.draft?.copy(myBlueSlot = finalSnap.myBlueSlot), coming?.sure == true)
+            SlengineSessionStore.onLiveSnapshot(finalSnap, analysis.diagnosticSummary, resumedAtPicks, coming)
+            if (afterPick || refit) requestGridScan()
         }
     }
 
@@ -844,7 +865,7 @@ class LiveOverlayService : Service() {
     private var gridTries = 0
     private var gridNext = emptySet<String>()
     private var gridAsked = emptySet<String>()
-    private var lastAnalysis: FrameAnalysisResult? = null
+    @Volatile private var lastAnalysis: FrameAnalysisResult? = null
 
     // Main thread
     private var gridDim = false
@@ -1006,7 +1027,18 @@ class LiveOverlayService : Service() {
         // Do not leave a former hover/turn highlighted while the next search is in flight.
         gridTipsNow = emptyMap()
         hideMarks()
-        visionHandler?.post { lastAnalysis?.let { markGrid(it, SystemClock.elapsedRealtime()) } }
+        requestGridScan()
+    }
+
+    private val scanLatest = Runnable {
+        lastAnalysis?.let { markGrid(it, SystemClock.elapsedRealtime()) }
+    }
+
+    private fun requestGridScan() {
+        visionHandler?.let {
+            it.removeCallbacks(scanLatest)
+            it.post(scanLatest)
+        }
     }
 
     /** Vision thread. */
@@ -1632,6 +1664,7 @@ class LiveOverlayService : Service() {
 
         frameBitmap = null
         tracker.reset()
+        pace.draftGone()
         matchHiding.show()
         analyzer.resetCache()
         SlengineSessionStore.setLiveActive(false, "")
