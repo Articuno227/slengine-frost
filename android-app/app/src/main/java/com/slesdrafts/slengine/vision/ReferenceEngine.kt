@@ -15,6 +15,11 @@ internal class ReferenceMatrix(val keys: List<String>, val data: FloatArray, val
     val count: Int get() = keys.size
     val isEmpty: Boolean get() = keys.isEmpty()
 
+    // Many shifts of the same portrait share a key. Keep the original HashMap iteration
+    // order for equal scores, but allocate just a primitive score array per lookup.
+    val slotByKey = HashMap<String, Int>(min(keys.size, 140) * 2)
+    val rowSlots = IntArray(keys.size) { i -> slotByKey.getOrPut(keys[i]) { slotByKey.size } }
+
     /** This set plus the brawlers only [other] knows. */
     fun withMissingFrom(other: ReferenceMatrix): ReferenceMatrix {
         if (other.dim != dim) return this
@@ -265,8 +270,6 @@ class ReferenceEngine {
             if ((stdHit.score > 0.85f && gap > 0.035f) || (stdHit.score > 0.78f && gap > 0.16f)) return stdHit
         }
 
-        val commHit = bestAcrossShifts(featureVectors, commPicks, excludedKeys)
-
         // 2) Side-specific `sle-ref.json`.
         val top = bestAcrossShifts(featureVectors, refs, excludedKeys)
         if (top != null) {
@@ -278,14 +281,15 @@ class ReferenceEngine {
                 (top.score >= 0.43f && gap >= 0.20f)
             ) return top
             // Cross-source consensus.
-            if (top.score >= 0.46f && gap >= 0.055f) {
-                if (stdHit != null && stdHit.key == top.key && stdHit.score >= 0.72f) {
-                    return ReferenceMatch(top.key, max(stdHit.score, top.score), top.secondScore)
-                }
-                if (commHit != null && commHit.key == top.key && commHit.score >= 0.74f) {
-                    return ReferenceMatch(top.key, max(commHit.score, top.score), top.secondScore)
-                }
+            if (top.score >= 0.46f && gap >= 0.055f && stdHit != null && stdHit.key == top.key && stdHit.score >= 0.72f) {
+                return ReferenceMatch(top.key, max(stdHit.score, top.score), top.secondScore)
             }
+        }
+
+        val commHit = bestAcrossShifts(featureVectors, commPicks, excludedKeys)
+        if (top != null && top.score >= 0.46f && top.score - top.secondScore >= 0.055f &&
+            commHit != null && commHit.key == top.key && commHit.score >= 0.74f) {
+            return ReferenceMatch(top.key, max(commHit.score, top.score), top.secondScore)
         }
 
         // 3) Community `p2` vectors only after sle-ref and only when they agree with it (iOS 753a305):
@@ -293,7 +297,7 @@ class ReferenceEngine {
         if (commHit != null) {
             val gap = commHit.score - commHit.secondScore
             // iOS 118d06f: a brawler missing from sle-ref.json entirely (e.g. Thunder Frogs) is not vetoed.
-            val refKnowsIt = refs.keys.any { it == commHit.key }
+            val refKnowsIt = commHit.key in refs.slotByKey
             val agreesWithRef = !refKnowsIt || top == null || top.key == commHit.key || top.score < 0.46f
             if (agreesWithRef && ((commHit.score > 0.88f && gap > 0.035f) || (commHit.score > 0.80f && gap > 0.18f))) return commHit
         }
@@ -399,35 +403,100 @@ class ReferenceEngine {
                 .map { m -> if (isBlueSide) m else lowerPartCache.getOrPut(m) { lowerPart(m) } }
         }
         if (mats.isEmpty()) return null
-        fun vec(a: Double, b: Double, g: Double) = vectorAt(a, b, g).let { if (isBlueSide) it else lowerPart(it, 0, it.size) }
+        // Scratch is local to this match: different captures may use the engine concurrently.
+        val lower = if (isBlueSide) null else FloatArray(210)
+        fun vec(a: Int, b: Int, g: Double): FloatArray {
+            val v = vectorAt(a.toDouble(), b.toDouble(), g)
+            if (lower == null) return v
+            return if (v.size == 300) lowerPart(v, 0, v.size, lower) else lowerPart(v, 0, v.size)
+        }
         val best = HashMap<String, Float>()
-        fun score(v: FloatArray, only: Set<String>?) {
+        // Preserve insertion and tie order at the shortlist boundary.
+        for (a in -8..8 step 8) for (b in -8..8 step 8) {
+            val v = vec(a, b, 1.0)
             for (m in mats) for (i in 0 until m.count) {
                 val k = m.keys[i]
-                if (k in excludedKeys || (only != null && k !in only)) continue
-                var acc = 0f
-                val base = i * m.dim
-                for (d in 0 until m.dim) acc += m.data[base + d] * v[d]
-                if (acc > (best[k] ?: -2f)) best[k] = acc
+                if (k in excludedKeys) continue
+                val score = rowScore(m, i * m.dim, v)
+                if (score > (best[k] ?: -2f)) best[k] = score
             }
         }
-        for (a in doubleArrayOf(-8.0, 0.0, 8.0)) for (b in doubleArrayOf(-8.0, 0.0, 8.0)) score(vec(a, b, 1.0), null)
-        val top = best.entries.sortedByDescending { it.value }.take(14).map { it.key }.toSet()
-        best.keys.retainAll(top)
-        for (g in doubleArrayOf(0.94, 1.0, 1.06)) for (a in -12..12 step 4) for (b in -12..12 step 4) {
-            score(vec(a.toDouble(), b.toDouble(), g), top)
+        val top = best.entries.sortedByDescending { it.value }.take(14)
+        if (top.isEmpty()) return null
+        val slots = HashMap<String, Int>()
+        top.forEachIndexed { i, entry -> slots[entry.key] = i }
+        val scores = FloatArray(top.size) { top[it].value }
+        // Select the rows once. Keep every template for each finalist, across both sources.
+        val selected = mats.map { m ->
+            val rows = IntArray(m.count * 2)
+            var n = 0
+            for (i in 0 until m.count) {
+                val slot = slots[m.keys[i]] ?: continue
+                rows[n++] = i * m.dim
+                rows[n++] = slot
+            }
+            rows.copyOf(n)
         }
-        val o = best.entries.sortedByDescending { it.value }
-        val first = o.firstOrNull() ?: return null
-        val s2 = o.getOrNull(1)?.value ?: 0f
-        val gap = first.value - s2
-        if ((first.value > 0.9f && gap > 0.03f) || (first.value > 0.84f && gap > 0.1f)) {
-            return ReferenceMatch(first.key, max(0.93f, first.value), min(s2, 0.6f))
+        for (g in BAN_SCALES) for (a in -12..12 step 4) for (b in -12..12 step 4) {
+            // These nine crops are already included in the starting scores.
+            if (g == 1.0 && a % 8 == 0 && b % 8 == 0) continue
+            val v = vec(a, b, g)
+            for (j in mats.indices) {
+                refineRows(mats[j], selected[j], v, scores)
+            }
+        }
+        var winner = 0
+        var s2 = if (scores.size == 1) 0f else -2f
+        for (i in 1 until scores.size) {
+            if (scores[i] > scores[winner]) {
+                s2 = scores[winner]
+                winner = i
+            } else if (scores[i] > s2) s2 = scores[i]
+        }
+        val first = scores[winner]
+        val gap = first - s2
+        if ((first > 0.9f && gap > 0.03f) || (first > 0.84f && gap > 0.1f)) {
+            return ReferenceMatch(top[winner].key, max(0.93f, first), min(s2, 0.6f))
         }
         return null
     }
 
     companion object {
+        private val BAN_SCALES = doubleArrayOf(0.94, 1.0, 1.06)
+
+        /** Pairs of row offset and finalist index. Each sum keeps its original float order. */
+        private fun refineRows(m: ReferenceMatrix, rows: IntArray, v: FloatArray, scores: FloatArray) {
+            val data = m.data
+            var i = 0
+            while (i + 8 <= rows.size) {
+                val a = rows[i]; val b = rows[i + 2]; val c = rows[i + 4]; val e = rows[i + 6]
+                var sa = 0f; var sb = 0f; var sc = 0f; var se = 0f
+                for (d in 0 until m.dim) {
+                    val x = v[d]
+                    sa += data[a + d] * x; sb += data[b + d] * x
+                    sc += data[c + d] * x; se += data[e + d] * x
+                }
+                val ia = rows[i + 1]; val ib = rows[i + 3]; val ic = rows[i + 5]; val ie = rows[i + 7]
+                if (sa > scores[ia]) scores[ia] = sa
+                if (sb > scores[ib]) scores[ib] = sb
+                if (sc > scores[ic]) scores[ic] = sc
+                if (se > scores[ie]) scores[ie] = se
+                i += 8
+            }
+            while (i < rows.size) {
+                val slot = rows[i + 1]
+                val score = rowScore(m, rows[i], v)
+                if (score > scores[slot]) scores[slot] = score
+                i += 2
+            }
+        }
+
+        private fun rowScore(m: ReferenceMatrix, offset: Int, v: FloatArray): Float {
+            var acc = 0f
+            for (d in 0 until m.dim) acc += m.data[offset + d] * v[d]
+            return acc
+        }
+
         private fun lowerPart(m: ReferenceMatrix): ReferenceMatrix {
             val dim = m.dim - 90
             val out = FloatArray(m.count * dim)
@@ -435,8 +504,8 @@ class ReferenceEngine {
             return ReferenceMatrix(m.keys, out, dim)
         }
 
-        private fun lowerPart(v: FloatArray, base: Int, dim: Int): FloatArray {
-            val o = v.copyOfRange(base + 90, base + dim)
+        private fun lowerPart(v: FloatArray, base: Int, dim: Int, o: FloatArray = FloatArray(dim - 90)): FloatArray {
+            v.copyInto(o, 0, base + 90, base + dim)
             val mean = o.average().toFloat()
             var s = 0f
             for (i in o.indices) { o[i] -= mean; s += o[i] * o[i] }
@@ -547,34 +616,55 @@ class ReferenceEngine {
             val rows = matrix.count
             val dim = matrix.dim
             if (rows == 0 || dim == 0 || featureVectors.isEmpty()) return null
-            val shifts = featureVectors.filter { it.size == dim }
+            val shifts = if (featureVectors.all { it.size == dim }) featureVectors else featureVectors.filter { it.size == dim }
             if (shifts.isEmpty()) return null
-
-            val bestByKey = HashMap<String, Float>(min(rows, 140) * 2)
+            val slots = matrix.slotByKey
+            val scores = FloatArray(slots.size) { -2f }
             val data = matrix.data
             for (i in 0 until rows) {
-                val k = matrix.keys[i]
-                if (excludedKeys.isNotEmpty() && k in excludedKeys) continue
+                if (excludedKeys.isNotEmpty() && matrix.keys[i] in excludedKeys) continue
                 val base = i * dim
-                var rowMax = Float.NEGATIVE_INFINITY
-                for (s in shifts) {
-                    var acc = 0f
-                    for (d in 0 until dim) acc += data[base + d] * s[d]
+                val slot = matrix.rowSlots[i]
+                var rowMax = scores[slot]
+                // Share each reference load across shifts without changing the addition
+                // order of any individual dot product (scores near cutoffs are sensitive).
+                var j = 0
+                while (j + 4 <= shifts.size) {
+                    val a = shifts[j]; val b = shifts[j + 1]; val c = shifts[j + 2]; val e = shifts[j + 3]
+                    var sa = 0f; var sb = 0f; var sc = 0f; var se = 0f
+                    for (d in 0 until dim) {
+                        val r = data[base + d]
+                        sa += r * a[d]; sb += r * b[d]; sc += r * c[d]; se += r * e[d]
+                    }
+                    if (sa > rowMax) rowMax = sa
+                    if (sb > rowMax) rowMax = sb
+                    if (sc > rowMax) rowMax = sc
+                    if (se > rowMax) rowMax = se
+                    j += 4
+                }
+                while (j < shifts.size) {
+                    val acc = rowScore(matrix, base, shifts[j++])
                     if (acc > rowMax) rowMax = acc
                 }
-                val prev = bestByKey[k]
-                if (prev == null || rowMax > prev) bestByKey[k] = rowMax
+                scores[slot] = rowMax
             }
 
             var b1Key: String? = null
             var b1 = -2f
             var b2 = -2f
-            for ((k, s) in bestByKey) {
+            for ((k, slot) in slots) {
+                val s = scores[slot]
                 if (s > b1) {
                     b2 = b1; b1 = s; b1Key = k
                 } else if (s > b2) {
                     b2 = s
                 }
+            }
+            // Exclusions can change HashMap capacity and thus the winner of an exact tie.
+            if (b1Key != null && b1 == b2 && excludedKeys.isNotEmpty()) {
+                val included = HashMap<String, Int>(min(rows, 140) * 2)
+                for (i in 0 until rows) if (matrix.keys[i] !in excludedKeys) included[matrix.keys[i]] = matrix.rowSlots[i]
+                b1Key = included.entries.first { scores[it.value] == b1 }.key
             }
             val top = b1Key ?: return null
             return ReferenceMatch(top, b1, max(0f, b2))
