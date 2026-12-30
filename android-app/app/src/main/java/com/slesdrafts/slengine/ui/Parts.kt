@@ -257,12 +257,12 @@ fun Modifier.bleed(margin: Dp): Modifier = layout { m, c ->
     layout(c.maxWidth, p.height) { p.place(-extra / 2, 0) }
 }
 
-/** Room the floating bar takes at the end of a page. */
+/** A wide layout has room for two independent columns. */
 @Composable
 fun isWide() = LocalConfiguration.current.screenWidthDp >= 900
 
 @Composable
-fun barSpace(): Dp = barHeight() + 34.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+fun barSpace(): Dp = 16.dp // The navigation dock owns its space outside scrollable pages.
 
 @Composable
 fun Hairline(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().height(1.dp).background(SlesColors.Hairline))

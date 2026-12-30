@@ -144,14 +144,17 @@ fun MainContent(
         }
     }
 
-    val page = rememberGlassSource()
     val snap = state.snapshot
     val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     Box(Modifier.fillMaxSize().background(SlesColors.Background)) {
-        Column(Modifier.fillMaxSize().glassSource(page).statusBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (tab != Tab.Live) BackHandler { tab = Tab.Live }
+        Column(Modifier.fillMaxSize().statusBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             val wide = isWide()
-            Box(Modifier.widthIn(max = if (wide) 1180.dp else 720.dp)) { Header(state, actions) { tab = Tab.Me } }
+            Box(Modifier.fillMaxWidth().background(SlesColors.Surface), contentAlignment = Alignment.Center) {
+                Box(Modifier.widthIn(max = if (wide) 1180.dp else 720.dp)) { Header(state, actions) { tab = Tab.Me } }
+            }
+            Hairline()
             Box(Modifier.weight(1f).widthIn(max = if (wide && (tab == Tab.Live || tab == Tab.Draft || tab == Tab.Overlay)) 1180.dp else 720.dp).fillMaxWidth()) {
                 when (tab) {
                     Tab.Live -> LivePage(state, hasOverlayPermission, screenshotFeedback, actions,
@@ -174,9 +177,8 @@ fun MainContent(
                         overlayPermissionAllowed = hasOverlayPermission, notificationPermissionPending = notificationPermissionPending)
                 }
             }
+            if (!typing) BottomBar(tab) { tab = it }
         }
-        if (!typing) BottomBar(tab, page, state.settings.reduceMotion, Modifier.align(Alignment.BottomCenter)) { tab = it }
-        if (tab != Tab.Live) BackHandler { tab = Tab.Live }
 
         val close = { panel = Panel.None }
         when (panel) {
@@ -303,8 +305,8 @@ private fun Header(state: OverlayHudState, actions: MainActions, openMe: () -> U
     val width = LocalConfiguration.current.screenWidthDp
     val textWidth = width / LocalDensity.current.fontScale
     val compact = textWidth < if (state.isLiveActive) 480 else 300
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (!state.isLiveActive || textWidth >= 280) Logo(32.dp)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!state.isLiveActive || textWidth >= 280) Logo(38.dp)
         if (state.isLiveActive) {
             Text(t("Live läuft", "Live is on"), Modifier.weight(1f), color = SlesColors.Green,
                 fontSize = 14.sp, fontWeight = FontWeight.Medium)
