@@ -97,6 +97,14 @@ internal class DraftDiagnostics(private val capacity: Int = 64, private val samp
     private var lastNextSource: Source? = null
     private var lastExplanation: String? = null
 
+    private var technicalMetrics: LocalTechnicalMetrics? = null
+
+    /** The app owns consent and storage; null means the optional aggregate is detached.
+     * Only the already-validated, sampled scalar durations below feed it. Never flush here. */
+    @Synchronized fun attachTechnicalMetrics(metrics: LocalTechnicalMetrics?) {
+        technicalMetrics = metrics
+    }
+
     @Synchronized fun start(now: Long): Long {
         run++
         startedAt = now
@@ -142,6 +150,8 @@ internal class DraftDiagnostics(private val capacity: Int = 64, private val samp
         if ((draftFrames - 1) % sampleEvery != 0L) return
         analyzer.add(ended - began)
         frameToAnalysis.add(ended - arrived)
+        technicalMetrics?.record(LocalTechnicalMetrics.Metric.ANALYZER, ended - began)
+        technicalMetrics?.record(LocalTechnicalMetrics.Metric.FRAME_TO_ANALYSIS, ended - arrived)
     }
 
     private fun sameBoard(a: DraftSnapshot?, b: DraftSnapshot?): Boolean = a === b ||
@@ -169,6 +179,7 @@ internal class DraftDiagnostics(private val capacity: Int = 64, private val samp
         pendingStart = entry
         pendingFrame = arrived
         acceptedFrameToHandler.add(entry - arrived)
+        technicalMetrics?.record(LocalTechnicalMetrics.Metric.FRAME_TO_HANDLER, entry - arrived)
         singleBlueConfirmations++
         event(completedAt, "accepted-single-pick-to-blue")
     }
@@ -281,10 +292,21 @@ internal class DraftDiagnostics(private val capacity: Int = 64, private val samp
             val ms = now - pendingStart
             confirmedToAvailable.add(ms)
             acceptedFrameToAvailable.add(now - pendingFrame)
+            technicalMetrics?.record(LocalTechnicalMetrics.Metric.HANDLER_TO_CURRENT_ANSWER, ms)
+            technicalMetrics?.record(LocalTechnicalMetrics.Metric.FRAME_TO_CURRENT_ANSWER, now - pendingFrame)
             when (currentSource) {
-                Source.CURRENT_LOCAL -> { localFirst++; localTimings.add(ms) }
-                Source.CURRENT_RETAINED -> { retainedFirst++; retainedTimings.add(ms) }
-                else -> { evaluatedFirst++; evaluatedTimings.add(ms) }
+                Source.CURRENT_LOCAL -> {
+                    localFirst++; localTimings.add(ms)
+                    technicalMetrics?.record(LocalTechnicalMetrics.Metric.LOCAL_FIRST_ANSWER, ms)
+                }
+                Source.CURRENT_RETAINED -> {
+                    retainedFirst++; retainedTimings.add(ms)
+                    technicalMetrics?.record(LocalTechnicalMetrics.Metric.RETAINED_FIRST_ANSWER, ms)
+                }
+                else -> {
+                    evaluatedFirst++; evaluatedTimings.add(ms)
+                    technicalMetrics?.record(LocalTechnicalMetrics.Metric.EVALUATED_FIRST_ANSWER, ms)
+                }
             }
             event(now, "first-current-answer-observed", ctx, currentSource, ms)
             pending = null
