@@ -62,12 +62,13 @@ The [combined 1.2 CI](https://github.com/Articuno227/slengine-frost/actions/runs
 
 The private 1.3 preview passed [CI](https://github.com/Articuno227/slengine-frost/actions/runs/52745075986) (486 debug and 290 release test executions, two skipped in each, zero failures; suites overlap). The signed universal APK was 18,476,299 bytes (+16,384 bytes / +0.09% compared with 1.2). Compressed DEX shrank by 6,387 bytes; all three native ABI libraries, OCR assets and ranked data were preserved. Phone testing and end-to-end latency remain separate from CI results.
 
-## 1.4 development snapshot (no APK)
+## 1.4 development snapshot (private testing only)
 
 - **Control centre:** primary Live controls before the demo, static Material navigation, dedicated Overlay sections and settings destinations. Removing whole-page graphics recording avoids recurring shader and navigation animation work; dark Monet remains available.
 - **Permissions:** the setup can be reopened from Live and Settings, and a missing/revoked overlay permission is not treated as granted merely because setup was skipped. Notifications stay optional.
 - **Rendering:** a single HUD geometry snapshot per draw/interaction and a bounded exact text-fit cache reduce repeated work. Bulk-read the short RGBA plane path and crop directly from the stride-aware frame. Synthetic desktop 1488×670 fallback copy: p50 1.060 → 0.215 ms, p95 1.710 → 0.523 ms, identical 996,960 pixels and no temporary ~4 MB array per fallback frame. Normal native path unchanged. Not a whole-app or phone-speed result.
 - **Transport:** coalesce simultaneous identical GETs (including failed responses) with the same five-minute completed-cache freshness and size limit; reuse HTTP/TLS connections, stop retries when no caller needs them, avoid unused owner-filter rebuilding, and cancel obsolete prefetch waiters at draft reset. No new endpoint, polling or live-server benchmark. Existing rankings and response filtering retained.
+- **Release policy:** written permission from Slesta was provided on 30 December 2026, subject to his conditions. Separate package/signature, Frost-only release/update source, attribution, no additional server load or tracking, no monetization, and manual phone testing before publishing the exact verified APK. The user must approve public promotion separately.
 - **Validation:** isolated local graphics JVM 5/5 and network/core JVM 50/50 passed with narrow desktop stubs as needed. The integrated Android test-only lane and real-device installation, update, rendering, full draft, latency and performance are still to be verified. No APK has been assembled or released from this snapshot.
 
 ## Quick start
