@@ -5,10 +5,8 @@ import com.slesdrafts.slengine.model.BanRecommendation
 import com.slesdrafts.slengine.model.BrawlerCatalog
 import com.slesdrafts.slengine.model.BrawlerRole
 import com.slesdrafts.slengine.model.DangerWarning
-import com.slesdrafts.slengine.model.DraftMapInfo
 import com.slesdrafts.slengine.model.DraftPhase
 import com.slesdrafts.slengine.model.DraftSnapshot
-import com.slesdrafts.slengine.model.MapCatalog
 import com.slesdrafts.slengine.model.MatchupSummary
 import com.slesdrafts.slengine.model.MatchupCell
 import com.slesdrafts.slengine.model.PickGrade
@@ -21,7 +19,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -33,13 +30,13 @@ import java.util.concurrent.TimeUnit
 
 object SlengineApiClient {
     private const val ENGINE_URL = "https://slesdrafts.com/.netlify/functions/bs-slengine"
-    private const val SKELETON_URL = "https://slesdrafts.com/.netlify/functions/bs-slengine?skelett=1"
     /** The plan the server renews by itself, the same one the website and iOS show. */
     private const val SERVER_BAN_PLANS_URL = "https://slesdrafts.com/.netlify/functions/bs-live-muster?banplan=1"
-    private const val BAN_PLANS_URL = "https://slesdrafts.com/assets/ban-plaene.json"
 
     private val client = OkHttpClient.Builder()
+        .retryOnConnectionFailure(false)
         .addInterceptor(com.slesdrafts.slengine.engine.SlesdraftsApp.interceptor)
+        .addNetworkInterceptor(com.slesdrafts.slengine.engine.SlesdraftsApp.wireInterceptor)
         .connectTimeout(6, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .writeTimeout(6, TimeUnit.SECONDS)
@@ -51,55 +48,33 @@ object SlengineApiClient {
 
     private val cachedBanPlans = ConcurrentHashMap<String, BanPlanMap>()
     @Volatile
-    private var banPlansLoadedAtMs: Long = 0L
+    private var banPlansAttemptedAtMs: Long? = null
 
     private val responses = DraftResponses()
     private val banLock = Mutex()
-
-    suspend fun refreshMapCatalog() = withContext(Dispatchers.IO) {
-        try {
-            val req = Request.Builder().url(SKELETON_URL).build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext
-                val body = resp.body?.string() ?: return@withContext
-                val root = JSONObject(body)
-                if (!root.optBoolean("ok", false)) return@withContext
-                val mapsArr = root.optJSONObject("ranked")?.optJSONArray("maps") ?: return@withContext
-                val list = mutableListOf<DraftMapInfo>()
-                for (i in 0 until mapsArr.length()) {
-                    val m = mapsArr.optJSONObject(i) ?: continue
-                    val k = m.optString("k")
-                    if (k.isEmpty()) continue
-                    val name = MapCatalog.prettifyName(k, m.optString("name", k))
-                    val mo = m.optString("mo", "")
-                    val n = m.optInt("n", 0)
-                    list.add(DraftMapInfo(k, name, mo, n))
-                }
-                MapCatalog.update(list)
-            }
-        } catch (_: Exception) {
-        }
-    }
 
     suspend fun loadBanPlansIfNeeded() = banLock.withLock { refreshBanPlans() }
 
     private suspend fun refreshBanPlans() = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
-        if (now - banPlansLoadedAtMs < 3_600_000L && cachedBanPlans.isNotEmpty()) return@withContext
-        // As on the website: the plan on the server and the one of the last build, the newer one counts.
-        val files = listOf(SERVER_BAN_PLANS_URL, BAN_PLANS_URL).mapNotNull { url ->
-            try {
-                client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
-                    if (resp.isSuccessful) JSONObject(resp.body?.string().orEmpty()) else null
-                }
-            } catch (_: Exception) {
-                null
+        if (banPlansAttemptedAtMs?.let { now - it < 3_600_000L } == true) return@withContext
+        if (SlesdraftsApp.isBlocked) return@withContext
+        // One demand-driven GET from an actual ban phase, at most once per hour even on
+        // failure. No simultaneous second/static query and no retry on the same draft.
+        banPlansAttemptedAtMs = now
+        val file = try {
+            client.newCall(Request.Builder().url(SERVER_BAN_PLANS_URL).build()).execute().use { resp ->
+                if (resp.isSuccessful) JSONObject(resp.body?.string().orEmpty()) else null
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
-        val plans = parseBanPlans(newerBanPlan(files) ?: return@withContext)
+        val plans = parseBanPlans(newerBanPlan(listOfNotNull(file)) ?: return@withContext)
         if (plans.isEmpty()) return@withContext
+        cachedBanPlans.clear()
         cachedBanPlans.putAll(plans)
-        banPlansLoadedAtMs = now
     }
 
     /** The server wraps the file in "plan". */
@@ -225,39 +200,21 @@ object SlengineApiClient {
         return url.toString()
     }
 
-    private suspend fun fetchGet(url: String) = JSONObject(responses.getWithDemand(url) { loadResponse(url, it) })
+    private suspend fun fetchGet(url: String) = JSONObject(responses.get(url) { loadResponse(url) })
 
-    private suspend fun loadResponse(url: String, hasDemand: () -> Boolean): String {
-        var lastError: Exception = IllegalStateException("Slengine request failed")
-        for (attempt in 0 until 2) {
-            try {
-                val req = Request.Builder().url(url).get().build()
-                val text = client.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
-                    resp.body?.string() ?: throw IllegalStateException("Empty body")
-                }
-                val root = JSONObject(text)
-                if (!root.optBoolean("ok", false)) {
-                    throw IllegalStateException(root.optString("error", root.optString("fehler", "unbekannt")))
-                }
-                return text
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                lastError = e
-                // Ten seconds without an answer are long enough: say so and ask again a little later.
-                if (e is java.net.SocketTimeoutException) break
-                if (e.message == "HTTP 429" || e.message == "HTTP 403" || SlesdraftsApp.isPaused) break
-                if (attempt == 0) {
-                    // The exact GET may have outlived its first waiter. Do not retry after
-                    // every forecast/evaluation/grade that needed it has been canceled.
-                    if (!hasDemand()) break
-                    delay(250L)
-                    if (!hasDemand()) break
-                }
-            }
+    private fun loadResponse(url: String): String {
+        // Traffic is demand-driven: the caller can explicitly retry an ordinary error,
+        // but never loop, retry a 429 or retry a 503 outside the shared server gate.
+        val req = Request.Builder().url(url).get().build()
+        val text = client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
+            resp.body?.string() ?: throw IllegalStateException("Empty body")
         }
-        throw lastError
+        val root = JSONObject(text)
+        if (!root.optBoolean("ok", false)) {
+            throw IllegalStateException(root.optString("error", root.optString("fehler", "unbekannt")))
+        }
+        return text
     }
 
     internal fun parseGetResponse(

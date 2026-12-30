@@ -28,6 +28,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,12 +51,7 @@ object SlengineSessionStore {
 
     private var evalJob: Job? = null
     private var lastEvalKey: EvaluationKey? = null
-    private var lastEvalFailMs = 0L
-    private const val EVAL_RETRY_MS = 3_000L
-    private const val EVAL_RETRIES = 20
     private var draftRun = 0
-    /** Picks known when the lobby search of this draft started (0 = not started). */
-    private var polledPickCount = 0
     private var lastDraftMapKey: String? = null
     private var manualMyBlueSlot: Int? = null
 
@@ -128,7 +125,7 @@ object SlengineSessionStore {
         ReferenceMatcher.loadBundledIfNeeded(appContext)
         accountService = AccountEloService(appContext)
         archive = DraftArchive(appContext.getSharedPreferences("slengine_archive", Context.MODE_PRIVATE))
-        refreshBoost(appContext)
+        loadCachedBoost(appContext)
 
         SlesLang.init(appContext)
         com.slesdrafts.slengine.update.News.init(appContext)
@@ -144,14 +141,21 @@ object SlengineSessionStore {
             savedDrafts = archive.drafts
         )
 
+        // A limit can come from portraits, profile or reference requests, not only from
+        // the draft engine. Stop obsolete work and publish a visible warning everywhere.
         scope.launch {
-            launch(Dispatchers.IO) { RankedTable.init(appContext) }
-            launch { SlengineApiClient.refreshMapCatalog() }
-            launch { SlengineApiClient.loadBanPlansIfNeeded() }
-            launch { refreshAccount(onlyIfOld = true) }
-            launch { MapCatalog.refreshMapImageUrls(appContext) }
-            launch { ReferenceMatcher.refreshCommunityVectors() }
+            combine(SlesdraftsApp.dailyLimitUntil, SlesdraftsApp.pauseUntil) { _, _ -> Unit }.collect {
+                serverBlockMessage()?.let { message ->
+                    evalJob?.cancel()
+                    clearForecasts()
+                    _state.update { it.copy(evaluation = null, isEvaluating = false, evaluationError = message) }
+                }
+            }
         }
+
+        // Startup uses bundled/persisted recognition, maps and account data only.
+        // No startup server refresh task or polling schedule.
+        scope.launch(Dispatchers.IO) { RankedTable.init(appContext) }
     }
 
     fun setUpdate(change: (com.slesdrafts.slengine.update.AppUpdate?) -> com.slesdrafts.slengine.update.AppUpdate?) =
@@ -165,7 +169,6 @@ object SlengineSessionStore {
             manualMyBlueSlot = null
             lastDraftMapKey = null
             if (::accountService.isInitialized) {
-                accountService.stopPolling()
                 accountService.markDraftStarted()
             }
             _state.update { it.copy(snapshot = null, pickHistory = emptyList(), newDraftBannerMap = null, eloEstimate = null) }
@@ -240,7 +243,6 @@ object SlengineSessionStore {
         if (isNewMap || isFreshReset) {
             lastDraftMapKey = effectiveSnap.mapKey
             startDraftRun()
-            accountService.stopPolling()
             accountService.markDraftStarted()
             _state.update {
                 it.copy(
@@ -280,46 +282,16 @@ object SlengineSessionStore {
             )
         }
 
-        // Publish the team pick before historical grading and lobby work compete for IO.
+        // Publish the team pick before historical grading.
         triggerEvaluate(effectiveSnap, force = false, promotion = promotion)
         liveTeams.prepare(coming?.draft?.copy(myBlueSlot = effectiveSnap.myBlueSlot), coming?.sure == true)
         gradeMissingPicks(effectiveSnap)
-
-        // iOS: from 4 picks on (a late pick may be missed), once more when the draft is complete. Not on every
-        // frame: that restarted the search again and again while the finished board was visible.
-        val picks = effectiveSnap.totalPicks
-        if (accountService.activeAccount != null && ((picks >= 4 && polledPickCount == 0) || (picks == 6 && polledPickCount < 6))) {
-            polledPickCount = picks
-            accountService.startPostMatchPolling(scope, effectiveSnap) { est, status ->
-                _state.update { it.copy(eloEstimate = est?.takeIf { e -> e.isExactLobby }, statusText = status ?: it.statusText) }
-            }
-        }
     }
 
-    /** iOS 50c9453: boost.json at start (no cache, with x-sd-app); cached in prefs, old list kept offline / on 404. */
-    private fun refreshBoost(ctx: Context) {
+    /** Season boosts use only a previously saved copy; no background network refresh. */
+    private fun loadCachedBoost(ctx: Context) {
         val prefs = ctx.getSharedPreferences("slengine_boost", Context.MODE_PRIVATE)
         prefs.getString("boost_v1", null)?.let { com.slesdrafts.slengine.model.BoostCatalog.load(it) }
-        scope.launch(Dispatchers.IO) {
-            if (SlesdraftsApp.isPaused) return@launch
-            try {
-                val client = okhttp3.OkHttpClient.Builder()
-                    .addInterceptor(SlesdraftsApp.interceptor)
-                    .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
-                    .readTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
-                    .build()
-                val req = okhttp3.Request.Builder().url(com.slesdrafts.slengine.model.BoostCatalog.URL)
-                    .header("Cache-Control", "no-cache").build()
-                client.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@use
-                    val body = resp.body?.string() ?: return@use
-                    if (com.slesdrafts.slengine.model.BoostCatalog.load(body)) {
-                        prefs.edit().putString("boost_v1", body).apply()
-                    }
-                }
-            } catch (_: Exception) {
-            }
-        }
     }
 
     private var newDraftSeenSince = 0L
@@ -392,7 +364,6 @@ object SlengineSessionStore {
         )
         startDraftRun()
         lastDraftMapKey = map.key
-        accountService.stopPolling()
         accountService.markDraftStarted()
         _state.update { it.copy(snapshot = next, evaluation = null, pickHistory = emptyList(), eloEstimate = accountService.lobbyEloEstimate) }
         triggerEvaluate(next, force = true)
@@ -436,14 +407,13 @@ object SlengineSessionStore {
     suspend fun connectAccount(rawTag: String): Result<ConnectedAccount> {
         val res = accountService.connect(rawTag)
         res.onSuccess { acc ->
-            polledPickCount = 0
             _state.update { it.copy(account = acc, eloEstimate = accountService.lobbyEloEstimate) }
             _state.value.snapshot?.let { triggerEvaluate(it, force = true) }
         }
         return res
     }
 
-    /** Upgrades since the last visit: without this, "Only Power 11" kept the list of the day the tag was entered. */
+    /** User-triggered refresh of the connected profile; the app does not schedule it. */
     suspend fun refreshAccount(onlyIfOld: Boolean): Boolean {
         val acc = accountService.activeAccount ?: return false
         if (onlyIfOld && System.currentTimeMillis() - acc.loadedAtMs < REFRESH_ACCOUNT_MS) return false
@@ -454,6 +424,12 @@ object SlengineSessionStore {
     }
 
     private const val REFRESH_ACCOUNT_MS = 6 * 3_600_000L
+
+    /** Explicit maintenance action only; never refresh references during an active capture. */
+    suspend fun refreshDraftData(source: DraftDataSource): Boolean {
+        if (!::appContext.isInitialized || state.value.isLiveActive) return false
+        return ManualDraftData.refresh(appContext, source)
+    }
 
     fun disconnectAccount() {
         accountService.disconnect()
@@ -536,6 +512,7 @@ object SlengineSessionStore {
 
     /** A corrected board may need a new rating before the old request finishes. */
     private val gradesInFlight = HashSet<Pair<String, String>>()
+    private val gradesFailed = HashSet<Pair<String, String>>()
 
     /**
      * What each rating was calculated from. Live, a ban or the First Pick is sometimes read a moment later than
@@ -549,10 +526,11 @@ object SlengineSessionStore {
     private fun gradeId(key: String, team: TeamColor) = team.name + BrawlerCatalog.canonicalKey(key)
 
     /**
-     * iOS d48a607: every pick of both teams without a rating gets one, also double picks, a start in the middle
-     * of a draft and after a failed request (3 tries). Before, only a single new pick per frame was rated.
+     * Every pick of both teams gets one attempt, including double picks and a start in the
+     * middle. A corrected basis can be graded, but unchanged failures are never polled in a loop.
      */
     private fun gradeMissingPicks(draft: DraftSnapshot) {
+        if (SlesdraftsApp.isBlocked) return
         class Job(val id: String, val key: String, val team: TeamColor, val before: DraftSnapshot, val after: DraftSnapshot)
         val rated = _state.value.pickHistory.map { gradeId(it.brawlerKey, it.team) }.toSet()
         val missing = (draft.bluePicks.map { it to TeamColor.BLUE } + draft.redPicks.map { it to TeamColor.RED }).mapNotNull { (key, team) ->
@@ -560,7 +538,7 @@ object SlengineSessionStore {
             draft.stateAround(key, team)?.let { (before, after) -> Job(id, key, team, before, after) }
                 ?.takeUnless {
                     val input = basis(it.before)
-                    (id to input) in gradesInFlight || id in rated && (gradeBasis[id] ?: input) == input
+                    (id to input) in gradesInFlight || (id to input) in gradesFailed || id in rated && (gradeBasis[id] ?: input) == input
                 }
         }
         if (missing.isEmpty()) return
@@ -570,25 +548,21 @@ object SlengineSessionStore {
         val settings = _state.value.settings
         scope.launch {
             try {
-                var open = missing
-                for (attempt in 0 until 3) {
-                    if (attempt > 0) delay(4_000L)
-                    val failed = ArrayList<Job>()
-                    for (job in open) {
-                        if (run != draftRun) return@launch
-                        val entry = SlengineApiClient.gradePick(job.before, job.after, job.key, job.team, job.after.totalPicks, settings, _state.value.comfortKeys)
-                        if (run != draftRun) return@launch
-                        if (entry == null) { failed.add(job); continue }
-                        val current = state.value.snapshot?.stateAround(job.key, job.team)?.first ?: continue
-                        if (basis(current) != basis(job.before)) continue
-                        gradeBasis[job.id] = basis(job.before)
-                        _state.update { cur ->
-                            cur.copy(pickHistory = withGrade(cur.pickHistory, entry, cur.snapshot))
-                        }
-                        archiveIfFinished()
+                for (job in missing) {
+                    if (run != draftRun || SlesdraftsApp.isBlocked) return@launch
+                    val entry = SlengineApiClient.gradePick(job.before, job.after, job.key, job.team, job.after.totalPicks, settings, _state.value.comfortKeys)
+                    if (run != draftRun) return@launch
+                    if (entry == null) {
+                        gradesFailed += job.id to basis(job.before)
+                        if (SlesdraftsApp.isBlocked) return@launch
+                        continue
                     }
-                    open = failed
-                    if (open.isEmpty()) break
+                    if (SlesdraftsApp.isBlocked) return@launch
+                    val current = state.value.snapshot?.stateAround(job.key, job.team)?.first ?: continue
+                    if (basis(current) != basis(job.before)) continue
+                    gradeBasis[job.id] = basis(job.before)
+                    _state.update { cur -> cur.copy(pickHistory = withGrade(cur.pickHistory, entry, cur.snapshot)) }
+                    archiveIfFinished()
                 }
             } finally {
                 if (run == draftRun) gradesInFlight -= ids.toSet()
@@ -614,18 +588,24 @@ object SlengineSessionStore {
         clearForecasts()
         draftRun++
         gradesInFlight.clear()
+        gradesFailed.clear()
         gradeBasis.clear()
-        polledPickCount = 0
+    }
+
+    private fun serverBlockMessage(): String? = when {
+        SlesdraftsApp.isRateLimited -> tx("429 · Tageslimit erreicht. Frost-Entwickler kontaktieren.", SlesdraftsApp.DAILY_LIMIT_MESSAGE)
+        SlesdraftsApp.isPaused -> tx("503 · Slesdrafts pausiert. Nach 5 Min. erneut versuchen.", SlesdraftsApp.PAUSE_MESSAGE)
+        else -> null
     }
 
     fun retryEvaluation() {
         val s = state.value
-        if (!s.isEvaluating && s.evaluationError != null && !SlesdraftsApp.isPaused) {
+        if (!s.isEvaluating && s.evaluationError != null && !SlesdraftsApp.isBlocked) {
             s.snapshot?.let { triggerEvaluate(it, force = true) }
         }
     }
 
-    private val liveTeams = LiveTeamFlow(_state, scope, { SlesdraftsApp.isPaused })
+    private val liveTeams = LiveTeamFlow(_state, scope, { SlesdraftsApp.isBlocked })
 
     private fun clearForecasts() {
         liveTeams.reset()
@@ -633,7 +613,7 @@ object SlengineSessionStore {
             _state.update { it.copy(teamForecast = null, quickTeam = null) }
     }
 
-    private fun triggerEvaluate(snapshot: DraftSnapshot, force: Boolean, attempt: Int = 0,
+    private fun triggerEvaluate(snapshot: DraftSnapshot, force: Boolean,
                                 promotion: LiveTeamFlow.Promotion? = null) {
         val s = _state.value
         val curSettings = s.settings
@@ -641,9 +621,19 @@ object SlengineSessionStore {
         val ready = inputs.ready
         val favKeys = inputs.favorites
         val key = EvaluationKey.of(snapshot, curSettings, ready, favKeys)
-        // Same draft: skip, unless the last request failed more than 3 s ago (retry without hammering).
-        val retryFailed = _state.value.evaluationError != null && System.currentTimeMillis() - lastEvalFailMs > EVAL_RETRY_MS
-        if (!force && key == lastEvalKey && !retryFailed) return
+        serverBlockMessage()?.let { message ->
+            // Keep the current input as already handled; expiration is not permission to
+            // reissue the same request from a frame-by-frame retry loop.
+            lastEvalKey = key
+            promotion?.request?.cancel()
+            if (_state.value.evaluationError != message || _state.value.isEvaluating) {
+                evalJob?.cancel()
+                _state.update { it.copy(evaluation = null, isEvaluating = false, evaluationError = message) }
+            }
+            return
+        }
+        // Same draft: don't repeatedly retry on unchanged captured frames.
+        if (!force && key == lastEvalKey) return
         val changed = key != lastEvalKey
         lastEvalKey = key
 
@@ -661,28 +651,19 @@ object SlengineSessionStore {
                 val eval = (promotion ?: LiveTeamFlow.Promotion()).resolve {
                     SlengineApiClient.evaluate(snapshot, curSettings, ready, favKeys)
                 }
-                if (lastEvalKey != key) return@launch
+                if (lastEvalKey != key || SlesdraftsApp.isBlocked) return@launch
                 _state.update { it.copy(evaluation = eval, isEvaluating = false, evaluationError = null) }
                 archiveIfFinished()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (lastEvalKey != key) return@launch
-                lastEvalFailMs = System.currentTimeMillis()
                 val msg = e.message.orEmpty()
-                val text = when {
-                    e is SlesdraftsApp.PausedException || SlesdraftsApp.isPaused ->
-                        tx("Slesdrafts pausiert · neuer Versuch in 5 Min.", "Slesdrafts paused · retrying in 5 min.")
+                val text = serverBlockMessage() ?: when {
                     "403" in msg -> tx("Slesdrafts lehnt gerade ab (403)", "Slesdrafts refused the request (403)")
                     else -> tx("Keine Verbindung zu Slesdrafts", "No connection to Slesdrafts")
                 }
                 _state.update { it.copy(isEvaluating = false, evaluationError = text) }
-                // By hand nothing asks again on its own, so the message would stay until the next tap.
-                if (attempt < EVAL_RETRIES && (e is java.io.IOException || msg.startsWith("HTTP 5")) && !SlesdraftsApp.isPaused && "403" !in msg) {
-                    delay(EVAL_RETRY_MS)
-                    if (key == lastEvalKey && _state.value.snapshot?.changeSignature == snapshot.changeSignature)
-                        triggerEvaluate(snapshot, force = true, attempt = attempt + 1)
-                }
             }
         }
     }

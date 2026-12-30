@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.slesdrafts.slengine.engine.AccountEloService
 import com.slesdrafts.slengine.engine.BuildPart
+import com.slesdrafts.slengine.engine.DraftDataSource
 import com.slesdrafts.slengine.engine.PickPool
 import com.slesdrafts.slengine.engine.SavedDraft
 import com.slesdrafts.slengine.engine.SlesdraftsApp
@@ -378,7 +379,8 @@ fun SettingsPage(
     state: OverlayHudState, onUpdate: ((SlengineSettings) -> SlengineSettings) -> Unit, onOpenUrl: (String) -> Unit, onStart: () -> Unit,
     reminderAllowed: Boolean, onReminder: (Boolean) -> Unit,
     onProfile: () -> Unit, onOverlay: () -> Unit, onLanguage: () -> Unit, onPermissionsSetup: () -> Unit = {},
-    overlayPermissionAllowed: Boolean = true, notificationPermissionPending: Boolean = false
+    overlayPermissionAllowed: Boolean = true, notificationPermissionPending: Boolean = false,
+    onRefreshData: suspend (DraftDataSource) -> Boolean = { false }
 ) {
     val settings = state.settings
     Page(gap = 12.dp) {
@@ -423,6 +425,9 @@ fun SettingsPage(
                     Toggle(on)
                 }
             }
+        }
+        item("draft-data") {
+            ManualDraftDataCard(state.isLiveActive, onRefreshData)
         }
         item("relay") { RelayCard() }
         item("about") {
@@ -505,6 +510,53 @@ fun SettingsPage(
                 GroupTitle(t("Nutzungsbedingungen", "Terms of use"))
                 TermsOfUse()
             }
+        }
+    }
+}
+
+/** All remote maintenance is opt-in and one source at a time. */
+@Composable
+private fun ManualDraftDataCard(live: Boolean, refresh: suspend (DraftDataSource) -> Boolean) {
+    val scope = rememberCoroutineScope()
+    var open by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf<DraftDataSource?>(null) }
+    var result by remember { mutableStateOf<Boolean?>(null) }
+    val choices = listOf(
+        DraftDataSource.MAPS to t("Karten aktualisieren", "Refresh maps"),
+        DraftDataSource.REFERENCE_BASE to t("Erkennungskatalog aktualisieren", "Refresh recognition catalog"),
+        DraftDataSource.REFERENCE_STANDARD to t("Erkennungsbilder aktualisieren", "Refresh recognition vectors"),
+        DraftDataSource.BOOSTS to t("Saison-Boosts aktualisieren", "Refresh season boosts")
+    )
+    SettingsGroupTitle(t("Spieldaten", "Game data"))
+    Card(padding = 12.dp, gap = 8.dp) {
+        Text(t("Identische erfolgreiche Draft-Antworten werden bis zu 5 Minuten gespeichert (32 Einträge).",
+            "Identical successful draft replies are cached for up to 5 minutes (32 entries)."),
+            color = SlesColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+        Text(t("Erkennung nutzt mitgelieferte oder gespeicherte Dateien; dein gespeichertes Profil wird wiederverwendet. Daten manuell aktualisieren.",
+            "Recognition uses bundled or cached files; your saved profile is reused. Refresh these sources manually."),
+            color = SlesColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+        Text(t("Keine automatische Lobby-Abfrage oder exakte Lobby-Elo.",
+            "No automatic lobby polling or exact lobby Elo."),
+            color = SlesColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+        LinkRow(t("Daten manuell aktualisieren", "Refresh data manually"), null, Glyph.Reload) { open = !open }
+        if (open) {
+            Text(t("Jede Taste lädt genau eine vorhandene Datenquelle. Keine automatischen Anfragen.",
+                "Each button refreshes one existing data source. No automatic requests."),
+                color = SlesColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+            choices.forEach { (source, title) ->
+                ActionButton(if (busy == source) t("Lädt …", "Loading …") else title,
+                    Modifier.fillMaxWidth(), Glyph.Reload, enabled = busy == null && !live && !SlesdraftsApp.isBlocked) {
+                    busy = source
+                    result = null
+                    scope.launch {
+                        try { result = refresh(source) } finally { busy = null }
+                    }
+                }
+            }
+            if (live) Text(t("Beende Live, bevor du Daten aktualisierst.", "Stop Live before refreshing data."),
+                color = SlesColors.TextSecondary, fontSize = 13.sp)
+            result?.let { done -> Text(if (done) t("Gerade aktualisiert", "Just updated") else t("Aktualisieren hat nicht geklappt", "Could not refresh"),
+                color = if (done) SlesColors.Green else SlesColors.Red, fontSize = 13.sp) }
         }
     }
 }

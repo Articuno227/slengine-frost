@@ -243,7 +243,6 @@ class LiveOverlayService : Service() {
         startMediaProjection(resultCode, resultData)
         watchHeat(true)
 
-        PictureStore.fill(this)
         SlengineSessionStore.setLiveActive(true, tx("Live läuft · Öffne Brawl Stars", "Live is on · Open Brawl Stars"))
         val run = diagnosticRun
         diagnosticCollectJob = serviceScope.launch {

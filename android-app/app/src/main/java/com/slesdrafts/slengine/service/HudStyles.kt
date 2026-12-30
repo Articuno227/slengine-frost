@@ -515,7 +515,8 @@ internal class HudStyles(private val hud: FloatingHudView) {
         val state = hud.state
         val m = model()
         val advice = frostAdviceData()
-        val reliable = !state.readingMap && state.captureProblem == CaptureWatch.Problem.NONE && state.snapshot?.fitsOrder != false
+        val reliable = !com.slesdrafts.slengine.engine.SlesdraftsApp.isBlocked &&
+            !state.readingMap && state.captureProblem == CaptureWatch.Problem.NONE && state.snapshot?.fitsOrder != false
         val waiting = if (!reliable) hud.waiting() else null
         frostBackground()
         text("FROST", 12f, 14f, 13f, frostAccent)
@@ -552,6 +553,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
             if (detail.isNotBlank()) text(detail, 17f, 68f, 11f, muted, room = FROST_WIDTH - 34f, face = bold)
         }
 
+        if (com.slesdrafts.slengine.engine.SlesdraftsApp.isBlocked) return
         if (!reliable || m.mode == HudModel.Mode.WAIT) {
             text(tx("Warte auf die Auswertung", "Waiting for evaluation"), 17f, 129f, 14f, muted,
                 room = FROST_WIDTH - 34f)

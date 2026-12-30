@@ -1,12 +1,7 @@
 package com.slesdrafts.slengine.vision
 
 import android.content.Context
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.File
-import java.util.concurrent.TimeUnit
 
 /**
  * App-wide reference vectors (`sle-ref.json` + `live-standard.json` + `bs-live-muster`), backed by the
@@ -21,13 +16,6 @@ object ReferenceMatcher {
     val engine = ReferenceEngine()
     private var loadedBundled = false
     private var cacheDir: File? = null
-    @Volatile private var lastRemoteMs = 0L
-
-    private const val REF_URL = "https://slesdrafts.com/sle-ref.json?v=4"
-    private const val STANDARD_URL = "https://slesdrafts.com/.netlify/functions/bs-live-muster?standard=1"
-    private const val COMMUNITY_URL = "https://slesdrafts.com/.netlify/functions/bs-live-muster"
-    private const val REMOTE_INTERVAL_MS = 6L * 60 * 60 * 1000
-
     val catalogVersion: Int get() = engine.catalogVersion
 
     val totalReferenceCount: Int get() = engine.referenceCount
@@ -56,31 +44,27 @@ object ReferenceMatcher {
         liveStandard?.let { engine.loadStandard(it) }
     }
 
-    /** Fresh `sle-ref.json`, standard and community vectors, at most every 6 h (like iOS). */
-    suspend fun refreshCommunityVectors() = withContext(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
-        if (now - lastRemoteMs < REMOTE_INTERVAL_MS) return@withContext
-        lastRemoteMs = now
-        val client = OkHttpClient.Builder()
-        .addInterceptor(com.slesdrafts.slengine.engine.SlesdraftsApp.interceptor)
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .build()
-        fun fetch(url: String): String? = runCatching {
-            client.newCall(Request.Builder().url(url).build()).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
-        }.getOrNull()
-        fetch(REF_URL)?.let { if (engine.loadRef(it)) writeCache("sle-ref.json", it) }
-        fetch(STANDARD_URL)?.let { if (engine.loadStandard(it)) writeCache("live-standard.json", it) }
-        fetch(COMMUNITY_URL)?.let { if (engine.loadCommunity(it)) writeCache("community.json", it) }
+    /** A single explicitly requested reference file; never downloads here. Invalid files
+     * leave bundled / previously cached data in effect. */
+    internal fun saveManualReference(context: Context, text: String, baseCatalog: Boolean): Boolean {
+        loadBundledIfNeeded(context)
+        val name = if (baseCatalog) "sle-ref.json" else "live-standard.json"
+        val accepted = if (baseCatalog) engine.loadRef(text) else engine.loadStandard(text)
+        if (!accepted) return false
+        val dir = cacheDir ?: return true
+        return runCatching {
+            val temp = File(dir, "refs-$name.new")
+            val target = File(dir, "refs-$name")
+            temp.writeText(text)
+            if (!temp.renameTo(target)) {
+                temp.delete()
+                false
+            } else true
+        }.getOrDefault(false)
     }
 
     private fun readCache(name: String): String? = cacheDir?.let { File(it, "refs-$name") }?.takeIf { it.isFile }?.let {
         runCatching { it.readText() }.getOrNull()
-    }
-
-    private fun writeCache(name: String, text: String) {
-        val dir = cacheDir ?: return
-        runCatching { File(dir, "refs-$name").writeText(text) }
     }
 
     fun dotProduct(a: FloatArray, b: FloatArray): Float = ReferenceEngine.dotProduct(a, b)

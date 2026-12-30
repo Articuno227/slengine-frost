@@ -4,13 +4,9 @@ import com.slesdrafts.slengine.model.tx
 import android.content.Context
 import com.slesdrafts.slengine.model.BrawlerCatalog
 import com.slesdrafts.slengine.model.ConnectedAccount
-import com.slesdrafts.slengine.model.DraftSnapshot
 import com.slesdrafts.slengine.model.EloEstimate
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -19,15 +15,16 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
- * Exact Kotlin port of `AccountEloService.swift`:
- * - Connects Brawl Stars account via `/.netlify/functions/bs-player` (name, rankedElo, P11 brawlers, hypercharges)
- * - Polls post-match Bo3 Lobby ELO via `/.netlify/functions/bs-draft`
- * - Computes exact 2:0 / 2:1 / 1:2 / 0:2 Ranked ELO stakes & expected ELO!
+ * Explicit account connection/refresh via the existing bs-player GET.
+ * Account familiarity and own-rank estimates use the saved profile.
+ * Automatic lobby polling is disabled; own-rank estimates are never labelled exact lobby Elo.
  */
 class AccountEloService(private val context: Context) {
     private val prefs = context.getSharedPreferences("slengine_account", Context.MODE_PRIVATE)
     private val client = OkHttpClient.Builder()
+        .retryOnConnectionFailure(false)
         .addInterceptor(com.slesdrafts.slengine.engine.SlesdraftsApp.interceptor)
+        .addNetworkInterceptor(com.slesdrafts.slengine.engine.SlesdraftsApp.wireInterceptor)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
@@ -44,16 +41,7 @@ class AccountEloService(private val context: Context) {
     val lobbyEloEstimate: EloEstimate? get() = eloEstimate?.takeIf { it.isExactLobby }
 
     @Volatile
-    var matchStatusText: String? = null
-        private set
-
-    @Volatile
     private var fallbackRankElo: Int = 9000
-
-    @Volatile
-    private var draftStartedAtMs: Long = System.currentTimeMillis()
-
-    private var pollJob: Job? = null
 
     init {
         loadPersistedAccount()
@@ -76,22 +64,13 @@ class AccountEloService(private val context: Context) {
 
     /** New draft = new lobby: the Elo of the previous set must not show up here. */
     fun markDraftStarted() {
-        draftStartedAtMs = System.currentTimeMillis()
         eloEstimate = null
-        matchStatusText = null
         recomputePreGameEstimate()
     }
 
-    fun stopPolling() {
-        pollJob?.cancel()
-        pollJob = null
-    }
-
     fun disconnect() {
-        stopPolling()
         activeAccount = null
         eloEstimate = null
-        matchStatusText = null
         prefs.edit().remove("account_json").apply()
         recomputePreGameEstimate()
     }
@@ -104,86 +83,26 @@ class AccountEloService(private val context: Context) {
         }
 
         val url = "https://slesdrafts.com/.netlify/functions/bs-player?tag=$cleaned"
-        var lastErr: Exception = IllegalStateException(tx("Profil konnte nicht geladen werden.", "The profile could not be loaded."))
-        for (attempt in 0 until 2) {
-            try {
-                val req = Request.Builder().url(url).header("Cache-Control", "no-cache").build()
-                client.newCall(req).execute().use { resp ->
-                    val text = resp.body?.string().orEmpty()
-                    if (!resp.isSuccessful) throw IllegalStateException(problem(resp.code, runCatching { JSONObject(text).optString("error") }.getOrDefault("")))
-                    val account = parseAccount(JSONObject(text), cleaned)
-                    if (refresh && (activeAccount?.tag != account.tag || account.brawlerPowers.isEmpty())) return@withContext Result.failure(lastErr)
-                    if (activeAccount?.tag != account.tag) eloEstimate = null
-                    activeAccount = account
-                    persistAccount(account)
-                    recomputePreGameEstimate()
-                    return@withContext Result.success(account)
-                }
-            } catch (e: Exception) {
-                // Network and parser errors carry technical English text; keep the readable message for those.
-                if (e is IllegalStateException) lastErr = e
-                if (attempt == 0) delay(300L)
-            }
-        }
-        Result.failure(lastErr)
-    }
-
-    /** iOS 5b774a3: looks for the lobby until the set is over (about 13 min); [onUpdated] runs on the main thread. */
-    fun startPostMatchPolling(
-        scope: CoroutineScope,
-        draft: DraftSnapshot,
-        onUpdated: (EloEstimate?, String?) -> Unit
-    ) {
-        val acc = activeAccount ?: return
-        stopPolling()
-        matchStatusText = tx("lädt Lobby-Elo …", "loading lobby Elo …")
-        onUpdated(eloEstimate, matchStatusText)
-
-        val nowMs = System.currentTimeMillis()
-        val lookbackMs = maxOf(0L, maxOf(draftStartedAtMs - 12L * 60_000L, nowMs - 20L * 60_000L))
-
-        pollJob = scope.launch(Dispatchers.IO) {
-            for (sec in POLL_DELAYS_SEC) {
-                delay(sec * 1000L)
-                val answer = fetchMatchLobbyOnce(acc, draft, lookbackMs) ?: continue
-                // A search cancelled by a new draft never gets here, so it cannot bring back the old lobby.
-                withContext(Dispatchers.Main) {
-                    apply(answer)
-                    onUpdated(eloEstimate, matchStatusText)
-                }
-                if (answer.setFinished) break
-            }
-        }
-    }
-
-    private fun apply(answer: LobbyElo.Answer) {
-        val score = answer.setScore
-        if (answer.stakes != null) {
-            eloEstimate = EloEstimate(answer.stakes, isExactLobby = true, sourceLabel = tx("Exakte Lobby-Elo", "Exact lobby Elo"), setScore = score, inexact = answer.inexact)
-            matchStatusText = when {
-                score == null -> "Lobby-Elo (Ø ${answer.ourAverage} vs ${answer.enemyAverage})"
-                answer.setFinished -> tx("Satz beendet", "Set finished") + " ($score)"
-                else -> "Live · $score"
-            }
-        } else if (score != null) {
-            eloEstimate = lobbyEloEstimate?.copy(setScore = score) ?: eloEstimate
-            matchStatusText = "$score · " + tx("lädt Lobby-Elo …", "loading lobby Elo …")
-        }
-    }
-
-    /** First with the picks, then by map only in case one pick was read differently. */
-    private fun fetchMatchLobbyOnce(account: ConnectedAccount, draft: DraftSnapshot, sinceMs: Long): LobbyElo.Answer? {
-        fun query(includePicks: Boolean): LobbyElo.Answer? = try {
-            val req = Request.Builder().url(LobbyElo.url(account.tag, draft, sinceMs, includePicks))
-                .header("Cache-Control", "no-cache").build()
+        val fallback = IllegalStateException(tx("Profil konnte nicht geladen werden.", "The profile could not be loaded."))
+        try {
+            // One explicit user action, one GET: no retry, fallback query, or scheduled work.
+            val req = Request.Builder().url(url).header("Cache-Control", "no-cache").build()
             client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) null else resp.body?.string()?.let { LobbyElo.parse(it, account.rankedElo) }
+                val text = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) throw IllegalStateException(problem(resp.code, runCatching { JSONObject(text).optString("error") }.getOrDefault("")))
+                val account = parseAccount(JSONObject(text), cleaned)
+                if (refresh && (activeAccount?.tag != account.tag || account.brawlerPowers.isEmpty())) return@withContext Result.failure(fallback)
+                if (activeAccount?.tag != account.tag) eloEstimate = null
+                activeAccount = account
+                persistAccount(account)
+                recomputePreGameEstimate()
+                Result.success(account)
             }
-        } catch (_: Exception) {
-            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(if (e is IllegalStateException) e else fallback)
         }
-        val strict = query(true)
-        return if (strict != null && (strict.stakes != null || strict.setFinished)) strict else query(false) ?: strict
     }
 
     private fun recomputePreGameEstimate() {
@@ -301,6 +220,5 @@ class AccountEloService(private val context: Context) {
 
         fun isTag(cleaned: String) = cleaned.length in 3..14 && cleaned.all { it in "0289PYLQGRJCUV" }
 
-        private val POLL_DELAYS_SEC = longArrayOf(10, 15, 20, 20, 25, 25, 30, 30, 35, 35, 35, 35, 35, 35, 45, 45, 60, 60, 60, 60, 60, 60)
     }
 }

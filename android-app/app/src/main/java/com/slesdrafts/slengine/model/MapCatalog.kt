@@ -1,14 +1,9 @@
 package com.slesdrafts.slengine.model
 
 import android.content.Context
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import com.slesdrafts.slengine.vision.core.NamePicture
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 
 enum class GameMode(
     val key: String,
@@ -168,6 +163,8 @@ object MapCatalog {
         setNamePictures { assets.open("map-bilder.json").use { it.readBytes().toString(Charsets.UTF_8) } }
         runCatching { loadShownNames(context.assets.open("map-namen.json").use { it.readBytes().toString(Charsets.UTF_8) }) }
         val prefs = context.getSharedPreferences("slengine_maps", Context.MODE_PRIVATE)
+        // Only a previously user-requested catalog is restored; startup never fetches it.
+        prefs.getString("catalog_v1", null)?.let(::loadCatalogJson)
         val raw = prefs.getString("cdn_urls", null) ?: return
         try {
             val obj = JSONObject(raw)
@@ -187,6 +184,21 @@ object MapCatalog {
         dynamicImageUrls[key]?.let { return it }
         mapImageIds[key]?.let { return "https://cdn.brawlify.com/maps/regular/$it.png" }
         return null
+    }
+
+    internal fun loadCatalogJson(text: String): Boolean {
+        val root = runCatching { JSONObject(text) }.getOrNull() ?: return false
+        if (!root.optBoolean("ok", false)) return false
+        val maps = root.optJSONObject("ranked")?.optJSONArray("maps") ?: return false
+        val parsed = (0 until maps.length()).mapNotNull { i ->
+            val m = maps.optJSONObject(i) ?: return@mapNotNull null
+            val key = m.optString("k")
+            if (key.isBlank()) return@mapNotNull null
+            DraftMapInfo(key, prettifyName(key, m.optString("name", key)), m.optString("mo"), m.optInt("n", 0))
+        }
+        if (parsed.isEmpty()) return false
+        update(parsed)
+        return true
     }
 
     fun update(remoteMaps: List<DraftMapInfo>) {
@@ -273,43 +285,4 @@ object MapCatalog {
         return rawName.ifEmpty { key }
     }
 
-    suspend fun refreshMapImageUrls(context: Context) = withContext(Dispatchers.IO) {
-        val prefs = context.getSharedPreferences("slengine_maps", Context.MODE_PRIVATE)
-        val last = prefs.getLong("cdn_time", 0L)
-        val now = System.currentTimeMillis()
-        if (now - last < 3L * 86_400_000L && dynamicImageUrls.isNotEmpty()) return@withContext
-
-        try {
-            val client = OkHttpClient.Builder()
-        .addInterceptor(com.slesdrafts.slengine.engine.SlesdraftsApp.interceptor)
-                .connectTimeout(8, TimeUnit.SECONDS)
-                .readTimeout(10, TimeUnit.SECONDS)
-                .build()
-            val req = Request.Builder().url("https://api.brawlapi.com/v1/maps").build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext
-                val body = resp.body?.string() ?: return@withContext
-                val root = JSONObject(body)
-                val list = root.optJSONArray("list") ?: return@withContext
-                val saved = JSONObject()
-                for (i in 0 until list.length()) {
-                    val item = list.optJSONObject(i) ?: continue
-                    val name = item.optString("name")
-                    val img = item.optString("imageUrl")
-                    val norm = BrawlerCatalog.normalizeKey(name)
-                    if (norm.isNotEmpty() && img.isNotEmpty()) {
-                        dynamicImageUrls[norm] = img
-                        saved.put(norm, img)
-                    }
-                }
-                if (saved.length() > 0) {
-                    prefs.edit()
-                        .putString("cdn_urls", saved.toString())
-                        .putLong("cdn_time", now)
-                        .apply()
-                }
-            }
-        } catch (_: Exception) {
-        }
-    }
 }

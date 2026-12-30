@@ -7,7 +7,7 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.slesdrafts.slengine.model.BrawlerCatalog
 import okhttp3.Interceptor
-import okhttp3.OkHttpClient
+import com.slesdrafts.slengine.engine.SlesdraftsApp
 import okhttp3.Response
 
 /**
@@ -33,7 +33,7 @@ internal object PictureStore {
     }
 
     fun loader(context: Context): ImageLoader =
-        ImageLoader.Builder(context).okHttpClient { OkHttpClient.Builder().addNetworkInterceptor(age).build() }.build()
+        ImageLoader.Builder(context).okHttpClient { SlesdraftsApp.clientBuilder().addNetworkInterceptor(age).build() }.build()
 
     /** Once every ten days: all portraits, so that none is missing when it is suggested. About 1 MB. */
     fun fill(context: Context, nowMs: Long = System.currentTimeMillis()) {

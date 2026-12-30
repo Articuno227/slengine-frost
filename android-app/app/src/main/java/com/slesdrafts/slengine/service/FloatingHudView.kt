@@ -310,6 +310,9 @@ class FloatingHudView(
 
     /** Title, second line and "is calculating" while there is no suggestion. */
     internal fun waiting(): Triple<String, String, Boolean> {
+        if (com.slesdrafts.slengine.engine.SlesdraftsApp.isRateLimited)
+            return Triple(tx("Tageslimit erreicht", "Daily limit reached"),
+                tx("Frost-Entwickler kontaktieren", "Contact the Frost maintainer"), false)
         val eng = state.settings.english
         val snap = state.snapshot
         val eval = state.evaluation
@@ -326,7 +329,7 @@ class FloatingHudView(
             snap != null || state.readingMap -> if (eng) L("Draft detected · Reading map …") else "Draft erkannt · Lese Map …"
             else -> if (eng) L("Waiting for Brawl Stars …") else "Warte auf Brawl Stars …"
         }
-        val sub = if (paused) (if (eng) L("Retrying in 5 min.") else "Neuer Versuch in 5 Min.") else when {
+        val sub = if (paused) tx("Nach 5 Min. erneut versuchen.", "Try again after 5 min.") else when {
             state.evaluationError != null -> state.evaluationError.orEmpty()
             snap != null && calculating -> state.statusText
             state.captureProblem == CaptureWatch.Problem.BLACK -> tx("Live neu starten und den ganzen Bildschirm freigeben", "Restart Live and share the whole screen")
@@ -334,7 +337,7 @@ class FloatingHudView(
             snap == null && state.readingMap && state.mapUnreadable -> tx("Brawl Stars auf Englisch stellen", "Set Brawl Stars to English")
             else -> tx("Kommt von selbst, sobald ein Draft beginnt", "Starts by itself as soon as a draft begins")
         }
-        return Triple(title, sub, calculating)
+        return Triple(title, sub, calculating && !paused)
     }
 
     private val sizeListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { p, key ->

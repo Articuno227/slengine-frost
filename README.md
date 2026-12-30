@@ -23,4 +23,4 @@ Android 8+. Live requires screen capture and overlay permissions. Players make i
 **Unofficial fork of [Slengine by Slesta](https://github.com/Slesta21/slengine-ios). Slengine API by [slesdrafts.com](https://slesdrafts.com).**
 Fork owner: **Articuno227** · AI-assisted development: **Dottie (ChatGPT, by OpenAI)**
 
-[License](LICENSE): publication permitted by Slesta in writing, subject to his terms. Report Frost bugs to [our issues](https://github.com/Articuno227/slengine-frost/issues), not Slengine. Unofficial fan project, not endorsed by Supercell.
+[License](LICENSE): publication permitted by Slesta in writing, subject to his terms. Identical successful draft GETs are reused for up to five minutes; profile and recognition cache stay on-device, with manual refresh instead of automatic polling. Exact lobby Elo is temporarily not fetched automatically. Report Frost bugs to [our issues](https://github.com/Articuno227/slengine-frost/issues), not Slengine. Unofficial fan project, not endorsed by Supercell.

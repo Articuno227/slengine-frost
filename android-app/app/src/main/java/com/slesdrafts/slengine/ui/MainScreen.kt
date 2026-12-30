@@ -45,6 +45,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -124,6 +125,7 @@ fun MainContent(
     notificationPermissionPending: Boolean = false
 ) {
     val store = SlengineSessionStore
+    val serverLimitUntil by com.slesdrafts.slengine.engine.SlesdraftsApp.dailyLimitUntil.collectAsState()
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     var panel by rememberSaveable { mutableStateOf(initialPanel) }
     var wasLive by rememberSaveable { mutableStateOf(state.isLiveActive) }
@@ -155,6 +157,12 @@ fun MainContent(
                 Box(Modifier.widthIn(max = if (wide) 1180.dp else 720.dp)) { Header(state, actions) { tab = Tab.Me } }
             }
             Hairline()
+            if (serverLimitUntil > System.currentTimeMillis()) Text(
+                t("429 · Tageslimit erreicht. Frost-Entwickler kontaktieren.",
+                    com.slesdrafts.slengine.engine.SlesdraftsApp.DAILY_LIMIT_MESSAGE),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                color = SlesColors.Yellow, fontSize = 13.sp
+            )
             Box(Modifier.weight(1f).widthIn(max = if (wide && (tab == Tab.Live || tab == Tab.Draft || tab == Tab.Overlay)) 1180.dp else 720.dp).fillMaxWidth()) {
                 when (tab) {
                     Tab.Live -> LivePage(state, hasOverlayPermission, screenshotFeedback, actions,
@@ -174,7 +182,8 @@ fun MainContent(
                     Tab.Settings -> SettingsPage(state, store::updateSettings, actions.onOpenUrl, actions.onShowUpdate,
                         hasOverlayPermission && canSeeGame, actions.onReminder, { tab = Tab.Me }, { tab = Tab.Overlay },
                         onPermissionsSetup = actions.onPermissionsSetup, onLanguage = { panel = Panel.Language },
-                        overlayPermissionAllowed = hasOverlayPermission, notificationPermissionPending = notificationPermissionPending)
+                        overlayPermissionAllowed = hasOverlayPermission, notificationPermissionPending = notificationPermissionPending,
+                        onRefreshData = store::refreshDraftData)
                 }
             }
             if (!typing) BottomBar(tab) { tab = it }
@@ -405,7 +414,7 @@ internal fun Feedback(state: OverlayHudState, feedback: String?) {
     if (err != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         GlyphIcon(Glyph.Warn, 14.dp, SlesColors.Yellow)
         Text(err, Modifier.weight(1f), color = SlesColors.TextSecondary, fontSize = 13.5.sp)
-        if (!state.isEvaluating && !com.slesdrafts.slengine.engine.SlesdraftsApp.isPaused && "403" !in err) {
+        if (!state.isEvaluating && !com.slesdrafts.slengine.engine.SlesdraftsApp.isBlocked && "403" !in err) {
             SquareButton(Glyph.Reload, t("Erneut versuchen", "Retry"), onClick = SlengineSessionStore::retryEvaluation)
         }
     }

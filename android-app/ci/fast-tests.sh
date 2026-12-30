@@ -11,6 +11,9 @@ pkg=com.slesdrafts.slengine
 smoke=(
   "$pkg.engine.DraftAdviceTest"
   "$pkg.engine.DraftResponsesTest"
+  "$pkg.engine.SlesdraftsHeaderTest"
+  "$pkg.engine.ServerAvailabilityTest"
+  "$pkg.engine.ManualDraftDataTest"
   "$pkg.engine.StrictAdviceAdapterTest"
   "$pkg.engine.LiveTeamFlowTest"
   "$pkg.engine.TeamPlanTest"
