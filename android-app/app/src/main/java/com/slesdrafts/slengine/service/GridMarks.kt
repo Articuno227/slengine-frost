@@ -55,8 +55,17 @@ data class GridTip(val mark: GridMark, val strength: Float = 1f, val rank: Int =
 /** Never as strong as the one before it: with close scores the order has to stay visible too. */
 private fun capped(strength: Double, rank: Int, step: Float) = strength.toFloat().coerceIn(0f, 1f - (rank - 1) * step)
 
+/** The same immutable HUD state is read repeatedly by the vision thread and overlay UI. Cache only the latest state. */
+private data class GridTipsMemo(val state: OverlayHudState, val tips: Map<String, GridTip>)
+@Volatile private var gridTipsMemo: GridTipsMemo? = null
+
 /** What to mark now. Only the player's own team: nobody should take a tip for the enemy as their own. */
 fun gridTips(s: OverlayHudState): Map<String, GridTip> {
+    gridTipsMemo?.let { if (it.state === s) return it.tips }
+    return computeGridTips(s).also { gridTipsMemo = GridTipsMemo(s, it) }
+}
+
+private fun computeGridTips(s: OverlayHudState): Map<String, GridTip> {
     val snap = s.snapshot ?: return emptyMap()
     if (s.notice?.blocking == true || s.readingMap) return emptyMap()
     if (s.strictLiveAdvice && (s.mapUnreadable || s.captureProblem != CaptureWatch.Problem.NONE ||
@@ -68,7 +77,23 @@ fun gridTips(s: OverlayHudState): Map<String, GridTip> {
             s.strictLiveAdvice && tip.label.endsWith(" · RETAINED") -> "RETAINED"
             else -> ""
         }
-        return tip.keys.associateWith { GridTip(mark, score = source) }
+        val out = tip.keys.associateWithTo(LinkedHashMap()) { GridTip(mark, score = source) }
+        // A confirmed current team choice can coexist with the verified current ranking.
+        // Future/local/retained advice must never inherit ranks from a different draft.
+        if (s.strictLiveAdvice && !tip.preview && snap.currentTurnTeam == TeamColor.BLUE) {
+            val advice = strictAdvice(s)
+            val best = advice.currentRanked?.picks?.firstOrNull()
+            if (best != null && advice.current?.source == com.slesdrafts.slengine.engine.AdviceSource.SERVER &&
+                advice.current?.timing == com.slesdrafts.slengine.engine.AdviceTiming.CURRENT) {
+                advice.rankedEntries.drop(1).take(3).forEachIndexed { i, entry ->
+                    val p = entry.recommendation
+                    val alternative = GridTip(GridMark.OTHER,
+                        capped(1 - (best.winChance - p.winChance) / WEAK, i + 2, .28f), entry.rank)
+                    listOfNotNull(p.key, p.partnerKey).forEach { out.putIfAbsent(BrawlerCatalog.canonicalKey(it), alternative) }
+                }
+            }
+        }
+        return out
     }
     // A null strict team tip may mean a normal personal pick, not permission to use a stale
     // raw answer. PiP also consumes these marks, so it cannot recover an unverified candidate.
@@ -88,8 +113,10 @@ fun gridTips(s: OverlayHudState): Map<String, GridTip> {
         val score = formatPoints(pointsOf(best, e.blueWinChance), s.settings.english, compact = true)
         val first = GridTip(GridMark.BEST, score = score)
         listOfNotNull(best.key, best.partnerKey).forEach { out[BrawlerCatalog.canonicalKey(it)] = first }
+        val ranks = if (s.strictLiveAdvice) strictAdvice(s).rankedEntries.map { it.rank } else emptyList()
         e.picks.drop(1).take(3).forEachIndexed { i, p ->
-            val tip = GridTip(GridMark.OTHER, capped(1 - (best.winChance - p.winChance) / WEAK, i + 2, .28f), i + 2)
+            val tip = GridTip(GridMark.OTHER, capped(1 - (best.winChance - p.winChance) / WEAK, i + 2, .28f),
+                ranks.getOrElse(i + 1) { i + 2 })
             listOfNotNull(p.key, p.partnerKey).forEach { out.putIfAbsent(BrawlerCatalog.canonicalKey(it), tip) }
         }
     }

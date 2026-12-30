@@ -45,6 +45,21 @@ class StrictAdviceAdapterTest {
         assertNull(pipChoice(ready)?.team)
     }
 
+    @Test fun confirmedTeamKeepsLargeBestAndNumberedVerifiedAlternatives() {
+        val s = state(own.copy(myBlueSlot = 0))
+        val ready = s.copy(evaluation = server(s, choices = arrayOf(
+            pick("CHUCK"), pick("MANDY"), pick("RICO"), pick("LOU"))))
+        val marks = gridTips(ready)
+        assertEquals(GridMark.TEAM, marks.getValue("CHUCK").mark)
+        assertEquals(GridMark.OTHER, marks.getValue("RICO").mark)
+        assertEquals(3, marks.getValue("RICO").rank)
+        assertEquals(4, marks.getValue("LOU").rank)
+        assertFalse(marks.containsKey("MANDY"))
+        assertSame(marks, gridTips(ready))
+        val stale = ready.copy(evaluation = ready.evaluation!!.copy(requestKey = null))
+        assertTrue(gridTips(stale).isEmpty())
+    }
+
     @Test fun unknownOwnerIsNotTurnedIntoAnImperativePersonalPipSuggestion() {
         val s = state(own.copy(myBlueSlot = null))
         val ready = s.copy(evaluation = server(s, choices = arrayOf(pick("CHUCK"))))
