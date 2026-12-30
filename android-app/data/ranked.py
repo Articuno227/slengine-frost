@@ -66,15 +66,18 @@ def batches(path, maps, keys, cfg):
 
 
 def add(counts, m, b, y):
-    # Each team contributes three single picks, six ordered ally pairs and nine opponents.
-    for a, other, win in [(b[:, :3], b[:, 3:], y), (b[:, 3:], b[:, :3], 1-y)]:
-        for i in range(3):
-            x = a[:, i]
-            np.add.at(counts[0], (win, m, x, x), 1)
-            for j in range(3):
-                if i != j:
-                    np.add.at(counts[0], (win, m, x, a[:, j]), 1)
-                np.add.at(counts[1], (win, m, x, other[:, j]), 1)
+    if not len(m):
+        return
+    # Linearize (win, map, pick, partner) in the same order as counts[kind].
+    # The ally diagonal counts single picks. Each other ordered pair occurs once.
+    maps, picks = counts.shape[2:4]
+    teams = np.ascontiguousarray(b.T, dtype=np.intp)
+    for team, opponents, win in [(teams[:3], teams[3:], y), (teams[3:], teams[:3], 1-y)]:
+        offset = (win.astype(np.intp) * maps + m) * picks
+        rows = (offset + team) * picks
+        for dest, partners in [(counts[0], team), (counts[1], opponents)]:
+            cells = rows[:, None, :] + partners[None, :, :]
+            dest += np.bincount(cells.ravel(), minlength=dest.size).reshape(dest.shape)
 
 
 def fit(counts):
