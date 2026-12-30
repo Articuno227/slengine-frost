@@ -143,19 +143,50 @@ class HudStylesTest {
         return v
     }
 
-    /** Draws the windows like the phone does: only what lies inside one of them is visible. */
-    private fun windows(v: FloatingHudView): Bitmap {
+    /**
+     * Rendering into freshly allocated native bitmaps thousands of times dominates
+     * long transition tests. Intermediate frames that are deliberately discarded
+     * can share cleared buffers; retained assertion/screenshot frames never share them.
+     */
+    private class FrameScratch {
+        private val slots = ArrayList<Bitmap?>()
+        fun bitmap(slot: Int, w: Int, h: Int): Bitmap {
+            while (slots.size <= slot) slots.add(null)
+            val old = slots[slot]
+            if (old != null && old.width == w && old.height == h && !old.isRecycled) {
+                old.eraseColor(0)
+                return old
+            }
+            old?.recycle()
+            return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { slots[slot] = it }
+        }
+        fun recycle() { slots.forEach { it?.recycle() }; slots.clear() }
+    }
+
+    /** Draws the windows like the phone does: only what lies inside one of them is visible.
+     * The optional scratch return must not be retained beyond the next call. */
+    private fun windows(v: FloatingHudView, scratch: FrameScratch? = null): Bitmap =
+        requireNotNull(renderWindows(v, scratch, composite = true))
+
+    /** Every intermediate window is still laid out, painted and bounds-checked.
+     * The flattened image is not used by these calls, so don't allocate or copy it. */
+    private fun drawIntermediate(v: FloatingHudView, scratch: FrameScratch) {
+        renderWindows(v, scratch, composite = false)
+    }
+
+    private fun renderWindows(v: FloatingHudView, scratch: FrameScratch?, composite: Boolean): Bitmap? {
         val (w, h) = v.desiredSizePx()
-        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val out = if (composite) scratch?.bitmap(0, w, h) ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) else null
+        val merged = out?.let(::Canvas)
         val parts = v.parts()
         assertTrue(parts.isNotEmpty())
         parts.forEachIndexed { i, r ->
             assertTrue("$r in ${w}x$h", r.width() > 0 && r.height() > 0 && Rect(0, 0, w, h).contains(r))
             val part: View = if (i == 0) v else HudPart(v, i)
             part.layout(0, 0, r.width(), r.height())
-            val bmp = Bitmap.createBitmap(r.width(), r.height(), Bitmap.Config.ARGB_8888)
+            val bmp = scratch?.bitmap(i + 1, r.width(), r.height()) ?: Bitmap.createBitmap(r.width(), r.height(), Bitmap.Config.ARGB_8888)
             part.draw(Canvas(bmp))
-            Canvas(out).drawBitmap(bmp, r.left.toFloat(), r.top.toFloat(), null)
+            merged?.drawBitmap(bmp, r.left.toFloat(), r.top.toFloat(), null)
         }
         return out
     }
@@ -331,6 +362,22 @@ class HudStylesTest {
     }
 
     /** Tapping quickly through the brawlers: at the end the window shows the last one, without a rest of the others. */
+    @Test fun scratchHudFramesMatchFreshRenderAfterReuseAndResize() {
+        val scratch = FrameScratch()
+        try {
+            val state = states[0].second.let { it.copy(settings = it.settings.copy(reduceMotion = true)) }
+            val v = view(OverlayStyle.FROST, state)
+            for (scale in listOf(.7f, 1f, .7f)) {
+                v.previewScale(scale)
+                val fresh = windows(v)
+                drawIntermediate(v, scratch) // exercise the reusable buffers at this size
+                assertTrue("Scratch rendering must preserve every pixel at $scale", fresh.sameAs(windows(v, scratch)))
+            }
+        } finally {
+            scratch.recycle()
+        }
+    }
+
     @Test fun quickSelection() {
         val solo = base(draft(2, 2), "pick")
         val keys = solo.evaluation!!.picks.take(9).map { it.key } + "SHELLY"
@@ -342,7 +389,8 @@ class HudStylesTest {
             activity.setContentView(v)
             v.setAreas(areas)
             v.updateState(look(style, null))
-            fun idle(ms: Long) { repeat((ms / 16).toInt()) { ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS); windows(v) } }
+            val scratch = FrameScratch()
+            fun idle(ms: Long) { repeat((ms / 16).toInt()) { ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS); drawIntermediate(v, scratch) } }
             idle(700)
             repeat(3) { round -> for (k in keys) { v.updateState(look(style, k)); idle(pause) }; if (round == 1) { v.updateState(look(style, null)); idle(pause) } }
             val last = keys[3]
@@ -360,6 +408,7 @@ class HudStylesTest {
                 ShadowLooper.idleMainLooper(PipGuide.SEARCH_MS, TimeUnit.MILLISECONDS)
             }
             if (!actual.sameAs(windows(reference))) bad.add("${style.id} $pause ms")
+            scratch.recycle()
         }
         assertTrue("still something of another brawler: $bad", bad.isEmpty())
     }
@@ -428,6 +477,7 @@ class HudStylesTest {
             val v = FloatingHudView(activity, { _, _ -> }, { _, _ -> }, {}, {}, {}, {})
             if (attached) activity.setContentView(v)
             if (attached) v.setAreas(areas)
+            val scratch = FrameScratch()
             repeat(180) { n ->
                 val s = one()
                 try {
@@ -438,14 +488,15 @@ class HudStylesTest {
                     SlesLang.set(s.settings.language)
                     v.updateState(s)
                     val (w, h) = v.desiredSizePx()
-                    tapAt(v, rnd.nextInt(w).toFloat() / 2, rnd.nextInt(h).toFloat() / 2)
+                    tapAt(v, rnd.nextInt(w).toFloat() / 2, rnd.nextInt(h).toFloat() / 2, scratch)
                     ShadowLooper.idleMainLooper(rnd.nextLong(5, 250), TimeUnit.MILLISECONDS)
-                    if (!v.isMinimized) windows(v)
+                    if (!v.isMinimized) drawIntermediate(v, scratch)
                 } catch (e: Throwable) {
                     val at = e.stackTrace.firstOrNull { "slengine" in it.className && "Test" !in it.className }
                     bad.putIfAbsent("${e.javaClass.simpleName} $at", "${e.message?.take(120)} seed $seed n $n ${s.snapshot?.phase} ${s.snapshot?.bluePicks?.size}+${s.snapshot?.redPicks?.size} eval ${s.evaluation?.activeTeam} ${s.evaluation?.picks?.size}/${s.evaluation?.bans?.size}")
                 }
             }
+            scratch.recycle()
         }
         assertTrue("${style.id}: " + bad.entries.joinToString("\n"), bad.isEmpty())
     }
@@ -610,8 +661,8 @@ class HudStylesTest {
         }
     }
 
-    private fun tapAt(v: FloatingHudView, x: Float, y: Float) {
-        windows(v) // the places of the buttons come from the last picture
+    private fun tapAt(v: FloatingHudView, x: Float, y: Float, scratch: FrameScratch? = null) {
+        if (scratch == null) windows(v) else drawIntermediate(v, scratch) // the places of the buttons come from the last picture
         val d = v.resources.displayMetrics.density
         for (a in intArrayOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) v.dispatchTouchEvent(MotionEvent.obtain(0, 0, a, x * d, y * d, 0))
     }
@@ -814,29 +865,32 @@ class HudStylesTest {
             fun set(i: Int) = v.updateState(states[i].second.let { s -> s.copy(settings = s.settings.copy(overlayStyle = style, pickMessage = false, overlayFigures = figures)) }.let { if (style == OverlayStyle.FROST) taggedFrostFixture(it) else it })
             fun pixels(b: Bitmap) = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
             fun run(ms: Long) = ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
-            fun rest(): Bitmap {
-                repeat(9) { windows(v); run(100) }
+            val scratch = FrameScratch()
+            fun settle() {
+                repeat(9) { drawIntermediate(v, scratch); run(100) }
                 // Normal HUD transitions have settled after 900ms, but the visible PiP
                 // companion searches longer for the highest-ranked grid target.
                 if (style == OverlayStyle.PIP) run(PipGuide.SEARCH_MS)
-                return windows(v)
             }
+            fun rest(): Bitmap { settle(); return windows(v) }
+            fun restDiscarded() { settle(); drawIntermediate(v, scratch) }
             v.setAreas(areas)
             set(0)
             activity.setContentView(v)
-            for (i in states.indices) { set(i); rest(); Thread.sleep(25) } // load the pictures
+            for (i in states.indices) { set(i); restDiscarded(); Thread.sleep(25) } // load the pictures
             val still = states.indices.map { set(it); val b = rest(); v.motion.enter(); rest().let { again -> if (!pixels(again).contentEquals(pixels(b))) bad.add("$style ${states[it].first}: moving there ends differently from opening there") }; pixels(b) }
             for (i in states.indices) for (j in states.indices) if (i != j) {
-                set(i); rest()
+                set(i); restDiscarded()
                 set(j)
-                repeat(3) { windows(v); run(40) }
+                repeat(3) { drawIntermediate(v, scratch); run(40) }
                 set((j + 1) % states.size) // the next change comes while everything still moves
-                repeat(2) { windows(v); run(40) }
+                repeat(2) { drawIntermediate(v, scratch); run(40) }
                 set(j)
                 val end = pixels(rest())
                 if (end.size != still[j].size) bad.add("$style ${states[i].first} > ${states[j].first}: size")
                 else { val n = end.indices.count { end[it] != still[j][it] }; if (n > 0) bad.add("$style ${states[i].first} > ${states[j].first}: $n pixels left over") }
             }
+            scratch.recycle()
         }
         assertTrue(bad.joinToString("\n"), bad.isEmpty())
     }
