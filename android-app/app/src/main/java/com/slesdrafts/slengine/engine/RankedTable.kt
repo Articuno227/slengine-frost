@@ -188,7 +188,8 @@ internal class RankedTable private constructor(
         }
 
         fun read(stream: InputStream): RankedTable = DataInputStream(stream.buffered()).use { input ->
-            require(input.readInt() == 0x44435131)
+            val magic = input.readInt()
+            require(magic == RankedBinary.DCQ1 || magic == RankedBinary.DCQ2)
             val start = LocalDate.parse(input.readUTF())
             val end = LocalDate.parse(input.readUTF())
             val keys = input.readUTF().split(',')
@@ -196,11 +197,8 @@ internal class RankedTable private constructor(
             require(start < end && keys.size in 1..200 && maps.size in 1..128)
             require(keys.distinct().size == keys.size && keys.all { BrawlerCatalog.info(it) != null })
             require(maps.distinct().size == maps.size)
-            val count = keys.size * maps.size
-            val base = ShortArray(count) { input.readShort() }
-            val pairs = ShortArray(2 * count * keys.size) { input.readShort() }
-            require(input.read() == -1)
-            RankedTable(start, end, keys, maps, base, pairs)
+            val scores = RankedBinary.read(input, magic, maps.size, keys.size)
+            RankedTable(start, end, keys, maps, scores.base, scores.pairs)
         }
     }
 }

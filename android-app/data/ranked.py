@@ -112,6 +112,38 @@ def compare(path, maps, keys, cfg, model):
     return num, correct / num
 
 
+
+def write_binary(out, labels, base, pairs):
+    """Losslessly omit redundant pair cells only when the quantized arrays prove it safe.
+
+    DCQ2: original four labels and full base; for each map, ally upper triangle
+    (diagonal included), then for each map, opponent strict upper triangle.
+    If a future model has directed ally effects or non-antisymmetric opponent
+    effects, preserve every value using the original DCQ1 format instead.
+    """
+    width = base.shape[1]
+    assert base.ndim == 2 and pairs.shape == (2, base.shape[0], width, width)
+    # Promote before negation: int16(-32768) cannot safely be negated.
+    enemy = pairs[1].astype(np.int32)
+    compact = (np.array_equal(pairs[0], pairs[0].swapaxes(1, 2)) and
+               np.array_equal(enemy, -enemy.swapaxes(1, 2)))
+    magic = b'DCQ2' if compact else b'DCQ1'
+    with out.open('wb') as f:
+        f.write(magic)
+        for label in labels:
+            raw = label.encode('ascii')
+            f.write(struct.pack('>H', len(raw)) + raw)
+        f.write(base.astype('>i2', copy=False).tobytes())
+        if compact:
+            ally_rows, ally_cols = np.triu_indices(width)
+            enemy_rows, enemy_cols = np.triu_indices(width, k=1)
+            f.write(pairs[0][:, ally_rows, ally_cols].astype('>i2', copy=False).tobytes())
+            f.write(pairs[1][:, enemy_rows, enemy_cols].astype('>i2', copy=False).tobytes())
+        else:
+            f.write(pairs.astype('>i2', copy=False).tobytes())
+    return magic
+
+
 def build(path, out, cfg, maps, keys, minimum=100000):
     shape = (2, 2, len(maps), len(keys), len(keys))
     train, hold = np.zeros(shape, np.int32), np.zeros(shape, np.int32)
@@ -132,17 +164,12 @@ def build(path, out, cfg, maps, keys, minimum=100000):
         pairs.fill(0)
     encoded_scores = np.rint(np.clip(base, -.25, .25) * SCALE).astype('>i2')
     encoded_scores[n < MIN_N] = -32768
-    with out.open('wb') as f:
-        f.write(b'DCQ1')
-        for label in [cfg['start'], cfg['expireExclusive'], ','.join(keys), ','.join(maps)]:
-            raw = label.encode('ascii')
-            f.write(struct.pack('>H', len(raw)) + raw)
-        f.write(encoded_scores.tobytes())
-        f.write(np.rint(pairs * SCALE).astype('>i2').tobytes())
+    magic = write_binary(out, [cfg['start'], cfg['expireExclusive'], ','.join(keys), ','.join(maps)],
+                         encoded_scores, np.rint(pairs * SCALE).astype('>i2'))
     print(json.dumps(dict(sets=seen, train=seen-size, holdout=size, solo=round(accuracy[0], 5),
                           with_pairs=round(accuracy[1], 5), pairs_enabled=bool(use_pairs),
                           maps=int((n.sum(axis=1)>0).sum()), brawlers=int((n.sum(axis=0)>0).sum()),
-                          supported_cells=int((n >= MIN_N).sum()), bytes=out.stat().st_size)))
+                          supported_cells=int((n >= MIN_N).sum()), format=magic.decode("ascii"), bytes=out.stat().st_size)))
 
 
 if __name__ == '__main__':
