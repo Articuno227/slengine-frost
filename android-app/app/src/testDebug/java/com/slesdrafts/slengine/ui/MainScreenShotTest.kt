@@ -19,6 +19,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -502,6 +504,24 @@ class MainScreenShotTest {
     private fun saved() = listOf(1766480000000, 1766400000000).mapIndexed { i, t ->
         val d = draft(3, 3)
         SavedDraft(t, d.mapKey, d.mapName, d.modeKey, d.firstPick, blue, red, bans, bans.take(3), bans.drop(3), if (i == 0) 66 else 41, history)
+    }
+
+    @Test @Config(qualifiers = "w400dp-h860dp-xhdpi")
+    fun historyPortraitOpensComfortChoiceWithoutOpeningDraft() {
+        var opened = 0
+        var choice: Pair<String, com.slesdrafts.slengine.engine.ComfortChoice>? = null
+        rule.setContent {
+            SlengineTheme(true, "en") {
+                HistoryPage(saved().take(1), false, null, {}, {}, { opened++ }, {},
+                    onComfortChoice = { key, value -> choice = key to value })
+            }
+        }
+        rule.onNodeWithContentDescription("Mandy", useUnmergedTree = true).performTouchInput { click() }
+        rule.onNodeWithText("Less comfortable brawler").assertIsDisplayed().performClick()
+        rule.runOnIdle {
+            assertEquals("MANDY" to com.slesdrafts.slengine.engine.ComfortChoice.LESS_COMFORTABLE, choice)
+            assertEquals(0, opened)
+        }
     }
 
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun historyPage() = shot("verlauf", OverlayHudState(snapshot = draft(0, 0, 0), savedDrafts = saved()), "Letzte Drafts", tab = Tab.History)
