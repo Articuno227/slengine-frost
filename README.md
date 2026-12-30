@@ -12,7 +12,7 @@ An independent, unofficial Android fork of [Slengine](https://github.com/Slesta2
 
 ## Status
 
-**1.5:** private owner preview (full CI passed); no public release yet. Next-candidate work includes moving-card recognition, more readable advice portraits, 40% default tap-through transparency, lossless ranked-table compression, and parallel JVM tests. Optional personal result notes and aggregate timing measurements stay on the device, are off by default, and require explicit consent. No automatic match-result recording or telemetry.
+**1.5:** private owner preview (full CI passed); no public release yet. Next-candidate work includes local three-brawler ban plans and up to two valid replacements per slot, moving-card recognition, more readable advice portraits, 40% default tap-through transparency, lossless ranked-table compression, and parallel JVM tests. Optional personal result notes and aggregate timing measurements stay on the device, are off by default, and require explicit consent. No automatic match-result recording or telemetry.
 
 [Development notes](DEVELOPMENT.md) · [Ranked data](DATA.md) · [Upstream-ready recognition patch](https://github.com/Articuno227/slengine-frost/tree/upstream/vision-performance)
 
@@ -21,6 +21,6 @@ Android 8+. Live requires screen capture and overlay permissions. Players make i
 ## Credits
 
 **Unofficial fork of [Slengine by Slesta](https://github.com/Slesta21/slengine-ios). Slengine API by [slesdrafts.com](https://slesdrafts.com).**
-Fork owner: **Articuno227** · AI-assisted development: **Dottie (ChatGPT, by OpenAI)**
+Fork owner: **Articuno227** · AI-assisted development: **Dottie and Astra (ChatGPT, by OpenAI)**
 
 [License](LICENSE): publication permitted by Slesta in writing, subject to his terms. Identical successful draft GETs are reused for up to five minutes; profile and recognition cache stay on-device, with manual refresh instead of automatic polling. Exact lobby Elo is temporarily not fetched automatically. Report Frost bugs to [our issues](https://github.com/Articuno227/slengine-frost/issues), not Slengine. Unofficial fan project, not endorsed by Supercell.
