@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CFG = json.loads((ROOT / 'data/window.json').read_text())
 ASSETS = ROOT / 'app/src/main/assets'
 MIN_N = 250
+MAX_BUFFERED_HOLDOUT = 100_000  # At most 32 bytes of int32 data per complete set.
 SCALE = 10000
 SLOTS = [f't{t}_b{i}_name' for t in (1, 2) for i in range(3)]
 
@@ -55,14 +56,15 @@ def batches(path, maps, keys, cfg):
     fields = ['battle_time', 'record', 'map'] + SLOTS
     outcomes = {'T1T1': 1, 'T2T1T1': 1, 'T1T2T1': 1, 'T2T2': 0, 'T1T2T2': 0, 'T2T1T2': 0}
     for chunk in pq.ParquetFile(path).iter_batches(batch_size=100000, columns=fields):
-        dates = pc.utf8_slice_codeunits(chunk.column('battle_time'), 0, 8)
-        days = pc.fill_null(dates, '').to_numpy(zero_copy_only=False)
+        days = pc.fill_null(pc.utf8_slice_codeunits(chunk.column('battle_time'), 0, 8), '')
+        in_window = pc.and_(pc.greater_equal(days, start), pc.less(days, end)).to_numpy(zero_copy_only=False)
+        held = pc.greater_equal(days, valid).to_numpy(zero_copy_only=False)
         m = encoded(chunk.column('map'), maps)
         y = encoded(chunk.column('record'), outcomes)
         b = np.array([encoded(chunk.column(k), keys) for k in SLOTS]).T
-        good = ((days >= start) & (days < end) & (m >= 0) & (y >= 0) &
+        good = (in_window & (m >= 0) & (y >= 0) &
                 (b.min(axis=1) >= 0) & (np.diff(np.sort(b), axis=1) > 0).all(axis=1))
-        yield m[good], b[good], y[good], (days[good] >= valid)
+        yield m[good], b[good], y[good], held[good]
 
 
 def add(counts, m, b, y):
@@ -92,12 +94,13 @@ def fit(counts):
     return total, base, pair
 
 
-def compare(path, maps, keys, cfg, model):
+def compare(path, maps, keys, cfg, model, *, holdout=None):
     _, base, pair = model
     correct = np.zeros(2)
     num = 0
-    for m, b, y, valid in batches(path, maps, keys, cfg):
-        m, b, y = m[valid], b[valid], y[valid]
+    if holdout is None:
+        holdout = ((m[v], b[v], y[v]) for m, b, y, v in batches(path, maps, keys, cfg))
+    for m, b, y in holdout:
         solo = np.zeros(len(m))
         extra = solo.copy()
         for team, opponent, sign in [(b[:, :3], b[:, 3:], 1), (b[:, 3:], b[:, :3], -1)]:
@@ -150,14 +153,25 @@ def write_binary(out, labels, base, pairs):
 def build(path, out, cfg, maps, keys, minimum=100000):
     shape = (2, 2, len(maps), len(keys), len(keys))
     train, hold = np.zeros(shape, np.int32), np.zeros(shape, np.int32)
-    seen = 0
+    seen = held = 0
+    holdout = []
     for m, b, y, valid in batches(path, maps, keys, cfg):
         seen += len(m)
-        for into, group in [(train, ~valid), (hold, valid)]:
-            add(into, m[group], b[group], y[group])
+        training = ~valid
+        add(train, m[training], b[training], y[training])
+        if valid.any():
+            block = m[valid], b[valid], y[valid]
+            add(hold, *block)
+            # Reuse encoded rows only for scoring after fit(train). For larger
+            # windows release the buffer and fall back to a second streaming pass.
+            held += len(block[0])
+            if held > MAX_BUFFERED_HOLDOUT:
+                holdout = None
+            else:
+                holdout.append(block)
     if seen < minimum or not train.any():
         raise ValueError(f'Insufficient complete sets: {seen}')
-    size, accuracy = compare(path, maps, keys, cfg, fit(train))
+    size, accuracy = compare(path, maps, keys, cfg, fit(train), holdout=holdout)
     use_pairs = accuracy[1] > accuracy[0] and accuracy[1] > .5
     if max(accuracy) <= .5:
         raise ValueError('Held-out team prediction did not beat chance')
