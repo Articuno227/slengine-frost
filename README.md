@@ -1,6 +1,6 @@
 # Slengine Frost ❄️
 
-English (primary) · [Українська](https://github.com/Articuno227/slengine-ios/blob/feat/instant-team-picks/README.uk.md)
+English (primary) · [Українська](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/README.uk.md)
 
 **An experimental, private Android fork of Slengine focused on fast team recommendations during Brawl Stars ranked drafts.**
 
@@ -10,7 +10,7 @@ Frost helps players make the most of the short window when a teammate is about t
 
 ## Development status
 
-Frost is being developed on the [`feat/instant-team-picks` branch](https://github.com/Articuno227/slengine-ios/tree/feat/instant-team-picks). The default branch retains the upstream source; the features and private test-build instructions below refer to the Frost development branch. For the original app, see [Slengine's official repository](https://github.com/Slesta21/slengine-ios), [Android release](https://github.com/Slesta21/slengine-ios/releases/tag/android-latest), and [iOS release](https://github.com/Slesta21/slengine-ios/releases/tag/ios-latest).
+Frost is being developed on the [`feat/instant-team-picks` branch](https://github.com/Articuno227/slengine-frost/tree/feat/instant-team-picks). The default branch retains the upstream source; the features and private test-build instructions below refer to the Frost development branch. For the original app, see [Slengine's official repository](https://github.com/Slesta21/slengine-ios), [Android release](https://github.com/Slesta21/slengine-ios/releases/tag/android-latest), and [iOS release](https://github.com/Slesta21/slengine-ios/releases/tag/ios-latest).
 
 ## What's different in Frost
 
@@ -25,7 +25,7 @@ Frost is being developed on the [`feat/instant-team-picks` branch](https://githu
 
 Requires **Android 8 or later**. The unchanged package ID, `io.github.articuno227.draftcue`, allows the original Slengine and the test fork to remain installed separately.
 
-1. The fork owner can download `SlengineFrost.apk` from the [draft release](https://github.com/Articuno227/slengine-ios/releases) while signed in to GitHub. There is no public Frost build.
+1. The fork owner can download `SlengineFrost.apk` from the [draft release](https://github.com/Articuno227/slengine-frost/releases) while signed in to GitHub. There is no public Frost build.
 2. Open Frost. The header should show **Slengine Frost** and the version number. On the Live tab, switch between **Ban**, **Your pick**, and **Team pick**. The latter shows an example of provisional team advice, not a live evaluation.
 3. Tap **Start live**, grant Android's overlay and screen-capture permissions, and open Brawl Stars.
 4. Enable **Mark in the game** to highlight recommended portraits in the draft grid. On a slower or hot device, leave it disabled if the game begins to stutter. The team card works without it.
@@ -47,9 +47,9 @@ If the game hides a provisional pick, advance advice may be unavailable. If a po
 
 The bundled table was built from **4,635,067 ranked series in Season 57**, spanning 24 maps and 109 brawlers; the local catalogue contains 111 brawlers. If local evidence is insufficient, the app waits for a server evaluation. This table version expires for local recommendations after January 8, 2027.
 
-- [Dataset, methodology, limitations, and validation](https://github.com/Articuno227/slengine-ios/blob/feat/instant-team-picks/DATA.md)
-- [Android builds and GitHub Actions reports](https://github.com/Articuno227/slengine-ios/actions/workflows/build-android-apk.yml)
-- [Android source code](https://github.com/Articuno227/slengine-ios/tree/feat/instant-team-picks/android-app)
+- [Dataset, methodology, limitations, and validation](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/DATA.md)
+- [Android builds and GitHub Actions reports](https://github.com/Articuno227/slengine-frost/actions/workflows/build-android-apk.yml)
+- [Android source code](https://github.com/Articuno227/slengine-frost/tree/feat/instant-team-picks/android-app)
 
 Automated tests cover recognition, drafting, local/server recommendations, and overlay rendering. They do not establish real-device FPS, latency, or accuracy. Testing on the Redmi Note 9 Pro is still needed.
 
@@ -63,6 +63,6 @@ Private test drafts are installed manually. If an APK uses a one-time test signi
 - **Articuno227** — fork owner and project direction.
 - **Dottie (ChatGPT, by OpenAI)** — AI-assisted development, UI redesign, documentation, and testing support for the Frost fork.
 - [Slesdrafts Source-Available License 1.0](LICENSE) permits private testing and fork modifications for proposing changes to the author. Public distribution of modified builds or using the original name as one's own product requires the author's written permission.
-- [Separate ranked dataset license](https://github.com/Articuno227/slengine-ios/blob/feat/instant-team-picks/android-app/app/src/main/assets/ranked-LICENSE.txt).
+- [Separate ranked dataset license](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/android-app/app/src/main/assets/ranked-LICENSE.txt).
 
 An unofficial fan project; not affiliated with, endorsed by, or sponsored by Supercell.
