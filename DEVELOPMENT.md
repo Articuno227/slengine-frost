@@ -60,7 +60,7 @@ The [combined 1.2 CI](https://github.com/Articuno227/slengine-frost/actions/runs
 - **Documentation screenshots:** three synthetic app UI views collected by the existing CI test report, to be inspected before inclusion in the repository README.
 - **Verified 1.2 APK baseline:** 18,459,915 bytes, configured stable certificate; the three bundled native OCR ABIs total 12,402,527 compressed bytes. Universal architecture support and offline OCR are preserved. A device-specific ARM64 distribution could save about 8 MB of archive members, but is not substituted for the universal APK. Installed size and runtime speed need separate device measurement.
 
-These changes have not yet passed CI or phone testing; performance and APK size will be reported only after a subsequent authorized build.
+The private 1.3 preview passed [CI](https://github.com/Articuno227/slengine-frost/actions/runs/52745075986) (486 debug and 290 release test executions, two skipped in each, zero failures; suites overlap). The signed universal APK was 18,476,299 bytes (+16,384 bytes / +0.09% compared with 1.2). Compressed DEX shrank by 6,387 bytes; all three native ABI libraries, OCR assets and ranked data were preserved. Phone testing and end-to-end latency remain separate from CI results.
 
 ## Quick start
 
