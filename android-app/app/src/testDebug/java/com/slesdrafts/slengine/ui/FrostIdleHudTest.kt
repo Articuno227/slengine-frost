@@ -105,6 +105,9 @@ class FrostIdleHudTest {
 
         v.updateState(idle.copy(readingMap = true))
         val expanded = draw(v)
+        assertEquals(326f to 168f, v.styles.size())
+        val oldAreaAtSameScale = expanded.width * expanded.width / 326.0 * 200.0
+        assertTrue(expanded.width.toLong() * expanded.height <= oldAreaAtSameScale * .85)
         assertTrue(expanded.width > compact.width && expanded.height > 3 * compact.height)
         assertTrue("Real WindowManager area, not just the drawing, must shrink while idle",
             compact.width.toLong() * compact.height * 4 < expanded.width.toLong() * expanded.height)

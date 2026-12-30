@@ -98,7 +98,9 @@ internal class HudModel(
 }
 
 private const val FROST_WIDTH = 326f
-private const val FROST_HEIGHT = 200f
+// Keep typography and width: remove vertical whitespace instead of scaling all content down.
+private const val FROST_HEIGHT = 168f
+private const val FROST_RANK_TOP = 79f
 private const val FROST_IDLE_WIDTH = 192f
 private const val FROST_IDLE_HEIGHT = 48f
 
@@ -394,8 +396,8 @@ internal class HudStyles(private val hud: FloatingHudView) {
     // Full-panel bounds are fixed so an asynchronous response cannot resize or relocate the window.
     private val frostIdleBounds = RectF(0f, 0f, FROST_IDLE_WIDTH, FROST_IDLE_HEIGHT)
     private val frostBounds = RectF(0f, 0f, FROST_WIDTH, FROST_HEIGHT)
-    private val frostAdvice = RectF(8f, 28f, FROST_WIDTH - 8f, 96f)
-    private val frostPanel = RectF(8f, 100f, FROST_WIDTH - 8f, FROST_HEIGHT - 8f)
+    private val frostAdvice = RectF(8f, 28f, FROST_WIDTH - 8f, 76f)
+    private val frostPanel = RectF(8f, FROST_RANK_TOP, FROST_WIDTH - 8f, FROST_HEIGHT - 2f)
     // The cards replace the shell underneath, rather than accumulating two layers of
     // transparency. Cache this fixed geometry once, including the border's inset rect.
     private val frostShellPath = Path().apply {
@@ -411,7 +413,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
     private val frostAccent = 0xff81e5f7.toInt()
     private val frostRows = Array(3) { i ->
         // Reserve the reason line below #1 even when no reason is available.
-        val cy = 118f + 23f * i + if (i == 0) 3f else 14f
+        val cy = when (i) { 0 -> 101.5f; 1 -> 134f; else -> 155f }
         Pair(RectF(29f, cy - 10f, 49f, cy + 10f), RectF(51f, cy - 10f, 71f, cy + 10f))
     }
     private var frostCachedState: com.slesdrafts.slengine.model.OverlayHudState? = null
@@ -486,14 +488,11 @@ internal class HudStyles(private val hud: FloatingHudView) {
         }
     }
 
-    private fun adviceColumn(column: FrostAdviceColumn?, label: String, x: Float, room: Float) {
-        val accent = when { column == null -> muted; column.provisional -> 0xff51dfed.toInt(); else -> 0xffb5f649.toInt() }
-        text(label, x, 40f, 10.5f, muted, room = room, face = bold)
-        if (column == null) text("—", x, 65f, 18f, muted, room = room)
-        else {
-            text(adviceStage(column), x, 53f, 10f, accent, room = room, face = bold)
-            text(column.names, x, 68f, 14.5f, white, room = room, low = .75f, face = bold)
-        }
+    private fun adviceColumn(column: FrostAdviceColumn, label: String, x: Float, room: Float) {
+        val accent = if (column.provisional) 0xff51dfed.toInt() else 0xffb5f649.toInt()
+        text(label, x, 34.5f, 10.5f, muted, room = room, face = bold)
+        text(adviceStage(column), x, 45.5f, 10f, accent, room = room, face = bold)
+        text(column.names, x, 58f, 14.5f, white, room = room, low = .75f, face = bold)
     }
 
     private fun frostBackground() {
@@ -538,45 +537,59 @@ internal class HudStyles(private val hud: FloatingHudView) {
         dots(FROST_WIDTH - 22f, 14f)
         if (reliable && state.snapshot?.phase == DraftPhase.PICK) {
             val columns = frostColumns()
-            if (columns.own == null && columns.teammates == null && columns.unknown != null) {
-                // A missing/ambiguous player slot must never be labelled YOU or TEAMMATE.
-                adviceColumn(columns.unknown, tx("Dein Platz ist unbekannt", "Your slot is unknown"), 17f, FROST_WIDTH - 34f)
-            } else {
-                rule(FROST_WIDTH / 2f, frostAdvice.top + 5f, 76f)
-                val room = FROST_WIDTH / 2f - 25f
-                adviceColumn(columns.own, tx("Dein Pick", "Your pick"), 17f, room)
-                adviceColumn(columns.teammates, tx("Mate-Pick", "Teammate pick"), FROST_WIDTH / 2f + 9f, room)
+            val own = columns.own
+            val teammate = columns.teammates
+            val unknown = columns.unknown
+            val fullRoom = FROST_WIDTH - 34f
+            // Full-width advice when only one role actually has a candidate; never invent an empty slot.
+            when {
+                own != null && teammate != null -> {
+                    rule(FROST_WIDTH / 2f, frostAdvice.top + 4f, 64f)
+                    val room = FROST_WIDTH / 2f - 25f
+                    adviceColumn(own, tx("Dein Pick", "Your pick"), 17f, room)
+                    adviceColumn(teammate, tx("Mate-Pick", "Teammate pick"), FROST_WIDTH / 2f + 9f, room)
+                }
+                own != null -> adviceColumn(own, tx("Dein Pick", "Your pick"), 17f, fullRoom)
+                teammate != null -> adviceColumn(teammate, tx("Mate-Pick", "Teammate pick"), 17f, fullRoom)
+                unknown != null -> adviceColumn(unknown, tx("Dein Platz ist unbekannt", "Your slot is unknown"), 17f, fullRoom)
+                else -> text(tx("Hier keine Vorschläge.", "No suggestions here."), 17f, 51f, 13f, muted,
+                    room = fullRoom, face = bold)
             }
             frostCachedPlanLine?.let { line ->
-                text(line, 17f, 87f, 10.5f, frostAccent, room = FROST_WIDTH - 34f, low = .85f, face = bold)
+                text(line, 17f, 70.5f, 10.5f, frostAccent, room = fullRoom, low = .85f, face = bold)
             }
-        } else if (reliable && m.mode == HudModel.Mode.DONE && frostCachedFinishedPlan != null) {
-            val plan = frostCachedFinishedPlan!!
-            text(tx("Teamplan", "Team plan"), 17f, 40f, 12f, frostAccent, room = FROST_WIDTH - 34f)
-            for ((i, row) in plan.rows.take(3).withIndex()) {
+        } else if (reliable && m.mode == HudModel.Mode.DONE) {
+            val plan = frostCachedFinishedPlan
+            text(tx("Teamplan", "Team plan"), 17f, 34.5f, 12f, frostAccent, room = FROST_WIDTH - 34f)
+            val rows = plan?.rows.orEmpty().take(3)
+            if (rows.isEmpty()) text(tx("Hier keine Vorschläge.", "No suggestions here."), 17f, 52f, 13f, muted,
+                room = FROST_WIDTH - 34f, face = bold)
+            else for ((i, row) in rows.withIndex()) {
                 val label = hud.planWord(row.kind) + ": " + BrawlerCatalog.displayName(row.key) +
                     (row.other?.let { " · " + BrawlerCatalog.displayName(it) } ?: "")
-                text(label, 17f, 53f + i * 15f, 11.5f, planColor(row), room = FROST_WIDTH - 34f, face = bold)
+                text(label, 17f, 46.5f + i * 12f, 11.5f, planColor(row), room = FROST_WIDTH - 34f, face = bold)
             }
         } else {
             val label = if (!reliable) waiting?.first ?: m.title else m.title
-            text(label, 17f, 48f, 15f, white, room = FROST_WIDTH - 34f)
             val detail = waiting?.second ?: m.sub
-            if (detail.isNotBlank()) text(detail, 17f, 68f, 11f, muted, room = FROST_WIDTH - 34f, face = bold)
+            text(label, 17f, if (detail.isBlank()) 52f else 43f, 15f, white, room = FROST_WIDTH - 34f)
+            if (detail.isNotBlank()) text(detail, 17f, 62f, 11f, muted, room = FROST_WIDTH - 34f, face = bold)
         }
 
         if (com.slesdrafts.slengine.engine.SlesdraftsApp.isBlocked) return
         if (!reliable || m.mode == HudModel.Mode.WAIT) {
-            text(tx("Warte auf die Auswertung", "Waiting for evaluation"), 17f, 129f, 14f, muted,
+            text(tx("Warte auf die Auswertung", "Waiting for evaluation"), 17f, frostPanel.centerY(), 14f, muted,
                 room = FROST_WIDTH - 34f)
             return
         }
         if (m.mode == HudModel.Mode.DONE) {
             val blue = blueOf(m)
-            text(tx("Siegchance", "Win chance"), 17f, 111f, 11f, muted, face = bold)
-            text("$blue%", 17f, 133f, 22f, frostAccent, counts = true)
-            if (eloKnown()) eloGrid(RectF(100f, 106f, FROST_WIDTH - 14f, 152f), 12f)
-            if (hud.ownBuild() != null) build(RectF(17f, 151f, FROST_WIDTH - 16f, 176f), 20f)
+            val hasBuild = hud.ownBuild() != null
+            val chanceTop = if (hasBuild) 87f else 106f
+            text(tx("Siegchance", "Win chance"), 17f, chanceTop, 11f, muted, face = bold)
+            text("$blue%", 17f, chanceTop + 22f, 22f, frostAccent, counts = true)
+            if (eloKnown()) eloGrid(RectF(100f, chanceTop - 4f, FROST_WIDTH - 14f, chanceTop + 42f), 12f)
+            if (hasBuild) build(RectF(17f, 135f, FROST_WIDTH - 16f, 160f), 20f)
             return
         }
 
@@ -586,12 +599,12 @@ internal class HudStyles(private val hud: FloatingHudView) {
             advice.turn == AdviceTurn.OWN || advice.turn == AdviceTurn.BOTH -> tx("Deine Vorschläge", "Your ranked suggestions")
             else -> tx("Rangliste", "Ranked suggestions")
         }
-        text(ranking, 17f, 108f, 10.5f, muted, room = FROST_WIDTH - 34f, face = bold)
+        text(ranking, 17f, 85.5f, 10.5f, muted, room = FROST_WIDTH - 34f, face = bold)
         // This line belongs to the first item of the labelled current ranking, not the advice panel.
         // No explanation is drawn for local tips or forecasts; no reason is inferred from odds.
         m.moves.firstOrNull()?.reason?.takeIf { it.isNotBlank() }?.let { reason ->
             val rank = if (m.mode == HudModel.Mode.PICK) advice.rankedEntries.firstOrNull()?.rank ?: 1 else 1
-            text(tx("Warum", "Why") + " #$rank: " + reason, 29f, 136f, 11.5f, muted,
+            text(tx("Warum", "Why") + " #$rank: " + reason, 29f, 117.5f, 11.5f, muted,
                 room = FROST_WIDTH - 45f, low = .9f, face = bold)
         }
         // Show the renderer's normal three ranked moves even while team advice is present.
