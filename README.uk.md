@@ -56,6 +56,8 @@ Frost допомагає не пропустити коротке вікно, к
 ## Авторство й ліцензія
 
 - Автор Slengine — **Slesta**, [оригінальний репозиторій](https://github.com/Slesta21/slengine-ios) та [iOS-версія](https://github.com/Slesta21/slengine-ios/tree/main/ios-app).
+- **Articuno227** — власник форку та керівник проєкту.
+- **Dottie (ChatGPT від OpenAI)** — допомога з розробкою Frost, новим UI, документацією та тестуванням.
 - [Slesdrafts Source-Available License 1.0](LICENSE) дозволяє приватне тестування та зміни у форку для пропозиції автору. Публічне розповсюдження змінених збірок або використання назви як власного продукту вимагає письмового дозволу автора.
 - [Окрема ліцензія статистичної вибірки](android-app/app/src/main/assets/ranked-LICENSE.txt).
 
