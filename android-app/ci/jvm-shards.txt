@@ -1,18 +1,68 @@
-# Exact HudStylesTest methods with measured long execution times, CI run 52803002255.
-# Everything not listed here (including future tests) belongs to debug-rest.
+# Exact historical HudStylesTest methods, CI run 52803002255.
+# Four LPT-balanced groups (~309s each on the historical run); all new tests stay in debug-rest.
+# debug-hud-a: historical total 309.109s
 debug-hud-a quickSelection
-debug-hud-a everyChangeEndsCleanE
-debug-hud-a everyChangeEndsCleanC
-debug-hud-a everyChangeEndsCleanB
-debug-hud-a tapThrough
+debug-hud-a figuresAndNames
+debug-hud-a chaosBroadcast
 debug-hud-a chaosStrategist
-debug-hud-a resultGrows
 debug-hud-a chaosDock
+debug-hud-a glass
+debug-hud-a chaosInGame
+debug-hud-a chaosPip
+debug-hud-a inGame
+debug-hud-a sideRail
+debug-hud-a gridMarks
+debug-hud-a frostGlassUsesOneLayerForShellAndBothExpandedCards
+debug-hud-a pipFollowsOnlyTheFirstVisibleRecommendation
+debug-hud-a frostKeepsChuckOwnedAndDoesNotInventTeammateForSingleChoice
+debug-hud-a frostUpdatesCurrentRankingImmediately
+# debug-hud-b: historical total 308.988s
 debug-hud-b everyChangeEndsCleanF
-debug-hud-b everyChangeEndsCleanD
-debug-hud-b everyChangeEndsCleanA
-debug-hud-b figuresAndNames
+debug-hud-b everyChangeEndsCleanB
 debug-hud-b chaosClassic
 debug-hud-b chaosCards
-debug-hud-b blends
-debug-hud-b chaosRail
+debug-hud-b languages
+debug-hud-b ownFilter
+debug-hud-b cards
+debug-hud-b departure
+debug-hud-b island
+debug-hud-b dock
+debug-hud-b readyPickKeepsItsPlaceDuringGrade
+debug-hud-b frostGlassDoesNotFadeDarkPortraitPixels
+debug-hud-b size
+debug-hud-b immediateTeamCardReplacesAndRestoresOrdinaryHud
+debug-hud-b interruptDepartureAndKeepTheOriginalWindows
+debug-hud-b pipPreviewFindsAndReleases
+debug-hud-b sizeAndMenu
+debug-hud-b teamExampleUsesTheActualPreviewRenderer
+# debug-hud-c: historical total 308.978s
+debug-hud-c everyChangeEndsCleanD
+debug-hud-c everyChangeEndsCleanA
+debug-hud-c tapThrough
+debug-hud-c eloOfTheSet
+debug-hud-c resultGrows
+debug-hud-c provisionalTeamTipIsVisibleInEveryOverlayStyle
+debug-hud-c marksLoseNobody
+debug-hud-c strategist
+debug-hud-c confirmedTeammateTipIsVisibleInEveryOverlayStyle
+debug-hud-c inGameOnTablet
+debug-hud-c frostDisplaysEachActualRankingReasonWithoutBorrowing
+debug-hud-c compactFrostDrawsAllThreeRankedPortraitsAtOwnUnclippedRows
+debug-hud-c floatingMenuRestoresLockAndKeepsStyleAndMinimize
+debug-hud-c pipSearchWithDefaultGridMarksEndsAtRest
+debug-hud-c pipReleasesTheCordBeforeTheOldBorderFades
+debug-hud-c gridScoreMatchesTheHud
+# debug-hud-d: historical total 309.042s
+debug-hud-d everyChangeEndsCleanE
+debug-hud-d everyChangeEndsCleanC
+debug-hud-d build
+debug-hud-d blends
+debug-hud-d chaosRail
+debug-hud-d chaosIsland
+debug-hud-d ownPickClicksIntoPlace
+debug-hud-d broadcast
+debug-hud-d pip
+debug-hud-d inGameLeavesThePlacesFree
+debug-hud-d pipCordUsesStationaryNonTouchableWindows
+debug-hud-d frostKeepsRankedSuggestionsVisibleWhenTeamPreviewChanges
+debug-hud-d frostKeepsPersonalRankingAndConfirmedDoublePickCardSeparate

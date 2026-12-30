@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [debug-rest, debug-hud-a, debug-hud-b, release]
+        shard: [debug-rest, debug-hud-a, debug-hud-b, debug-hud-c, debug-hud-d, release]
     permissions:
       contents: read
 
@@ -58,7 +58,7 @@ jobs:
           set -euo pipefail
           case "$FROST_JVM_SHARD" in
             release) gradle :app:testReleaseUnitTest --no-daemon --stacktrace ;;
-            debug-rest|debug-hud-a|debug-hud-b)
+            debug-rest|debug-hud-a|debug-hud-b|debug-hud-c|debug-hud-d)
               gradle :app:testDebugUnitTest "-PfrostJvmShard=$FROST_JVM_SHARD" --no-daemon --stacktrace ;;
             *) exit 2 ;;
           esac

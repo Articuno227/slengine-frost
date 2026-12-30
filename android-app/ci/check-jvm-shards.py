@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail closed unless all four JVM lanes returned complete, disjoint reports.
+"""Fail closed unless all six JVM lanes returned complete, disjoint reports.
 
 The exact exclusions come from the same manifest Gradle uses. Unlisted debug
 tests remain in debug-rest, even when new tests are added after the manifest.
@@ -12,7 +12,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 HUD = "com.slesdrafts.slengine.ui.HudStylesTest"
-GROUPS = ("debug-hud-a", "debug-hud-b")
+GROUPS = ("debug-hud-a", "debug-hud-b", "debug-hud-c", "debug-hud-d")
 SHARDS = ("debug-rest", *GROUPS, "release")
 PREFIX = "Slengine-Android-Tests-"
 # Last verified full test counts (run 52803002255). Lower counts require a deliberate
@@ -80,7 +80,7 @@ def read_shard(artifact_dir, shard):
 
 def verify(artifact_dir, plan):
     all_reports = {s: read_shard(artifact_dir, s) for s in SHARDS}
-    assigned = plan[GROUPS[0]] | plan[GROUPS[1]]
+    assigned = set().union(*(plan[group] for group in GROUPS))
     for group in GROUPS:
         report = all_reports[group]
         need(set(report) == plan[group],

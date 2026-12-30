@@ -75,11 +75,11 @@ android {
     }
 }
 
-// The full JVM lane runs the expensive HUD methods in two separate hosted jobs.
+// The full JVM lane runs the expensive HUD methods in four separate hosted jobs.
 // Exact filters keep new methods/classes in debug-rest; ordinary/local/fast CI
 // invocations without -PfrostJvmShard are unchanged. Release is never filtered.
 providers.gradleProperty("frostJvmShard").orNull?.let { shard ->
-    val shardedGroups = setOf("debug-hud-a", "debug-hud-b")
+    val shardedGroups = setOf("debug-hud-a", "debug-hud-b", "debug-hud-c", "debug-hud-d")
     require(shard == "debug-rest" || shard in shardedGroups) { "Unknown JVM shard: $shard" }
     val hudClass = "com.slesdrafts.slengine.ui.HudStylesTest"
     val plan = rootProject.file("ci/jvm-shards.txt").readLines()
