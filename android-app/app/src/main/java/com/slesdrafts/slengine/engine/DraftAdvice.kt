@@ -2,6 +2,8 @@ package com.slesdrafts.slengine.engine
 
 import com.slesdrafts.slengine.model.*
 import com.slesdrafts.slengine.service.CaptureWatch
+import java.time.LocalDate
+import java.time.ZoneOffset
 
 /** Do not guess ownership from an array index when the player's slot is not known. */
 internal enum class AdviceRole { OWN, TEAMMATE, UNKNOWN }
@@ -39,7 +41,9 @@ internal data class DraftAdvice(
     val personalOwn: PersonalPick? = null,
     /** Known-board-only candidate while an opponent has not yet chosen. Separate from
      * observed-next and confirmed results; never used as a server rank or promoted on lock. */
-    val conditionalNext: ConditionalNextAdvice? = null
+    val conditionalNext: ConditionalNextAdvice? = null,
+    /** Optional ban trio or replacements for the next blue action. Never enters currentRanked. */
+    val localPlan: LocalTeamPlan? = null
 )
 
 /** Compute account/favorites only if a request really applies the owner's filters. Reuse within one state. */
@@ -62,31 +66,31 @@ internal class AdviceRequestKeys(private val state: OverlayHudState) {
 internal fun adviceRequestKey(state: OverlayHudState, board: DraftSnapshot): EvaluationKey =
     AdviceRequestKeys(state).forBoard(board)
 
-private data class Targets(val turn: AdviceTurn, val own: Int?, val mates: List<Int>)
+internal data class AdviceTargets(val turn: AdviceTurn, val own: Int?, val mates: List<Int>)
 
 /** The tracker carries the open physical slot when the right member of a blue pair locks first. */
-private fun targets(board: DraftSnapshot): Targets {
-    if (board.phase != DraftPhase.PICK || board.totalPicks >= 6) return Targets(AdviceTurn.NOT_PICK, null, emptyList())
-    if (!board.fitsOrder) return Targets(AdviceTurn.UNKNOWN, null, emptyList())
-    if (board.currentTurnTeam == TeamColor.RED) return Targets(AdviceTurn.OPPONENT, null, emptyList())
-    if (board.currentTurnTeam != TeamColor.BLUE) return Targets(AdviceTurn.UNKNOWN, null, emptyList())
+private fun targets(board: DraftSnapshot): AdviceTargets {
+    if (board.phase != DraftPhase.PICK || board.totalPicks >= 6) return AdviceTargets(AdviceTurn.NOT_PICK, null, emptyList())
+    if (!board.fitsOrder) return AdviceTargets(AdviceTurn.UNKNOWN, null, emptyList())
+    if (board.currentTurnTeam == TeamColor.RED) return AdviceTargets(AdviceTurn.OPPONENT, null, emptyList())
+    if (board.currentTurnTeam != TeamColor.BLUE) return AdviceTargets(AdviceTurn.UNKNOWN, null, emptyList())
 
     val first = if (board.firstPick == TeamColor.RED) 0 else 1
     val open = board.remainingBlueSlot
     val positions = when {
         open != null -> {
             if (board.isDoublePickTurn || open != first || board.bluePicks.size != first + 1)
-                return Targets(AdviceTurn.UNKNOWN, null, emptyList())
+                return AdviceTargets(AdviceTurn.UNKNOWN, null, emptyList())
             listOf(open)
         }
         board.isDoublePickTurn -> listOf(board.bluePicks.size, board.bluePicks.size + 1)
         else -> listOf(board.bluePicks.size)
     }
-    if (positions.any { it !in 0..2 }) return Targets(AdviceTurn.UNKNOWN, null, emptyList())
-    val player = board.myBlueSlot?.takeIf { it in 0..2 } ?: return Targets(AdviceTurn.UNKNOWN, null, emptyList())
+    if (positions.any { it !in 0..2 }) return AdviceTargets(AdviceTurn.UNKNOWN, null, emptyList())
+    val player = board.myBlueSlot?.takeIf { it in 0..2 } ?: return AdviceTargets(AdviceTurn.UNKNOWN, null, emptyList())
     val own = player.takeIf { it in positions }
     val mates = positions.filter { it != player }
-    return Targets(when {
+    return AdviceTargets(when {
         own != null && mates.isNotEmpty() -> AdviceTurn.BOTH
         own != null -> AdviceTurn.OWN
         else -> AdviceTurn.TEAMMATE
@@ -207,7 +211,13 @@ private fun verifiedConditional(board: DraftSnapshot, candidate: ConditionalNext
  */
 internal fun classifyDraftAdvice(
     state: OverlayHudState,
-    nextLocal: (DraftSnapshot, SlengineSettings, ConditionalOwnPool) -> ConditionalNextAdvice? = RankedTable::nextAllied
+    nextLocal: ((DraftSnapshot, SlengineSettings, ConditionalOwnPool) -> ConditionalNextAdvice?)? = null
+): DraftAdvice = classifyDraftAdviceUsing(state, RankedTable.active, LocalDate.now(ZoneOffset.UTC), nextLocal)
+
+/** Use one table generation and UTC day for both the primary and its replacements. */
+internal fun classifyDraftAdviceUsing(
+    state: OverlayHudState, table: RankedTable?, day: LocalDate,
+    nextLocal: ((DraftSnapshot, SlengineSettings, ConditionalOwnPool) -> ConditionalNextAdvice?)? = null
 ): DraftAdvice {
     val now = state.snapshot ?: return DraftAdvice(AdviceTurn.UNKNOWN)
     val target = targets(now)
@@ -218,8 +228,11 @@ internal fun classifyDraftAdvice(
     val requests = AdviceRequestKeys(state)
     val currentRequest = requests.forBoard(now)
     val ranked = currentServer(state.evaluation, now, currentRequest)
-    if (!state.isLiveActive || target.turn == AdviceTurn.NOT_PICK)
-        return DraftAdvice(target.turn, ranked?.evaluation, rankedEntries = ranked?.entries.orEmpty())
+    if (!state.isLiveActive || target.turn == AdviceTurn.NOT_PICK) {
+        val plan = if (state.isLiveActive && now.phase == DraftPhase.BAN)
+            table?.lineups?.localPlan(state, now, day, target) else null
+        return DraftAdvice(target.turn, ranked?.evaluation, rankedEntries = ranked?.entries.orEmpty(), localPlan = plan)
+    }
 
     val signature = now.changeSignature
     val quick = state.quickTeam?.takeIf { it.before == signature }
@@ -246,8 +259,12 @@ internal fun classifyDraftAdvice(
         if (upcoming == null) null else {
             val pool = if (upcoming.ownSlot == null) ConditionalOwnPool.Unrestricted
                 else ConditionalOwnPool.from(settings, state.account)
-            verifiedConditional(now, nextLocal(now, settings, pool), pool)
+            val candidate = if (nextLocal != null) nextLocal(now, settings, pool)
+                else RankedTable.nextAlliedUsing(now, settings, table, day, pool)
+            verifiedConditional(now, candidate, pool)
         }
     } else null
-    return DraftAdvice(target.turn, ranked?.evaluation, current, next, ranked?.entries.orEmpty(), personal, conditional)
+    val primary = if (target.turn == AdviceTurn.OPPONENT) next else current
+    val plan = table?.lineups?.localPlan(state, now, day, target, primary, personal, conditional)
+    return DraftAdvice(target.turn, ranked?.evaluation, current, next, ranked?.entries.orEmpty(), personal, conditional, plan)
 }
