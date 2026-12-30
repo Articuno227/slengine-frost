@@ -55,13 +55,17 @@ fun rememberGlassSource(): GlassSource {
     return remember(layer) { GlassSource(layer) }
 }
 
-fun Modifier.glassSource(source: GlassSource): Modifier = onGloballyPositioned { source.origin = it.positionInRoot() }.drawWithContent {
-    if (!canBlur()) { drawContent(); return@drawWithContent }
-    source.layer.record {
-        drawRect(SlesColors.Background)
-        this@drawWithContent.drawContent()
+@Composable
+fun Modifier.glassSource(source: GlassSource): Modifier {
+    val background = SlesColors.Background
+    return onGloballyPositioned { source.origin = it.positionInRoot() }.drawWithContent {
+        if (!canBlur()) { drawContent(); return@drawWithContent }
+        source.layer.record {
+            drawRect(background)
+            this@drawWithContent.drawContent()
+        }
+        drawLayer(source.layer)
     }
-    drawLayer(source.layer)
 }
 
 internal fun DrawScope.canBlur() = Build.VERSION.SDK_INT >= 31 && drawContext.canvas.nativeCanvas.isHardwareAccelerated
@@ -78,8 +82,8 @@ internal class GlassPainter(private val vessel: GraphicsLayer, private val lens:
 
     private fun DrawScope.padded() = (Pad.toPx() * 2).let { IntSize((size.width + it).roundToInt(), (size.height + it).roundToInt()) }
 
-    fun DrawScope.drawVessel(source: GlassSource, at: Offset) {
-        if (!canBlur()) return drawSolid()
+    fun DrawScope.drawVessel(source: GlassSource, at: Offset, solidColor: Color) {
+        if (!canBlur()) return drawSolid(solidColor)
         val pad = Pad.toPx()
         vessel.record(size = padded()) { page(source, at, pad) }
         if (vesselSize != size) {
@@ -102,9 +106,9 @@ internal class GlassPainter(private val vessel: GraphicsLayer, private val lens:
         translate(from.x + pad, from.y + pad) { drawLayer(source.layer) }
     }
 
-    private fun DrawScope.drawSolid() {
+    private fun DrawScope.drawSolid(solidColor: Color) {
         val shape = capsule(Rect(Offset.Zero, size))
-        drawPath(shape, SlesColors.SurfaceElevated)
+        drawPath(shape, solidColor)
         drawPath(shape, SlesColors.HairlineStrong, style = Stroke(1.dp.toPx()))
     }
 
@@ -121,12 +125,12 @@ internal class GlassPainter(private val vessel: GraphicsLayer, private val lens:
     }
 
     /** [ink] draws the icons in their selected colour; only the part under [pill] shows. */
-    fun DrawScope.drawPill(source: GlassSource, at: Offset, pill: Rect, lift: Float, ink: DrawScope.() -> Unit) {
+    fun DrawScope.drawPill(source: GlassSource, at: Offset, pill: Rect, lift: Float, solidColor: Color, ink: DrawScope.() -> Unit) {
         val fill = Color.White.copy(alpha = 0.13f)
         if (Build.VERSION.SDK_INT < 33 || lensShader == null || !canBlur()) {
             val shape = capsule(pill)
             clipPath(shape) {
-                drawVessel(source, at)
+                drawVessel(source, at, solidColor)
                 drawRect(fill)
                 ink()
             }

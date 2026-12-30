@@ -152,7 +152,7 @@ fun MainContent(
             Box(Modifier.widthIn(max = if (wide) 1180.dp else 720.dp)) { Header(state, actions) { tab = Tab.Me } }
             Box(Modifier.weight(1f).widthIn(max = if (wide && (tab == Tab.Live || tab == Tab.Draft || tab == Tab.Overlay)) 1180.dp else 720.dp).fillMaxWidth()) {
                 when (tab) {
-                    Tab.Live -> LivePage(state, hasOverlayPermission, screenshotFeedback, actions, store::updateSettings,
+                    Tab.Live -> LivePage(state, hasOverlayPermission, screenshotFeedback, actions,
                         onOverlay = { tab = Tab.Overlay }, onBoard = { tab = Tab.Draft })
                     Tab.Draft -> if (snap != null) DraftPage(state, snap, screenshotFeedback,
                         onClose = { tab = Tab.Live }, onMap = { panel = Panel.Map }, onSlot = { slot = it })
@@ -437,6 +437,7 @@ private fun TurnLine(state: OverlayHudState, snap: DraftSnapshot, eval: Slengine
 @Composable
 private fun WinCurve(history: List<PickHistoryEntry>, forecast: Double?) {
     val pts = remember(history) { history.sortedBy { it.pickNumber } }
+    val background = SlesColors.Background
     Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.weight(1f).height(34.dp)) {
             val vals = listOf(0.5) + pts.map { it.blueChanceAfter }
@@ -450,7 +451,7 @@ private fun WinCurve(history: List<PickHistoryEntry>, forecast: Double?) {
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
             )
             pts.forEachIndexed { i, p ->
-                drawCircle(SlesColors.Background, 5.dp.toPx(), Offset(x(i + 1), y(vals[i + 1])))
+                drawCircle(background, 5.dp.toPx(), Offset(x(i + 1), y(vals[i + 1])))
                 drawCircle(Color(p.grade.colorHex), 3.6.dp.toPx(), Offset(x(i + 1), y(vals[i + 1])))
             }
         }

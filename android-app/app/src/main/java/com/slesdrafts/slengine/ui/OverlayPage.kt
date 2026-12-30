@@ -4,9 +4,7 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.os.Build
 import android.view.HapticFeedbackConstants
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,8 +13,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -24,6 +20,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -34,7 +31,9 @@ import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -59,8 +58,7 @@ private const val RATIO = PreviewView.W / PreviewView.H
 /** Which moment of a draft the large picture shows. */
 private val MOMENTS = listOf(PreviewScene.Ban, PreviewScene.Next, PreviewScene.Rated, PreviewScene.Team)
 
-/** Choose the floating window by looking at it: the real window on top shows every change below at once. */
-@OptIn(ExperimentalFoundationApi::class)
+/** One real selected preview, explicit style selection and grouped, always-reachable settings. */
 @Composable
 fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> SlengineSettings) -> Unit) {
     val style = settings.overlayStyle
@@ -68,153 +66,251 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
     var scale by remember(style) { mutableFloatStateOf(prefs.getFloat(style.scaleKey, style.defaultScale)) }
     fun resize(v: Float) { scale = v; prefs.edit().putFloat(style.scaleKey, v).apply() }
     val moves = !settings.reduceMotion && ValueAnimator.areAnimatorsEnabled()
-    val pager = rememberPagerState(style.ordinal) { OverlayStyle.entries.size }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val wide = isWide()
     val columns = if (!wide && LocalConfiguration.current.screenWidthDp >= 600) 3 else 2
     val compact = LocalDensity.current.fontScale > 1.2f || LocalConfiguration.current.screenWidthDp < 360
-    val now by rememberUpdatedState(style)
-    LaunchedEffect(pager.settledPage) {
-        val selected = OverlayStyle.entries[pager.settledPage]
-        if (selected != now) onUpdate { it.copy(overlayStyle = selected) }
-    }
-    LaunchedEffect(style) {
-        if (pager.settledPage != style.ordinal) {
-            if (moves && kotlin.math.abs(pager.currentPage - style.ordinal) == 1) {
-                pager.animateScrollToPage(style.ordinal, animationSpec = tween(190))
-            } else pager.scrollToPage(style.ordinal)
-        }
-    }
+    var section by rememberSaveable { mutableIntStateOf(0) }
     var moment by rememberSaveable { mutableIntStateOf(1) }
-    /** What was just switched on is played in the large picture. */
     var demo by remember { mutableStateOf<PreviewScene?>(null) }
-    var covered by remember { mutableIntStateOf(0) }
-    val scene = demo ?: MOMENTS[moment]
+    var covered by remember(style) { mutableIntStateOf(0) }
+    val scene = demo ?: MOMENTS.getOrElse(moment) { PreviewScene.Next }
     val shown = if (scene == PreviewScene.Scan) settings.copy(tapThrough = false) else settings
-
     var large by rememberSaveable { mutableStateOf(false) }
     if (large) FullSize(shown, scale, scene) { large = false }
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-
+    fun selectSection(i: Int) {
+        if (section == i) return
+        section = i
+        demo = null
+        if (i == 2) moment = MOMENTS.indexOf(PreviewScene.Team)
+        scope.launch { list.scrollToItem(0) }
+    }
     val preview = @Composable {
         val full = t("Volle Größe", "Full size")
         val label = t(style.labelDe, style.labelEn)
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(label, Modifier.semantics { heading() }, fontSize = if (compact) 24.sp else 32.sp,
-                        fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp)
-                    if (covered > 0 && (wide || tab != 1)) Text(t("Verdeckt", "Covers") + " $covered %", color = SlesColors.TextSecondary, fontSize = 14.sp)
-                }
-                Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { large = true }
-                    .semantics { contentDescription = full }, contentAlignment = Alignment.Center) { GlyphIcon(Glyph.Grow, 24.dp) }
+        val shape = RoundedCornerShape(18.dp)
+        Column(Modifier.fillMaxWidth().clip(shape).background(SlesColors.Surface)
+            .border(1.dp, SlesColors.Hairline, shape).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(t("Overlay-Vorschau", "Overlay preview"), color = SlesColors.TextSecondary,
+                    fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text(label, Modifier.semantics { heading() }, fontSize = if (compact) 22.sp else 27.sp,
+                    fontWeight = FontWeight.ExtraBold, letterSpacing = (-.5).sp)
+                if (covered > 0) Text(t("Verdeckt", "Covers") + " $covered %",
+                    color = SlesColors.TextSecondary, fontSize = 13.sp)
             }
-            val shape = RoundedCornerShape(16.dp)
-            HorizontalPager(pager, Modifier.fillMaxWidth().aspectRatio(RATIO).clip(shape), pageSpacing = 12.dp) { i ->
-                val s = OverlayStyle.entries[i]
-                val description = t("Overlay-Vorschau", "Overlay preview") + ": " + t(s.labelDe, s.labelEn)
-                OverlayPreview(shown, s, if (s == style) scale else null, Modifier.fillMaxSize()
-                    .semantics { contentDescription = description }.clickable(role = Role.Button, onClickLabel = full) { large = true },
-                    scene = scene, moving = moves, onCovered = if (s == style) ({ covered = it }) else null)
-            }
+            val description = t("Overlay-Vorschau", "Overlay preview") + ": " + label
+            // Only this one preview runs the real renderer; the style chooser uses static silhouettes.
+            // Disabling decorative motion here avoids continuous settings-page redraws.
+            OverlayPreview(shown, style, scale, Modifier.fillMaxWidth().aspectRatio(RATIO)
+                .clip(RoundedCornerShape(14.dp)).semantics { contentDescription = description }
+                .clickable(role = Role.Button, onClickLabel = full) { large = true },
+                scene = scene, moving = moves && demo != null && !large, onCovered = { covered = it })
             val phases = if (compact) listOf(t("Ban", "Ban"), t("Picks", "Picks"), t("Note", "Rating"), t("Team", "Team"))
                 else listOf(t("Ban-Phase", "Ban phase"), t("Dein Pick", "Your pick"), t("Bewertung", "Rating"), t("Team", "Team"))
-            val selected = if (demo == null) moment else -1
-            val choose = { i: Int -> moment = i; demo = null }
-            if (compact) Tabs(phases, selected, Modifier.fillMaxWidth(), filled = true, onSelect = choose)
-            else Segmented(phases, selected, Modifier.fillMaxWidth(), onSelect = choose)
+            OverlayTabs(phases, if (demo == null) moment else -1, compact) { i -> moment = i; demo = null }
             if (scene == PreviewScene.Team) Text(t("Team-Pick-Beispiel · keine Live-Daten", "Team pick example · not live data"),
-                color = SlesColors.TextSecondary, fontSize = 13.sp)
-            if (style == OverlayStyle.PIP && tab == 0) MarkRows(settings, onUpdate, compact = true)
+                color = SlesColors.TextSecondary, fontSize = 13.sp, lineHeight = 17.sp)
         }
     }
-    Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-        if (wide) Column(Modifier.weight(1.2f).verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = barSpace())) { preview() }
-        LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = list, contentPadding = PaddingValues(top = 12.dp, bottom = barSpace()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (!wide) item("preview") { preview() }
-            item("tabs") {
-                val labels = if (compact) listOf(t("Stil", "Style"), t("Ansicht", "View"), t("Markieren", "Marks"), t("Optionen", "Options"))
-                    else listOf(t("Stil", "Style"), t("Anzeige", "Display"), t("Markieren", "Marks"), t("Verhalten", "Behavior"))
-                Tabs(labels, tab) { tab = it; demo = null }
-            }
-            when (tab) {
-                0 -> items(OverlayStyle.entries.chunked(columns), { it[0].id }) { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { s -> LookCard(settings, s, s == style, Modifier.weight(1f)) {
-                            if (s != style) onUpdate { it.copy(overlayStyle = s) }
-                            if (!wide) scope.launch { if (moves) list.animateScrollToItem(0) else list.scrollToItem(0) }
-                        } }
-                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(t("Overlay-Einstellungen", "Overlay settings"), Modifier.weight(1f).semantics { heading() },
+                fontSize = if (compact) 20.sp else 25.sp, fontWeight = FontWeight.ExtraBold)
+            // The real preview is one tap away even at the bottom of a long settings section.
+            SquareButton(Glyph.Grow, t("Volle Größe", "Full size"), size = 48.dp) { large = true }
+        }
+        // The section selector remains on screen while the settings underneath scroll.
+        OverlayTabs(listOf(t("Stil", "Style"), t("Anzeige", "Display"), t("Markieren", "Marks"), t("Verhalten", "Behavior")),
+            section, compact, ::selectSection)
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            if (wide) Column(Modifier.weight(1.15f).fillMaxHeight().verticalScroll(rememberScrollState())
+                .padding(top = 12.dp, bottom = barSpace())) { preview() }
+            LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = list, contentPadding = PaddingValues(top = 12.dp, bottom = barSpace()),
+                verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (!wide) item("preview") { preview() }
+                when (section) {
+                    0 -> {
+                        item("style-intro") {
+                            SettingsGroupIntro(t("Fenster wählen", "Choose a window"),
+                                t("Tippe auf ein Design. Oben siehst du die echte Vorschau.", "Choose a style to see the real preview. Your selection is saved."))
+                        }
+                        items(OverlayStyle.entries.chunked(columns), { it[0].id }) { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                row.forEach { look -> LookCard(look, look == style, Modifier.weight(1f)) {
+                                    if (look != style) onUpdate { it.copy(overlayStyle = look) }
+                                    if (!wide) scope.launch { list.scrollToItem(0) }
+                                } }
+                                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
                     }
-                }
-                1 -> {
-                    item("size") { SizeCard(style, scale, covered, { scale = it }) { resize(it) } }
-                    if (style != OverlayStyle.PIP) item("pictures") {
-                        Group(t("Vorschläge", "Suggestions")) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                for ((label, figures, mix) in listOf(Triple(t("Flach", "Flat"), false, false), Triple("Mix", true, true), Triple("3D", true, false))) {
-                                    val on = settings.overlayFigures == figures && (!figures || settings.overlayMix == mix)
-                                    ChoiceCard(label, on, Modifier.weight(1f), settings.copy(overlayFigures = figures, overlayMix = mix), scale, true) { onUpdate { it.copy(overlayFigures = figures, overlayMix = mix) } }
+                    1 -> {
+                        item("size") {
+                            Group(t("Größe und Position", "Size and position")) {
+                                SettingsBox { SizeCard(style, scale, covered, { scale = it }, { resize(it) }) }
+                            }
+                        }
+                        if (style != OverlayStyle.PIP) item("pictures") {
+                            Group(t("Vorschläge", "Suggestions")) {
+                                SettingsBox {
+                                    Column(Modifier.selectableGroup()) {
+                                        for ((label, figures, mix) in listOf(Triple(t("Flach", "Flat"), false, false), Triple("Mix", true, true), Triple("3D", true, false))) {
+                                            val on = settings.overlayFigures == figures && (!figures || settings.overlayMix == mix)
+                                            val detail = when {
+                                                mix -> t("Figur und Symbol zusammen", "Character and portrait together")
+                                                figures -> t("Ganzkörperfigur", "Full character figure")
+                                                else -> t("Kompakte Brawler-Symbole", "Compact brawler portraits")
+                                            }
+                                            OverlayChoiceRow(label, detail, on) {
+                                                onUpdate { it.copy(overlayFigures = figures, overlayMix = mix) }
+                                            }
+                                        }
+                                    }
+                                    Hairline()
+                                    SwitchRow(t("Brawler-Farben", "Brawler colors"), t("Jeder Brawler bekommt seine eigene Farbe als Rahmen.", "Every brawler gets a frame in its own color."), settings.overlayColors) { v -> onUpdate { it.copy(overlayColors = v) } }
                                 }
                             }
-                            Section(gap = 0.dp) {
-                                SwitchRow(t("Brawler-Farben", "Brawler colors"), t("Jeder Brawler bekommt seine eigene Farbe als Rahmen.", "Every brawler gets a frame in its own color."), settings.overlayColors) { v -> onUpdate { it.copy(overlayColors = v) } }
+                        }
+                        if (style != OverlayStyle.PIP) item("names") {
+                            Group(t("Brawler-Namen", "Brawler names")) {
+                                SettingsBox {
+                                    Column(Modifier.selectableGroup()) {
+                                        OverlayChoiceRow(t("Mit Namen", "With names"), "", settings.overlayNames) { onUpdate { it.copy(overlayNames = true) } }
+                                        Hairline()
+                                        OverlayChoiceRow(t("Ohne Namen", "Without names"), "", !settings.overlayNames) { onUpdate { it.copy(overlayNames = false) } }
+                                    }
+                                }
+                            }
+                        }
+                        item("build") {
+                            Group(t("Build und Ausrüstung", "Build and equipment")) {
+                                SettingsBox {
+                                    SwitchRow(t("Build anzeigen", "Show the build"),
+                                        t("Welches Gadget und welche Star Power du nimmst. Grau heißt, das fehlt dir. Regenbogenrand heißt, du hast den Buffie.",
+                                            "Which Gadget and Star Power to take. Grey means you do not own it. A rainbow edge means you have its Buffie."), settings.showBuild) { v ->
+                                        onUpdate { it.copy(showBuild = v) }; demo = null; moment = MOMENTS.indexOf(PreviewScene.Next)
+                                    }
+                                }
                             }
                         }
                     }
-                    if (style != OverlayStyle.PIP) item("names") {
-                        Group(t("Brawler-Namen", "Brawler names")) {
-                            Pair2(
-                                { m -> ChoiceCard(t("Mit Namen", "With names"), settings.overlayNames, m, settings.copy(overlayNames = true), scale) { onUpdate { it.copy(overlayNames = true) } } },
-                                { m -> ChoiceCard(t("Ohne Namen", "Without names"), !settings.overlayNames, m, settings.copy(overlayNames = false), scale) { onUpdate { it.copy(overlayNames = false) } } },
-                            )
-                        }
-                    }
-                    item("build") {
-                        Section(gap = 0.dp) {
-                            SwitchRow(t("Build anzeigen", "Show the build"), t("Welches Gadget und welche Star Power du nimmst. Grau heißt, das fehlt dir. Regenbogenrand heißt, du hast den Buffie.", "Which Gadget and Star Power to take. Grey means you do not own it. A rainbow edge means you have its Buffie."), settings.showBuild) { v ->
-                                onUpdate { it.copy(showBuild = v) }; demo = null; moment = MOMENTS.indexOf(PreviewScene.Next)
+                    2 -> item("marks") { MarkSettings(settings, onUpdate) }
+                    else -> {
+                        item("interaction") {
+                            Group(t("Bedienung im Spiel", "In-game controls")) {
+                                SettingsBox {
+                                    SwitchRow(t("Durchtippen", "Tap through"), t("Tipper gehen durch das Fenster ins Spiel. Zum Bedienen auf das Schloss am Fenster tippen.", "Taps go through the window into the game. To use the window, tap its lock."), settings.tapThrough, Tag.Recommended) { v ->
+                                        onUpdate { it.copy(tapThrough = v) }; demo = if (v) PreviewScene.Tap else null
+                                    }
+                                    if (settings.tapThrough) FadeRow(settings.tapFade, t("Transparenz", "Transparency"), SlengineSettings.MIN_FADE..SlengineSettings.MAX_FADE) { v ->
+                                        onUpdate { it.copy(tapFade = v) }; demo = PreviewScene.Tap
+                                    }
+                                    Hairline()
+                                    Text(t("Durchsichtiger Hintergrund", "See-through background"), fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+                                    FadeRow(settings.glass, t("Hintergrund", "Background"), 0..SlengineSettings.MAX_GLASS) { v ->
+                                        onUpdate { it.copy(glass = v) }; demo = null
+                                    }
+                                }
                             }
                         }
-                    }
-                }
-                2 -> item("marks") { MarkCards(settings, scale, onUpdate) }
-                else -> item("behavior") {
-                    fun play(on: Boolean, s: PreviewScene) { demo = if (on) s else null }
-                    Section(gap = 0.dp) {
-                        SwitchRow(t("Meldung nach jedem Pick", "Message after each pick"), t("Sagt sofort, wie gut der Pick war.", "Says at once how good the pick was."), settings.pickMessage, Tag.Recommended) { v ->
-                            onUpdate { it.copy(pickMessage = v) }; demo = null; moment = MOMENTS.indexOf(PreviewScene.Rated)
+                        if (Build.VERSION.SDK_INT >= 34) item("capture") {
+                            Group(t("Bildschirmaufnahme", "Screen capture")) {
+                                SettingsBox {
+                                    SwitchRow(t("Durch das Fenster lesen", "Read through the window"),
+                                        if (settings.seeThrough) t("Beim nächsten Live-Start in Android „Eine App“ und dann Brawl Stars wählen. So verdeckt das Fenster nichts mehr.", "At the next Live start, choose “A single app” in Android, then Brawl Stars. The window then hides nothing.")
+                                        else t("Liest den Draft auch unter dem Fenster.", "Also reads the draft underneath the window."),
+                                        settings.seeThrough, Tag.Trial) { v -> onUpdate { it.copy(seeThrough = v) }; demo = if (v) PreviewScene.Scan else null }
+                                }
+                            }
                         }
-                        Hairline()
-                        SwitchRow(t("Im Match ausblenden", "Hide during the match"), t("Nach dem Draft verschwindet das Overlay und kommt beim nächsten zurück.", "After the draft the overlay disappears and comes back with the next one."), settings.hideInMatch, Tag.Recommended) { v -> onUpdate { it.copy(hideInMatch = v) } }
-                        Hairline()
-                        Text(t("Durchsichtiger Hintergrund", "See-through background"), fontSize = 15.sp, color = SlesColors.TextPrimary, modifier = Modifier.padding(top = 14.dp))
-                        FadeRow(settings.glass, t("Hintergrund", "Background"), 0..SlengineSettings.MAX_GLASS) { v -> onUpdate { it.copy(glass = v) }; demo = null }
-                        Hairline()
-                        SwitchRow(t("Durchtippen", "Tap through"), t("Tipper gehen durch das Fenster ins Spiel. Zum Bedienen auf das Schloss am Fenster tippen.", "Taps go through the window into the game. To use the window, tap its lock."), settings.tapThrough, Tag.Recommended) { v ->
-                            onUpdate { it.copy(tapThrough = v) }; play(v, PreviewScene.Tap)
+                        item("feedback") {
+                            Group(t("Feedback und Leistung", "Feedback and performance")) {
+                                SettingsBox {
+                                    SwitchRow(t("Meldung nach jedem Pick", "Message after each pick"), t("Sagt sofort, wie gut der Pick war.", "Says at once how good the pick was."), settings.pickMessage, Tag.Recommended) { v ->
+                                        onUpdate { it.copy(pickMessage = v) }; demo = null; moment = MOMENTS.indexOf(PreviewScene.Rated)
+                                    }
+                                    Hairline()
+                                    SwitchRow(t("Reduzierte Animationen", "Reduced animations"), t("Für langsame Geräte: Das Fenster wechselt sofort, ohne Übergänge.", "For slow devices: the window changes at once, without transitions."), settings.reduceMotion) { v ->
+                                        onUpdate { it.copy(reduceMotion = v) }
+                                    }
+                                }
+                            }
                         }
-                        if (settings.tapThrough) FadeRow(settings.tapFade, t("Transparenz", "Transparency"), SlengineSettings.MIN_FADE..SlengineSettings.MAX_FADE) { v -> onUpdate { it.copy(tapFade = v) }; play(true, PreviewScene.Tap) }
-                        if (Build.VERSION.SDK_INT >= 34) {
-                            Hairline()
-                            SwitchRow(
-                                t("Durch das Fenster lesen", "Read through the window"),
-                                if (settings.seeThrough) t("Beim nächsten Live-Start in Android „Eine App“ und dann Brawl Stars wählen. So verdeckt das Fenster nichts mehr.", "At the next Live start, choose “A single app” in Android, then Brawl Stars. The window then hides nothing.")
-                                else t("Liest den Draft auch unter dem Fenster.", "Also reads the draft underneath the window."),
-                                settings.seeThrough, Tag.Trial) { v -> onUpdate { it.copy(seeThrough = v) }; play(v, PreviewScene.Scan) }
+                        item("reset") {
+                            Group(t("Standardeinstellungen", "Restore defaults")) {
+                                var sure by rememberSaveable { mutableStateOf(false) }
+                                Text(t("Setzt die Anzeige und Bedienung zurück. Dein gewählter Fensterstil bleibt erhalten.", "Restores overlay display and behavior. Your chosen style stays selected."),
+                                    color = SlesColors.TextSecondary, fontSize = 13.5.sp, lineHeight = 19.sp)
+                                ActionButton(t("Overlay zurücksetzen", "Reset overlay"), Modifier.fillMaxWidth()) { sure = true }
+                                if (sure) Dialog({ sure = false }) {
+                                    Card(padding = 20.dp, gap = 14.dp) {
+                                        Text(t("Wirklich zurücksetzen?", "Really reset?"), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                        ActionButton(t("Abbrechen", "Cancel"), Modifier.fillMaxWidth()) { sure = false }
+                                        ActionButton(t("Zurücksetzen", "Reset"), Modifier.fillMaxWidth(), primary = true) {
+                                            onUpdate { it.withDefaultOverlay() }; resize(style.defaultScale); demo = null; sure = false
+                                        }
+                                    }
+                                }
+                            }
                         }
-                        Hairline()
-                        SwitchRow(t("Reduzierte Animationen", "Reduced animations"), t("Für langsame Geräte: Das Fenster wechselt sofort, ohne Übergänge.", "For slow devices: the window changes at once, without transitions."), settings.reduceMotion) { v -> onUpdate { it.copy(reduceMotion = v) } }
-                    }
-                    var sure by remember { mutableStateOf(false) }
-                    ActionButton(if (sure) t("Wirklich zurücksetzen?", "Really reset?") else t("Overlay zurücksetzen", "Reset overlay"), Modifier.fillMaxWidth()) {
-                        if (sure) { onUpdate { it.withDefaultOverlay() }; resize(style.defaultScale); demo = null }
-                        sure = !sure
                     }
                 }
             }
+        }
+    }
+}
+
+/** Wrap labels in a two-by-two layout when space or font size requires it. No hidden horizontal tabs. */
+@Composable
+private fun OverlayTabs(labels: List<String>, selected: Int, compact: Boolean, onSelect: (Int) -> Unit) {
+    val n = if (compact) 2 else labels.size
+    Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        labels.indices.chunked(n).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                row.forEach { i ->
+                    val on = selected == i
+                    val shape = RoundedCornerShape(10.dp)
+                    Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(shape)
+                        .background(if (on) SlesColors.SurfaceElevated else SlesColors.Surface)
+                        .then(if (on) Modifier.border(1.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
+                        .selectable(on, role = Role.Tab) { onSelect(i) }.padding(horizontal = 6.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center) {
+                        Text(labels[i], color = if (on) MaterialTheme.colorScheme.primary else SlesColors.TextSecondary,
+                            fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    }
+                }
+                repeat(n - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroupIntro(title: String, detail: String) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    SectionTitle(title, Modifier.semantics { heading() })
+    Text(detail, color = SlesColors.TextSecondary, fontSize = 13.5.sp, lineHeight = 19.sp)
+}
+
+@Composable
+private fun SettingsBox(content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(SlesColors.Surface)
+        .border(1.dp, SlesColors.Hairline, shape).padding(horizontal = 12.dp, vertical = 4.dp), content = content)
+}
+
+@Composable
+private fun OverlayChoiceRow(label: String, detail: String, selected: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected, role = Role.RadioButton, onClick = onClick)
+        .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Chosen(selected)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(label, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+            if (detail.isNotBlank()) Text(detail, color = SlesColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
         }
     }
 }
@@ -291,7 +387,7 @@ internal fun Tabs(names: List<String>, selected: Int, modifier: Modifier = Modif
 
 @Composable
 private fun Group(title: String, content: @Composable () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    SectionTitle(title, Modifier.padding(start = 4.dp))
+    SectionTitle(title, Modifier.padding(start = 4.dp).semantics { heading() })
     content()
 }
 
@@ -316,47 +412,51 @@ private fun Chosen(on: Boolean) = Box(
     contentAlignment = Alignment.Center,
 ) { if (on) GlyphIcon(Glyph.Check, 13.dp, Color.Black) }
 
-/** The picture of a choice; a white frame around the chosen one. */
-private fun Modifier.choice(selected: Boolean): Modifier {
-    val shape = RoundedCornerShape(14.dp)
-    return clip(shape).then(if (selected) Modifier.border(2.dp, SlesColors.TextPrimary, shape) else Modifier)
-}
-
 /** Recommend the independent advice/ranking panel on phones; keep Classic on tablets. */
 @Composable
 private fun recommendedStyle() = OverlayStyle.recommendedFor(LocalConfiguration.current.smallestScreenWidthDp)
 
-/** Compare the actual window shapes; the large preview above puts them back in the game. */
+/** Approximate footprint only: the selected renderer is shown at full fidelity once above. */
 @Composable
-private fun LookCard(settings: SlengineSettings, s: OverlayStyle, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val zoom by animateFloatAsState(if (selected) 1f else .94f, tween(if (settings.reduceMotion) 0 else 160), label = "Selected look")
-    Column(modifier.selectable(selected, role = Role.RadioButton, onClick = onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.85f).choice(selected).background(SlesColors.SurfaceElevated)) {
-            OverlayPreview(settings.copy(tapThrough = false, markGrid = false), s, s.defaultScale,
-                Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom }, isolated = true)
-            if (selected) Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) { Chosen(true) }
+private fun LookCard(s: OverlayStyle, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(15.dp)
+    val accent = MaterialTheme.colorScheme.primary
+    val surface = SlesColors.Surface
+    val tile = SlesColors.SurfaceElevated
+    val line = SlesColors.HairlineStrong
+    Column(modifier.clip(shape).background(surface)
+        .border(1.dp, if (selected) accent else line, shape)
+        .selectable(selected, role = Role.RadioButton, onClick = onClick)
+        .padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(54.dp)) {
+            // A neutral field and a distinct window footprint; no game images, loading or animation.
+            val w = size.width
+            val h = size.height
+            fun block(x: Float, y: Float, ww: Float, hh: Float, color: Color, r: Float = 4f) {
+                drawRoundRect(color, Offset(w * x, h * y), Size(w * ww, h * hh), CornerRadius(r, r))
+            }
+            block(0f, 0f, 1f, 1f, tile, 8f)
+            for (i in 0..2) block(.05f, .08f + i * .23f, .13f, .17f, line)
+            val ink = if (selected) accent else accent.copy(alpha = .72f)
+            when (s) {
+                OverlayStyle.KLASSISCH -> block(.38f, .07f, .57f, .77f, ink)
+                OverlayStyle.UEBERTRAGUNG -> block(.36f, .65f, .6f, .28f, ink)
+                OverlayStyle.KARTEN -> block(.56f, .22f, .39f, .7f, ink)
+                OverlayStyle.INSEL -> { block(.45f, .2f, .19f, .38f, ink); block(.65f, .3f, .31f, .18f, ink) }
+                OverlayStyle.SOCKEL -> { block(.25f, .52f, .18f, .39f, ink); block(.44f, .72f, .52f, .19f, ink) }
+                OverlayStyle.FUGE -> { block(.35f, .08f, .14f, .84f, ink); block(.5f, .18f, .17f, .24f, ink) }
+                OverlayStyle.SPIEL -> { block(.2f, .08f, .14f, .16f, ink); block(.2f, .34f, .14f, .16f, ink); block(.75f, .69f, .2f, .16f, ink) }
+                OverlayStyle.STRATEGE -> block(.48f, .08f, .47f, .54f, ink)
+                OverlayStyle.PIP -> block(.22f, .39f, .18f, .19f, ink)
+                OverlayStyle.FROST -> { block(.54f, .08f, .4f, .29f, ink); block(.54f, .42f, .4f, .37f, ink) }
+            }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(t(s.labelDe, s.labelEn), fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text(if (s == recommendedStyle()) t("Empfohlen", "Recommended") else purpose(s), color = SlesColors.TextSecondary, fontSize = 13.sp)
-        }
-    }
-}
-
-/** Two cards next to each other. */
-@Composable
-private fun Pair2(a: @Composable (Modifier) -> Unit, b: @Composable (Modifier) -> Unit) =
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { a(Modifier.weight(1f)); b(Modifier.weight(1f)) }
-
-/** One of two variants, shown by the window of the chosen look. */
-@Composable
-private fun ChoiceCard(label: String, selected: Boolean, modifier: Modifier, shown: SlengineSettings, scale: Float, picture: Boolean = false, grid: Boolean = false, onClick: () -> Unit) {
-    Column(modifier.selectable(selected, role = Role.RadioButton, onClick = onClick).padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OverlayPreview(shown.copy(tapThrough = false), shown.overlayStyle, scale, Modifier.fillMaxWidth().aspectRatio(if (picture) 1f else 1.35f).choice(selected), close = true, picture = picture, gridOnly = grid)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, fontSize = 14.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = if (grid) 3 else 1, modifier = Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(t(s.labelDe, s.labelEn), Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Chosen(selected)
         }
+        Text(purpose(s), color = SlesColors.TextSecondary, fontSize = 13.sp, lineHeight = 17.sp)
+        if (s == recommendedStyle()) TagLabel(Tag.Recommended)
     }
 }
 
@@ -372,45 +472,38 @@ internal fun SwitchRow(label: String, text: String, on: Boolean, tag: Tag? = nul
         Toggle(on)
     }
 
-/** Marks in the grid of the game. Weak devices get a warning before it is switched on, and it stays below the switch. */
+/** Game marking choices, with explicit tradeoffs and the same one real preview above. */
 @Composable
-internal fun MarkRows(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> SlengineSettings) -> Unit, compact: Boolean = false) {
+private fun MarkSettings(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> SlengineSettings) -> Unit) {
     val context = LocalContext.current
     val weak = remember { com.slesdrafts.slengine.service.HeatRisk.of(context) }
-    var ask by rememberSaveable { mutableStateOf(false) }
-    SwitchRow(t("Im Spiel markieren", "Mark in the game"), if (compact) "" else t("Zeigt den besten Pick und die besten Bans groß auf den Brawlern in der Auswahl.", "Shows the best pick and the best bans in large on the brawlers in the selection."), settings.markGrid, if (compact) null else Tag.Trial) { v ->
-        if (v && weak) ask = true else onUpdate { it.copy(markGrid = v) }
-    }
-    if (settings.markGrid) {
-        Segmented(listOf(t("Mit Rang", "With ranks"), t("Bester groß", "Best one large")), settings.markStyle.ordinal, Modifier.fillMaxWidth()) { i -> onUpdate { it.copy(markStyle = com.slesdrafts.slengine.model.MarkStyle.entries[i]) } }
-        SwitchRow(t("Rest abdunkeln", "Darken the rest"), if (compact) "" else t("Nur die Vorschläge bleiben hell.", "Only the suggestions stay bright."), settings.markDim) { v -> onUpdate { it.copy(markDim = v) } }
-        if (weak && !compact) Text(t("Dein Gerät wird damit wahrscheinlich heiß. Schalte es aus, wenn das Spiel ruckelt.", "This will probably make your device hot. Turn it off if the game stutters."), color = SlesColors.TextPrimary, fontSize = 13.5.sp, lineHeight = 18.5.sp, modifier = Modifier.padding(bottom = 14.dp))
-    }
-    if (ask) Dialog({ ask = false }) { HeatCard({ ask = false; onUpdate { it.copy(markGrid = true) } }) { ask = false } }
-}
-
-@Composable
-private fun MarkCards(settings: SlengineSettings, scale: Float, onUpdate: ((SlengineSettings) -> SlengineSettings) -> Unit) {
-    val context = LocalContext.current
-    val weak = remember { com.slesdrafts.slengine.service.HeatRisk.of(context) }
-    /** Waits for the answer to the warning. */
     var ask by rememberSaveable { mutableStateOf<MarkStyle?>(null) }
     fun choose(style: MarkStyle) = onUpdate { it.copy(markGrid = true, markStyle = style) }
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(t("Im Spiel markieren", "Mark in the game"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Text(t("Zeigt den besten Pick und die besten Bans groß auf den Brawlern in der Auswahl.", "Shows the best pick and the best bans in large on the brawlers in the selection."), color = SlesColors.TextSecondary, fontSize = 13.5.sp, lineHeight = 18.5.sp)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChoiceCard(t("Aus", "Off"), !settings.markGrid, Modifier.weight(1f), settings.copy(markGrid = false), scale, grid = true) { onUpdate { it.copy(markGrid = false) } }
-            for ((style, label) in listOf(MarkStyle.RANK to t("Mit Rang", "With ranks"), MarkStyle.BANNER to t("Bester groß", "Best one large")))
-                ChoiceCard(label, settings.markGrid && settings.markStyle == style, Modifier.weight(1f), settings.copy(markGrid = true, markStyle = style), scale, grid = true) {
-                    if (weak && !settings.markGrid) ask = style else choose(style)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsGroupIntro(t("Im Spiel markieren", "Mark in the game"),
+            t("Markierungen sind optional. Die Team-Hinweise im Fenster bleiben auch ohne Markierungen sichtbar.",
+                "Grid marks are optional. Team advice stays visible in the overlay even without them."))
+        SettingsBox {
+            Column(Modifier.selectableGroup()) {
+                OverlayChoiceRow(t("Aus", "Off"), t("Keine Markierungen auf den Brawlern.", "No marks on the brawler grid."), !settings.markGrid) {
+                    onUpdate { it.copy(markGrid = false) }
                 }
+                Hairline()
+                OverlayChoiceRow(t("Mit Rang", "With ranks"), t("Zeigt nummerierte Alternativen.", "Shows numbered alternatives."),
+                    settings.markGrid && settings.markStyle == MarkStyle.RANK) {
+                    if (weak && !settings.markGrid) ask = MarkStyle.RANK else choose(MarkStyle.RANK)
+                }
+                Hairline()
+                OverlayChoiceRow(t("Bester groß", "Best one large"), t("Hebt die beste Empfehlung hervor.", "Highlights the best suggestion."),
+                    settings.markGrid && settings.markStyle == MarkStyle.BANNER) {
+                    if (weak && !settings.markGrid) ask = MarkStyle.BANNER else choose(MarkStyle.BANNER)
+                }
+            }
         }
-        if (settings.markGrid) Section(gap = 0.dp) {
-            SwitchRow(t("Rest abdunkeln", "Darken the rest"), t("Nur die Vorschläge bleiben hell.", "Only the suggestions stay bright."), settings.markDim) { v -> onUpdate { it.copy(markDim = v) } }
-            if (weak) Text(t("Dein Gerät wird damit wahrscheinlich heiß. Schalte es aus, wenn das Spiel ruckelt.", "This will probably make your device hot. Turn it off if the game stutters."), color = SlesColors.TextSecondary, fontSize = 13.5.sp, lineHeight = 18.5.sp, modifier = Modifier.padding(bottom = 14.dp))
+        if (weak) SettingsBox {
+            Text(t("Dein Gerät wird damit wahrscheinlich heiß. Schalte es aus, wenn das Spiel ruckelt.", "This will probably make your device hot. Turn it off if the game stutters."),
+                color = SlesColors.TextSecondary, fontSize = 13.5.sp, lineHeight = 18.5.sp,
+                modifier = Modifier.padding(vertical = 10.dp))
         }
     }
     ask?.let { style -> Dialog({ ask = null }) { HeatCard({ ask = null; choose(style) }) { ask = null } } }

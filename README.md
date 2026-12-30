@@ -24,7 +24,7 @@ Frost helps players make the most of the short window when a teammate is about t
 - **Frost overlay:** choose Frost under Overlay; its fixed, resizable panel reserves separate space for the actionable team/own-pick advice and up to three current ranked choices. It displays up to two actual server-provided reasons for the first ranked choice if available, never a fabricated reason for a local or forecast-only tip. The new layout is recommended for phones on fresh installs; prior style choices remain intact.
 - **Material You:** Settings → App → Wallpaper colors (Material You) uses a cached Android 12+ wallpaper accent for app chrome when contrast is sufficient, with an optional fixed Frost palette. Native HUD and team/grade colors remain unchanged.
 - **Draft Diagnostics:** Settings → Not working? → Copy error report includes a bounded session-only journal of sampled frame-analysis and accepted-lock-to-advice-state times, source and context counts, p50 and p95 with sample sizes. Advice availability in state is not the same as pixels drawn on screen. No pictures, names, automatic upload, or persisted diagnostic history.
-- **Stable private signing:** a private signing secret is configured for owner previews. The first APK signed with the new key requires reinstalling older one-time-key test builds; subsequent builds signed with the same key can update in place. The next CI must verify the certificate before release.
+- **Stable private signing:** a private signing secret is configured for owner previews. The first APK signed with the new key requires reinstalling older one-time-key test builds; subsequent builds signed with the same key can update in place. The combined 1.2 owner-preview CI verified the configured certificate.
 - **Separate verified advice:** dedicated own and teammate slots, plus a truthful unknown-slot state. Current and next advice are independently classified. Server rankings keep their supplied rank, scores and reasons; mismatched board/pool results, unavailable picks and unsupported pair assignments are not used. Choose the Frost overlay to see both roles and ranked alternatives side by side.
 - **Recognition optimization:** reduce repeated crop indexing and replace per-channel median sorting with exact histograms. [Reproducible JVM benchmark](android-app/benchmarks/recognition/README.md) on 17 repository screenshots and changed-hover sequences found 6,800 identical crop vectors, 994 paired recognition fingerprints matching and 12/12 selected tests passing. This is analyzer-only on desktop JVM:
 
@@ -37,7 +37,20 @@ Frost helps players make the most of the short window when a teammate is about t
   A 2× end-to-end improvement is a target, not a verified result. Compare the same real draft conditions, device, overlay style and sample sizes; report timing and recognition accuracy separately. The standalone [upstream-ready vision patch](https://github.com/Articuno227/slengine-frost/tree/upstream/vision-performance) contains only these recognition changes and tests, with no Frost UI or release settings.
 - Functional changes are developed separately from Frost branding, theme and release settings so they can be reviewed for a clean upstream contribution. No upstream pull request has been submitted.
 
-These 1.2 changes are under development until the combined build and tests succeed.
+The [combined 1.2 CI](https://github.com/Articuno227/slengine-frost/actions/runs/52729788068) passed package validation, JVM unit tests and owner-preview signing. The unpublished APK is undergoing phone testing.
+
+## Next update (unbuilt development changes)
+
+- **In-app settings redesign:** Overlay now has fixed Style, Display, Marks and Behavior sections, with readable controls, a single real selected preview, light static style silhouettes, explicit selection, and an always-available full-size preview. Live and general Settings link to it instead of duplicating controls. Previously saved style and sizing remain; the app's 12 translated locale dictionaries retain identical keys.
+
+- **Grid recommendations:** a large confirmed team recommendation no longer suppresses up to three verified ranked alternatives. Alternatives retain their original numbers, including gaps where unavailable choices were filtered out. No ranks are borrowed from next-turn, local, stale or opponent results. Repeated reads of the same HUD state reuse its recommendation map.
+- **Overlay defaults:** fresh installs and Reset overlay enable Mark in the game / Best one large, 40% see-through background and Read through the window (single-app capture requires Android 14+ and selecting Brawl Stars at the system prompt). Existing explicit choices remain; retired match hiding and dimming are always off. Disable game marks if the device heats up or the game stutters.
+
+- **Extended Material You:** background, cards and raised app surfaces use a cached dark Monet palette on supported Android 12+ devices; the fixed Frost palette remains the fallback. Palette generation runs when the app configuration or preference changes, with bounded contrast checks and no per-frame work. Native overlays and team colors are unchanged. Actual device CPU/memory impact is not yet measured.
+
+- **APK size audit:** `python android-app/benchmarks/apk_size.py source` accounts for source assets; `python android-app/benchmarks/apk_size.py archive NEW.apk --baseline OLD.apk --require-preserved` compares actual archived bytes, DEX, native ABIs, and hashes of protected resources. The 1.2 source assets/fonts/raster files totaled 3,740,489 bytes before packaging; generated ranked data is expected to be 1,189,108 bytes. These are not the final APK or installed size. Existing release shrinking/compression stays enabled; no recognition models, supported ABI or data has been removed just to reach a size target.
+
+These changes have not been compiled, tested on Android or packaged; performance and APK size will be reported only after a subsequent authorized build.
 
 ## Quick start
 

@@ -20,6 +20,10 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.test.core.app.ApplicationProvider
@@ -195,9 +199,11 @@ class MainScreenShotTest {
                 SlengineTheme(s.english, s.language) { MainContent(OverlayHudState(settings = s), true, null, MainActions(), initialTab = Tab.Overlay) }
             }
         }
-        rule.onNodeWithText("Pick").assertIsSelected().assertHeightIsAtLeast(48.dp)
-        rule.onNodeWithText("Valutazione").assertIsDisplayed()
         rule.onNodeWithText("Stile").assertIsSelected().assertIsDisplayed()
+        rule.onNodeWithText("Pick").performScrollTo().assertIsSelected().assertHeightIsAtLeast(48.dp)
+        rule.onNodeWithText("Valutazione").performScrollTo().assertIsDisplayed()
+        // Section tabs stay visible while the preview scrolls.
+        rule.onNodeWithText("Stile").assertIsSelected().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         picture("stile-grande")
     }
 
@@ -225,11 +231,15 @@ class MainScreenShotTest {
         val settings = SlengineSettings(markGrid = true, overlayStyle = OverlayStyle.INSEL).withLanguage("it")
         shot("live-it", OverlayHudState(settings = settings), "Avvia live", tab = Tab.Live)
         assertTrue(rule.onAllNodesWithText("Manuale").fetchSemanticsNodes().isEmpty())
-        rule.onNodeWithText("Migliore in grande").assertIsSelected().assertHeightIsAtLeast(48.dp)
-        rule.onAllNodesWithText("Fase ban").onLast().performClick()
+        rule.onNodeWithText("Migliore in grande").performScrollTo().assertIsDisplayed() // read-only Live summary
+        rule.onAllNodesWithText("Fase ban").onLast().performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Fase ban").assertIsSelected()
         picture("live-ban-it")
+        rule.onNodeWithText("Impostazioni overlay").performScrollTo().performClick()
+        rule.onNodeWithText("Stile").assertIsSelected().assertIsDisplayed()
+        rule.onNodeWithText("Segni").performClick()
+        rule.onNodeWithText("Migliore in grande").performScrollTo().assertIsSelected().assertHeightIsAtLeast(48.dp)
     }
 
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun overlayHomeLargeText() = language("it") {
@@ -268,7 +278,7 @@ class MainScreenShotTest {
     }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-hdpi") fun overlayHomeTablet() = language("it") {
-        val settings = SlengineSettings(markGrid = true, markDim = true, overlayStyle = OverlayStyle.KLASSISCH).withLanguage("it")
+        val settings = SlengineSettings(markGrid = true, markDim = false, overlayStyle = OverlayStyle.KLASSISCH).withLanguage("it")
         shot("live-tablet-it", OverlayHudState(settings = settings), "Avvia live", tab = Tab.Live)
     }
 
@@ -517,9 +527,16 @@ class MainScreenShotTest {
 
     /** Goes through the page like a finger: every look, on every tab, then every switch. */
     private fun overlayPage(en: Boolean, name: String = if (en) "en" else "de") {
-        var s by mutableStateOf(SlengineSettings(english = en))
+        // Test the opt-in warning from a disabled prior choice even when fresh installs default to marks.
+        var s by mutableStateOf(SlengineSettings(english = en, markGrid = false, markDim = false, glass = 0, seeThrough = false))
         rule.setContent { SlengineTheme(en, s.language) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(SlesColors.Background)) { OverlayPage(s) { s = it(s) } } } }
-        fun tap(de: String, eng: String) { rule.onAllNodesWithText(if (en) eng else de).onLast().performClick(); rule.waitForIdle() }
+        fun tap(de: String, eng: String) {
+            val match = hasText(if (en) eng else de) and hasClickAction()
+            if (rule.onAllNodes(match).fetchSemanticsNodes().isEmpty())
+                rule.onAllNodes(hasScrollToIndexAction())[0].performScrollToNode(match)
+            rule.onAllNodes(match).onLast().performClick()
+            rule.waitForIdle()
+        }
         fun picture(what: String) {
             settle()
             val out = System.getenv("SLES_SHOTS") ?: return
@@ -534,6 +551,8 @@ class MainScreenShotTest {
             assertEquals(look, s.overlayStyle)
             if (look == OverlayStyle.UEBERTRAGUNG) picture("stil")
             if (look == OverlayStyle.PIP) {
+                // Marks have deliberately moved out of the style chooser.
+                tap("Markieren", "Marks")
                 rule.onNodeWithText(if (en) "Mark in the game" else "Im Spiel markieren").assertIsDisplayed()
                 tap("Anzeige", "Display")
                 rule.onNodeWithText("Mix").assertDoesNotExist()
@@ -541,11 +560,12 @@ class MainScreenShotTest {
                 continue
             }
             tap("Anzeige", "Display")
-            tap("Mix", "Mix"); assertTrue(s.overlayFigures && s.overlayMix); tap("Brawler-Farben", "Brawler colors"); assertTrue(s.overlayColors); picture("mix-${look.id}"); tap("Brawler-Farben", "Brawler colors"); tap("3D", "3D"); assertTrue(s.overlayFigures && !s.overlayMix); tap("Brawler-Namen", "Brawler names")
+            tap("Mix", "Mix"); assertTrue(s.overlayFigures && s.overlayMix); tap("Brawler-Farben", "Brawler colors"); assertTrue(s.overlayColors); picture("mix-${look.id}"); tap("Brawler-Farben", "Brawler colors"); tap("3D", "3D"); assertTrue(s.overlayFigures && !s.overlayMix); tap("Ohne Namen", "Without names"); assertTrue(!s.overlayNames)
             if (look == OverlayStyle.SOCKEL) picture("anzeige") else settle()
-            tap("Flach", "Flat"); tap("Brawler-Namen", "Brawler names")
+            tap("Flach", "Flat"); tap("Mit Namen", "With names"); assertTrue(!s.overlayFigures && s.overlayNames)
         }
         tap("Verhalten", "Behavior")
+        rule.onNodeWithText(if (en) "Hide during the match" else "Im Match ausblenden").assertDoesNotExist()
         tap("Durchtippen", "Tap through"); assertTrue(s.tapThrough); picture("verhalten")
         // The test device has hardly any memory: the warning comes first, and nothing is on without a yes.
         tap("Markieren", "Marks"); picture("markieren-aus"); tap("Mit Rang", "With ranks"); assertTrue(!s.markGrid)
@@ -553,16 +573,39 @@ class MainScreenShotTest {
         tap("Mit Rang", "With ranks"); tap("Trotzdem einschalten", "Turn on anyway"); assertTrue(s.markGrid && !s.markDim)
         tap("Bester groß", "Best one large"); assertEquals(com.slesdrafts.slengine.model.MarkStyle.BANNER, s.markStyle)
         picture("markieren")
-        tap("Rest abdunkeln", "Darken the rest"); assertTrue(s.markDim)
-        tap("Aus", "Off"); assertTrue(!s.markGrid)
+        rule.onNodeWithText(if (en) "Darken the rest" else "Rest abdunkeln").assertDoesNotExist()
+        tap("Aus", "Off"); assertTrue(!s.markGrid && !s.markDim)
         tap("Verhalten", "Behavior")
         tap("Durch das Fenster lesen", "Read through the window"); assertTrue(s.seeThrough); settle()
         tap("Reduzierte Animationen", "Reduced animations"); assertTrue(s.reduceMotion); settle()
+        val selectedLook = s.overlayStyle
         tap("Overlay zurücksetzen", "Reset overlay"); assertTrue(s.reduceMotion)
-        tap("Wirklich zurücksetzen?", "Really reset?"); assertTrue(!s.reduceMotion && !s.seeThrough && !s.tapThrough)
+        rule.onNodeWithText(if (en) "Really reset?" else "Wirklich zurücksetzen?").assertIsDisplayed()
+        tap("Abbrechen", "Cancel"); assertTrue(s.reduceMotion && s.tapThrough)
+        tap("Overlay zurücksetzen", "Reset overlay")
+        tap("Zurücksetzen", "Reset")
+        val defaults = SlengineSettings()
+        assertEquals(defaults.reduceMotion, s.reduceMotion)
+        assertEquals(defaults.seeThrough, s.seeThrough)
+        assertEquals(defaults.tapThrough, s.tapThrough)
+        assertEquals(defaults.markGrid, s.markGrid)
+        assertEquals(defaults.glass, s.glass)
+        assertEquals(selectedLook, s.overlayStyle)
         tap("Stil", "Style"); tap(OverlayStyle.INSEL.labelDe, OverlayStyle.INSEL.labelEn); settle()
         assertEquals(OverlayStyle.INSEL, s.overlayStyle)
     }
+    @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun overlaySettingsAreSeparateAndReachableFromGeneralSettings() {
+        val state = OverlayHudState(settings = SlengineSettings(english = true, reduceMotion = true))
+        rule.setContent { SlengineTheme(true, "en") { MainContent(state, true, null, MainActions(), initialTab = Tab.Settings) } }
+        rule.onNodeWithText("Overlay settings").assertIsDisplayed()
+        rule.onNodeWithText("Overlay settings").performClick()
+        rule.onNodeWithText("Style").assertIsSelected().assertHeightIsAtLeast(48.dp)
+        rule.onNodeWithText("Behavior").performClick().assertIsSelected()
+        rule.onNodeWithText("Style").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Full size").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        rule.onNodeWithText("Hide during the match").assertDoesNotExist()
+    }
+
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun overlayBroadcast() = overlay(OverlayStyle.UEBERTRAGUNG)
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun overlayCards() = overlay(OverlayStyle.KARTEN)
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun overlayIsland() = overlay(OverlayStyle.INSEL)

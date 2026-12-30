@@ -10,6 +10,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -30,15 +32,23 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import com.slesdrafts.slengine.R
 
-/** Frost chrome uses cool navy and ice. Match/team colours keep their semantic meaning. */
-object SlesColors {
+/** Static fallback: no wallpaper support, disabled, or an unreadable system palette. */
+internal object FixedFrostSurfaces {
     val Background = Color(0xFF07111D)
     val Surface = Color(0xFF0E1C2A)
     val SurfaceElevated = Color(0xFF162838)
+    val FrostDeep = Color(0xFF143147)
+}
+
+/** The app chrome follows the cached theme; game/team colours keep their semantic meaning. */
+object SlesColors {
+    val Background: Color @Composable @ReadOnlyComposable get() = LocalFrostChrome.current.scheme.background
+    val Surface: Color @Composable @ReadOnlyComposable get() = LocalFrostChrome.current.scheme.surface
+    val SurfaceElevated: Color @Composable @ReadOnlyComposable get() = LocalFrostChrome.current.scheme.surfaceVariant
     val Hairline = Color(0x26A6D5E8)
     val HairlineStrong = Color(0x48A6D5E8)
     val Frost = Color(0xFF81E5F7)
-    val FrostDeep = Color(0xFF143147)
+    val FrostDeep: Color @Composable @ReadOnlyComposable get() = LocalFrostChrome.current.deep
     val Blue = Color(0xFF5B9DFF)
     val Red = Color(0xFFFF6B81)
     val Green = Color(0xFF3ECF8E)
@@ -58,15 +68,15 @@ val Inter = FontFamily(
 private val DarkScheme = darkColorScheme(
     primary = SlesColors.Frost,
     secondary = SlesColors.TextSecondary,
-    background = SlesColors.Background,
-    surface = SlesColors.Surface,
-    surfaceVariant = SlesColors.SurfaceElevated,
+    background = FixedFrostSurfaces.Background,
+    surface = FixedFrostSurfaces.Surface,
+    surfaceVariant = FixedFrostSurfaces.SurfaceElevated,
     onPrimary = Color.Black,
     onBackground = SlesColors.TextPrimary,
     onSurface = SlesColors.TextPrimary
 )
 
-/** Wallpaper accent affects the Compose app chrome only: game/grade colours and native HUD stay fixed. */
+/** Wallpaper colors affect the Compose app chrome only: game/grade colours and native HUD stay fixed. */
 internal data class FrostAppearance(
     val supported: Boolean = false, val wallpaperAccent: Boolean = false,
     val onWallpaperAccent: (Boolean) -> Unit = {}
@@ -86,14 +96,62 @@ internal fun accentContrast(a: Color, b: Color): Float {
     return (maxOf(first, second) + .05f) / (minOf(first, second) + .05f)
 }
 
-internal fun frostScheme(wallpaperAccent: Color?): ColorScheme {
-    val candidate = wallpaperAccent ?: return DarkScheme
-    if (candidate == Color.Unspecified || candidate.alpha != 1f) return DarkScheme
-    val surfaces = listOf(SlesColors.Background, SlesColors.Surface, SlesColors.SurfaceElevated, SlesColors.FrostDeep)
-    if (surfaces.any { accentContrast(candidate, it) < 4.5f }) return DarkScheme
-    val ink = if (accentContrast(candidate, Color.Black) >= accentContrast(candidate, Color.White)) Color.Black else Color.White
-    return if (accentContrast(candidate, ink) < 4.5f) DarkScheme
-    else DarkScheme.copy(primary = candidate, onPrimary = ink)
+internal data class FrostChrome(val scheme: ColorScheme, val deep: Color)
+
+private val FixedFrostChrome = FrostChrome(DarkScheme, FixedFrostSurfaces.FrostDeep)
+private val LocalFrostChrome = staticCompositionLocalOf { FixedFrostChrome }
+
+/** Readability matters even for semantic red/blue reports and muted small text. */
+private val AppChromeInks = listOf(
+    SlesColors.TextPrimary, SlesColors.TextSecondary, SlesColors.TextMuted,
+    SlesColors.Blue, SlesColors.Red, SlesColors.Green, SlesColors.Yellow, SlesColors.Comfort
+)
+
+// WCAG for light ink on a dark background: (ink + .05) / (surface + .05) >= 4.5.
+private fun maxSurfaceLuminance(inkLuminance: Float) = (inkLuminance + .05f) / 4.5f - .05f
+private val MaxFrostSurfaceLuminance = maxSurfaceLuminance(AppChromeInks.minOf { it.luminance() })
+
+private fun Color.isOpaqueColor() = this != Color.Unspecified && alpha == 1f
+
+/** Bound the dark surface tones; retain the wallpaper hue instead of brightening fixed text. */
+private fun readableSurface(color: Color, maxLuminance: Float): Color? {
+    if (!color.isOpaqueColor()) return null
+    var candidate = color
+    repeat(8) { step ->
+        if (candidate.luminance() <= maxLuminance) return candidate
+        if (step < 7) candidate = lerp(candidate, Color.Black, .16f)
+    }
+    return null
+}
+
+/** Construct and validate once per palette/configuration change, never inside rendering. */
+internal fun frostChrome(wallpaper: ColorScheme?): FrostChrome {
+    val source = wallpaper ?: return FixedFrostChrome
+    val accent = source.primary
+    if (!accent.isOpaqueColor() || accent.luminance() <= .18f ||
+        !source.background.isOpaqueColor() || !source.surface.isOpaqueColor() ||
+        !source.surfaceVariant.isOpaqueColor()) return FixedFrostChrome
+    val ink = if (accentContrast(accent, Color.Black) >= accentContrast(accent, Color.White)) Color.Black else Color.White
+    if (accentContrast(accent, ink) < 4.5f) return FixedFrostChrome
+
+    val maxLuminance = minOf(MaxFrostSurfaceLuminance, maxSurfaceLuminance(accent.luminance()))
+    if (maxLuminance <= 0f) return FixedFrostChrome
+    // Dark Material You's background and surface can be identical. Tint the raised
+    // level towards its neutral surface variant, then interpolate cards between them.
+    val background = readableSurface(source.background, maxLuminance) ?: return FixedFrostChrome
+    val elevated = readableSurface(lerp(source.surface, source.surfaceVariant, .60f), maxLuminance)
+        ?: return FixedFrostChrome
+    val surface = readableSurface(lerp(background, elevated, .50f), maxLuminance)
+        ?: return FixedFrostChrome
+    val deep = readableSurface(lerp(surface, accent, .16f), maxLuminance) ?: return FixedFrostChrome
+    if (!(background.luminance() < surface.luminance() && surface.luminance() < elevated.luminance()))
+        return FixedFrostChrome
+
+    return FrostChrome(DarkScheme.copy(
+        primary = accent, onPrimary = ink,
+        background = background, surface = surface, surfaceVariant = elevated,
+        onSurfaceVariant = SlesColors.TextSecondary, surfaceTint = accent
+    ), deep)
 }
 
 private val Base = TextStyle(
@@ -127,10 +185,10 @@ fun SlengineTheme(
     }
     var wallpaper by remember(prefs) { mutableStateOf(prefs?.getBoolean(WALLPAPER_ACCENT, true) ?: false) }
     // Recomputed only for a configuration/palette preference change, never for draft frames.
-    val scheme = remember(context, config, supported, wallpaper) {
-        val accent = if (supported && wallpaper && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-            runCatching { dynamicDarkColorScheme(context).primary }.getOrNull() else null
-        frostScheme(accent)
+    val chrome = remember(context, config, supported, wallpaper) {
+        val palette = if (supported && wallpaper && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+            runCatching { dynamicDarkColorScheme(context) }.getOrNull() else null
+        frostChrome(palette)
     }
     val appearance = remember(supported, wallpaper, prefs) {
         FrostAppearance(supported, wallpaper) { selected ->
@@ -143,9 +201,9 @@ fun SlengineTheme(
     CompositionLocalProvider(
         LocalEnglish provides english, LocalLang provides lang, LocalContentColor provides SlesColors.TextPrimary,
         LocalLayoutDirection provides if (lang == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr,
-        LocalFrostAppearance provides appearance
+        LocalFrostAppearance provides appearance, LocalFrostChrome provides chrome
     ) {
-        MaterialTheme(colorScheme = scheme, typography = Typography(bodyLarge = Base, bodyMedium = Base, labelLarge = Base), content = content)
+        MaterialTheme(colorScheme = chrome.scheme, typography = Typography(bodyLarge = Base, bodyMedium = Base, labelLarge = Base), content = content)
     }
 }
 

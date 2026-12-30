@@ -344,7 +344,7 @@ internal fun WallpaperAccentSetting() {
     if (appearance.supported) {
         SwitchRow(
             t("Hintergrundfarben (Material You)", "Wallpaper colors (Material You)"),
-            t("Akzent der App folgt dem Hintergrund. Overlay und Teamfarben bleiben gleich.", "App accent follows the wallpaper. Overlay and team colors stay the same."),
+            t("Akzent und Hintergrund der App folgen dem Hintergrundbild. Overlay und Teamfarben bleiben gleich.", "App accent and background follow the wallpaper. Overlay and team colors stay the same."),
             appearance.wallpaperAccent, onChange = appearance.onWallpaperAccent
         )
         Hairline()
@@ -360,13 +360,20 @@ fun SettingsPage(
     val settings = state.settings
     Page(gap = 0.dp) {
         item("title") { Box(Modifier.padding(bottom = 14.dp)) { PageTitle(t("Einstellungen", "Settings")) } }
+        item("overlay") {
+            Card(padding = 14.dp, gap = 8.dp) {
+                Text(t("Overlay", "Overlay"), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text(t("Stil, Größe, Markierungen und Bedienung an einem Ort.", "Style, size, grid marks and in-game controls in one place."),
+                    color = SlesColors.TextSecondary, lineHeight = 19.sp, fontSize = 13.5.sp)
+                Text(t("Stil", "Style") + ": " + t(settings.overlayStyle.labelDe, settings.overlayStyle.labelEn),
+                    fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                ActionButton(t("Overlay-Einstellungen", "Overlay settings"), Modifier.fillMaxWidth(), Glyph.Layers, onClick = onOverlay)
+            }
+        }
+        item("account-title") { SectionTitle(t("Konto und Sprache", "Account and language"), Modifier.padding(start = 4.dp, top = 24.dp, bottom = 4.dp)) }
         item("you") {
             Section(gap = 0.dp) {
                 LinkRow(t("Profil und Favoriten", "Profile and favorites"), state.account?.name, onProfile)
-                Hairline()
-                LinkRow(t("Overlay", "Overlay"), t(settings.overlayStyle.labelDe, settings.overlayStyle.labelEn), onOverlay)
-                Hairline()
-                SwitchRow(t("Build anzeigen", "Show the build"), t("Gadget und Star Power neben dem Namen.", "Gadget and Star Power beside the name."), settings.showBuild) { v -> onUpdate { it.copy(showBuild = v) } }
                 Hairline()
                 LinkRow(t("Sprache", "Language"), SlesLang.all.firstOrNull { it.first == settings.language }?.second ?: "English", onLanguage)
                 Hairline()

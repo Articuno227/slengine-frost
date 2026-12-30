@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.sp
 import com.slesdrafts.slengine.model.DraftPhase
 import com.slesdrafts.slengine.model.MapCatalog
 import com.slesdrafts.slengine.model.OverlayHudState
-import com.slesdrafts.slengine.model.SlengineSettings
 import com.slesdrafts.slengine.service.CaptureWatch
 import com.slesdrafts.slengine.service.teamTip
 import com.slesdrafts.slengine.model.TeamColor
@@ -34,7 +33,7 @@ import com.slesdrafts.slengine.update.AppUpdate
 @Composable
 internal fun LivePage(
     state: OverlayHudState, hasPermission: Boolean, feedback: String?, actions: MainActions,
-    onUpdate: ((SlengineSettings) -> SlengineSettings) -> Unit, onOverlay: () -> Unit, onBoard: () -> Unit
+    onOverlay: () -> Unit, onBoard: () -> Unit
 ) {
     val settings = state.settings
     val live = state.isLiveActive
@@ -85,21 +84,29 @@ internal fun LivePage(
         else state.update?.takeUnless { it.popup || it.step == AppUpdate.Step.DONE }?.let { UpdateRow(it, actions) }
     }
     val controls = @Composable {
-        if (wide) SectionTitle(t("Im Spiel", "In game"), Modifier.padding(vertical = 12.dp))
-        MarkRows(settings, onUpdate, compact = true)
-        if (!settings.markGrid) Text(t("Team-Hinweise im Overlay bleiben sichtbar. Für Markierungen direkt auf Brawlern schalte die Option oben ein.",
-            "Team tips in the overlay stay visible. To mark brawlers directly, turn on the option above."),
-            color = SlesColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(bottom = 8.dp))
-        Hairline()
-        SwitchRow(t("Build anzeigen", "Show the build"), "", settings.showBuild) { v -> onUpdate { it.copy(showBuild = v) } }
-        Hairline()
-        SwitchRow(t("Durchtippen", "Tap through"), "", settings.tapThrough) { v -> onUpdate { it.copy(tapThrough = v) } }
-        Hairline()
-        SwitchRow(t("Im Match ausblenden", "Hide during the match"), "", settings.hideInMatch) { v -> onUpdate { it.copy(hideInMatch = v) } }
-        Hairline()
-        Text(t("Durchsichtiger Hintergrund", "See-through background"), Modifier.padding(top = 16.dp), fontWeight = FontWeight.Bold, fontSize = 15.5.sp)
-        FadeRow(settings.glass, t("Durchsichtiger Hintergrund", "See-through background"), 0..SlengineSettings.MAX_GLASS, showLabel = false) { v -> onUpdate { it.copy(glass = v) } }
-        if (!live && snap != null) ActionButton(t("Draft", "Draft") + " · " + MapCatalog.shownName(snap.mapKey, snap.mapName), Modifier.fillMaxWidth(), Glyph.Swords, onClick = onBoard)
+        // The Live screen is for starting and inspecting the draft. Settings have one dedicated home.
+        Card(padding = 14.dp, gap = 10.dp) {
+            Text(t("Overlay im Spiel", "In-game overlay"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(t("Stil", "Style"), color = SlesColors.TextSecondary, fontSize = 13.5.sp)
+                Text(t(settings.overlayStyle.labelDe, settings.overlayStyle.labelEn), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(t("Markieren", "Marks"), Modifier.weight(1f), color = SlesColors.TextSecondary, fontSize = 13.5.sp)
+                val marks = when {
+                    !settings.markGrid -> t("Aus", "Off")
+                    settings.markStyle == com.slesdrafts.slengine.model.MarkStyle.RANK -> t("Mit Rang", "With ranks")
+                    else -> t("Bester groß", "Best one large")
+                }
+                Text(marks, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            }
+            if (!settings.markGrid) Text(t("Team-Hinweise im Overlay bleiben sichtbar.", "Team tips in the overlay stay visible."),
+                color = SlesColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+            ActionButton(t("Overlay-Einstellungen", "Overlay settings"), Modifier.fillMaxWidth(), Glyph.Layers, onClick = onOverlay)
+        }
+        if (!live && snap != null) ActionButton(t("Draft", "Draft") + " · " + MapCatalog.shownName(snap.mapKey, snap.mapName), Modifier.fillMaxWidth().padding(top = 8.dp), Glyph.Swords, onClick = onBoard)
     }
     val scroll = Modifier.verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = space)
     if (wide) Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {

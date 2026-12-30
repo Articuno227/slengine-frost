@@ -142,6 +142,7 @@ internal fun BottomBar(tab: Tab, page: GlassSource, still: Boolean, modifier: Mo
     val scope = rememberCoroutineScope()
     val motion = remember(still) { PillMotion(scope, current, still) }
     val glass = rememberGlassPainter()
+    val solidColor = SlesColors.SurfaceElevated
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     var at by remember { mutableStateOf(Offset.Zero) }
     var finger by remember { mutableStateOf(false) }
@@ -185,7 +186,7 @@ internal fun BottomBar(tab: Tab, page: GlassSource, still: Boolean, modifier: Mo
                     }
                 }
         ) {
-            Row(Modifier.fillMaxSize().drawBehind { with(glass) { drawVessel(page, at) } }.padding(INSET).selectableGroup()) {
+            Row(Modifier.fillMaxSize().drawBehind { with(glass) { drawVessel(page, at, solidColor) } }.padding(INSET).selectableGroup()) {
                 tabs.forEachIndexed { i, x ->
                     TabSlot(
                         x, SlesColors.TextPrimary.copy(alpha = 0.72f), FontWeight.Medium,
@@ -209,7 +210,7 @@ internal fun BottomBar(tab: Tab, page: GlassSource, still: Boolean, modifier: Mo
                     val stretch = (abs(motion.speed) * 0.016f).coerceAtMost(0.18f)
                     val pill = Size(slot * (1f + 0.1f * motion.lift) / (1f - stretch), (size.height - inset * 2) * (1f + 0.2f * motion.lift) * (1f - stretch * 0.6f))
                     with(glass) {
-                        drawPill(page, at, Rect(Offset(centre - pill.width / 2, (size.height - pill.height) / 2), pill), motion.lift) { this@drawWithContent.drawContent() }
+                        drawPill(page, at, Rect(Offset(centre - pill.width / 2, (size.height - pill.height) / 2), pill), motion.lift, solidColor) { this@drawWithContent.drawContent() }
                     }
                 }.padding(INSET)
             ) { for (x in tabs) TabSlot(x, SlesColors.TextPrimary, FontWeight.Bold, Modifier.weight(1f)) }
