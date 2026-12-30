@@ -873,7 +873,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
 
     // Shared contents
 
-    /** Buttons over [r]: filters, size, tap-through, minimize and end Live. Look selection stays in the app. */
+    /** Buttons over [r]: filters, size, minimize and end Live. Look and tap-through selection stay in the app. */
     private fun menu(r: RectF, radius: Float = 10f) {
         box(r, radius, if (style == OverlayStyle.FROST) frostGlassFill(bg, hud.state.settings.glass) else bg, line)
         hits.add(Hit(RectF(r)) {})
@@ -895,7 +895,6 @@ internal class HudStyles(private val hud: FloatingHudView) {
         if (s.account?.ownedP11Keys?.isNotEmpty() == true) list.add(Button(null, s.settings.onlyPower11, keepMenu(hud.actions.p11)))
         if (s.settings.favoriteBrawlerKeys.isNotEmpty()) list.add(Button(Glyph.Star, s.settings.onlyFavorites, keepMenu(hud.actions.favorites)))
         list.add(Button(Glyph.Grow, false, keepMenu { sizing = true; hud.invalidate() }))
-        list.add(Button(Glyph.Lock, false) { setMenu(false); hud.actions.tapThrough() })
         list.add(Button(Glyph.Minus, false) { setMenu(false); hud.setMinimized(true) })
         list.add(Button(Glyph.Close, hud.closeArmed, keepMenu { hud.pressClose() }))
         if (hud.closeArmed) {

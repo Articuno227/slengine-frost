@@ -805,7 +805,7 @@ class HudStylesTest {
         assertEquals(1f, v.scale)
     }
 
-    @Test fun floatingMenuKeepsStyleAndUsesSecondButtonForLock() {
+    @Test fun floatingMenuKeepsStyleAndUsesSecondButtonForMinimizeWithoutTogglingTapThrough() {
         var locks = 0
         val v = FloatingHudView(Robolectric.setupActivity(ComponentActivity::class.java), { _, _ -> }, { _, _ -> }, {}, {}, {}, {},
             onToggleTapThrough = { locks++ })
@@ -813,10 +813,11 @@ class HudStylesTest {
         v.updateState(original)
         tapAt(v, 100f, 60f)
         assertTrue(v.styles.menuOpen)
-        // With no account/favourites, the menu is size, lock, minimize, stop.
-        // This hit previously cycled the overlay style.
-        tapAt(v, 98f, 172f)
-        assertEquals(1, locks)
+        // With no account/favourites the menu now has size, minimize, stop.
+        // Tap-through remains in app settings, not the menu.
+        tapAt(v, 150f, 172f)
+        assertEquals(0, locks)
+        assertTrue(v.isMinimized)
         assertEquals(OverlayStyle.KARTEN, v.state.settings.overlayStyle)
         assertTrue(!v.styles.menuOpen)
     }

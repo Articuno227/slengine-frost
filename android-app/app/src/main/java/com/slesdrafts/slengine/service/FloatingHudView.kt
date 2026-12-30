@@ -798,7 +798,6 @@ class FloatingHudView(
             close -> { -> armClose() }
             hit(btnMinRect) -> { -> toggleMinimize() }
             hit(btnCompactRect) -> onToggleCompact
-            hit(btnLockRect) -> onToggleTapThrough
             hit(btnP11Rect) -> onToggleP11
             hit(btnFavRect) -> onToggleFav
             btnMoveRect.contains(x, y) -> onMoveAside
@@ -1088,7 +1087,7 @@ class FloatingHudView(
             placeBtn(28f, btnCloseRect, Glyph.Close, "", closeArmed)
             placeBtn(28f, btnMinRect, Glyph.Minus, "", false)
             placeBtn(28f, btnCompactRect, if (state.settings.compactOverlay) Glyph.Grow else Glyph.Shrink, "", false)
-            placeBtn(28f, btnLockRect, Glyph.Lock, "", false)
+            btnLockRect.setEmpty()
             placeLock(0f, 0f)
         }
         if (!locked && state.settings.favoriteBrawlerKeys.isNotEmpty()) {
