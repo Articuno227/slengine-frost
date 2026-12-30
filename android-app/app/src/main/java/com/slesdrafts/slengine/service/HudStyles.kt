@@ -621,6 +621,10 @@ internal class HudStyles(private val hud: FloatingHudView) {
             val move = m.moves[i]
             val (first, second) = frostRows[i]
             val cy = first.centerY()
+            // Keep text and gear icons within their own ranked row, including font descenders.
+            // The shared canvas cannot let one explanation paint into a neighbouring choice.
+            c.save()
+            c.clipRect(0f, cy - 12f, FROST_WIDTH, cy + 12f)
             val rank = if (m.mode == HudModel.Mode.PICK) advice.rankedEntries.getOrNull(i)?.rank ?: i + 1 else i + 1
             text("#$rank", 17f, cy, 11f, if (i == 0) frostAccent else muted,
                 Paint.Align.CENTER, room = 20f, face = bold)
@@ -637,10 +641,11 @@ internal class HudStyles(private val hud: FloatingHudView) {
                 nameKit(if (named) name else "", move.key, x, titleY, 13f, white, room, 13f, low = .75f)
             else if (named) text(name, x, titleY, 13f, white, room = room, low = .75f)
             if (hasReason)
-                text(move.reason, x, if (separateReason) cy + 6f else cy, 11.5f, muted,
+                text(move.reason, x, if (separateReason) cy + 5f else cy, 11.5f, muted,
                     room = room, low = .9f, face = bold)
             val gain = if (m.mode == HudModel.Mode.BAN) "" else move.gain
             if (gain.isNotBlank()) text(gain, FROST_WIDTH - 16f, cy, 12f, move.color, Paint.Align.RIGHT, 46f, face = bold)
+            c.restore()
         }
     }
 

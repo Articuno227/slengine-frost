@@ -66,7 +66,6 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
     var scale by remember(style) { mutableFloatStateOf(prefs.getFloat(style.scaleKey, style.defaultScale)) }
     fun resize(v: Float) { scale = v; prefs.edit().putFloat(style.scaleKey, v).apply() }
     val moves = !settings.reduceMotion && ValueAnimator.areAnimatorsEnabled()
-    val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val wide = isWide()
     val columns = if (!wide && LocalConfiguration.current.screenWidthDp >= 600) 3 else 2
@@ -75,6 +74,8 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
     val looks = remember(recommended) { listOf(recommended) + OverlayStyle.entries.filter { it != recommended } }
     var storedSection by rememberSaveable { mutableIntStateOf(0) }
     val section = storedSection.coerceIn(0, 2) // An older instance may restore the former Behavior tab.
+    // Each section starts at its own top instead of inheriting the previous lazy-list anchor.
+    val list = key(section) { rememberLazyListState() }
     var moment by rememberSaveable { mutableIntStateOf(1) }
     var demo by remember { mutableStateOf<PreviewScene?>(null) }
     var covered by remember(style) { mutableIntStateOf(0) }
@@ -87,7 +88,6 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
         storedSection = i
         demo = null
         if (i == 2) moment = MOMENTS.indexOf(PreviewScene.Team)
-        scope.launch { list.scrollToItem(0) }
     }
     val preview = @Composable {
         val full = t("Volle Größe", "Full size")
@@ -152,11 +152,6 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
                         }
                     }
                     1 -> {
-                        item("size") {
-                            Group(t("Größe und Position", "Size and position")) {
-                                SettingsBox { SizeCard(style, scale, 0, { scale = it }, { resize(it) }) }
-                            }
-                        }
                         item("background") {
                             Group(t("Durchsichtiger Hintergrund", "See-through background")) {
                                 SettingsBox {
@@ -164,6 +159,11 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
                                         onUpdate { it.copy(glass = v) }; demo = null
                                     }
                                 }
+                            }
+                        }
+                        item("size") {
+                            Group(t("Größe und Position", "Size and position")) {
+                                SettingsBox { SizeCard(style, scale, 0, { scale = it }, { resize(it) }) }
                             }
                         }
                         if (!wide) item("preview") { preview() }
