@@ -4,12 +4,15 @@ import json
 import re
 import struct
 import sys
+from tempfile import TemporaryDirectory
 from datetime import date, timedelta
 from pathlib import Path
 from urllib.request import urlopen
 import numpy as np
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
+
+from independent import audit
 
 ROOT = Path(__file__).resolve().parents[1]
 CFG = json.loads((ROOT / 'data/window.json').read_text())
@@ -19,15 +22,15 @@ SCALE = 10000
 SLOTS = [f't{t}_b{i}_name' for t in (1, 2) for i in range(3)]
 
 
-def download(path):
+def download(path, cfg=CFG):
     url = ('https://huggingface.co/datasets/EliF77/brawlstars-ranked/resolve/'
-           f"{CFG['revision']}/data/season%3Dseason{CFG['season']}/data.parquet")
+           f"{cfg['revision']}/data/season%3Dseason{cfg['season']}/data.parquet")
     if not path.exists():
         with urlopen(url, timeout=150) as src, path.open('wb') as dst:
             while chunk := src.read(1024 * 1024):
                 dst.write(chunk)
     with path.open('rb') as f:
-        if hashlib.file_digest(f, 'sha256').hexdigest() != CFG['sha256']:
+        if hashlib.file_digest(f, 'sha256').hexdigest() != cfg['sha256']:
             raise ValueError('Unexpected ranked source digest')
 
 
@@ -145,9 +148,46 @@ def build(path, out, cfg, maps, keys, minimum=100000):
                           supported_cells=int((n >= MIN_N).sum()), bytes=out.stat().st_size)))
 
 
+# Only the original window may use the old two-way split. Never roll it forward.
+LEGACY_SHA = '85506a9fc212c1be6a256a414a36ff9ac3f9510d890364c2bbfe22edcd0a1a95'
+LEGACY_END = date(2026, 12, 26)
+
+
+def needs_audit(cfg):
+    window(cfg)
+    if cfg['sha256'] == LEGACY_SHA:
+        if (cfg['season'], cfg['revision'], cfg['balance'], cfg['start'], cfg['validation'],
+            cfg['endExclusive'], cfg.get('testEndExclusive')) != (
+                57, '6149ec700681ca209e8330ee45de22b915df83a9', '2026-11-11', '2026-12-17',
+                '2026-12-25', LEGACY_END.isoformat(), None):
+            raise ValueError('Cannot re-date the original season 57 sample')
+        return False  # window() already caps its expiry at 2027-01-09.
+    if not (re.fullmatch('[0-9a-f]{40}', cfg['revision']) and
+            re.fullmatch('[0-9a-f]{64}', cfg['sha256'])):
+        raise ValueError('Pin a revision and Parquet SHA-256')
+    if date.fromisoformat(cfg['balance']) < date(2026, 11, 11):
+        raise ValueError('Balance reference predates the confirmed patch')
+    if date.fromisoformat(cfg['validation']) < LEGACY_END or not cfg.get('testEndExclusive'):
+        raise ValueError('Reserve new UTC days for selection and independent testing')
+    return True
+
+
+def checked_build(source, out, cfg, maps, keys):
+    independent = needs_audit(cfg)
+    download(source, cfg)
+    with TemporaryDirectory(dir=out.parent) as tmp:
+        frozen = Path(tmp) / out.name
+        build(source, frozen, cfg, maps, keys)
+        if independent:
+            report = audit(source, frozen, cfg, maps, keys)
+            print(json.dumps({'independent': report}))
+            if report['frozen'] <= .5 or report['delta_pp'] < 0:
+                raise ValueError('Independent test failed; do not retune on this test set')
+        frozen.replace(out)
+
+
 if __name__ == '__main__':
-    source = Path(sys.argv[1])
-    download(source)
     catalog = json.loads((ASSETS / 'builds.json').read_text())
-    build(source, ASSETS / 'ranked.bin', CFG, {m:i for i,m in enumerate(catalog['maps'])},
-          {k:i for i,k in enumerate(sorted(catalog['b']))})
+    checked_build(Path(sys.argv[1]), ASSETS / 'ranked.bin', CFG,
+                  {m:i for i,m in enumerate(catalog['maps'])},
+                  {k:i for i,k in enumerate(sorted(catalog['b']))})
