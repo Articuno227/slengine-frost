@@ -167,7 +167,10 @@ object SlengineSessionStore {
 
         // Startup uses bundled/persisted recognition, maps and account data only.
         // No startup server refresh task or polling schedule.
-        scope.launch(Dispatchers.IO) { RankedTable.init(appContext) }
+        scope.launch(Dispatchers.IO) {
+            RankedTable.init(appContext)
+            com.slesdrafts.slengine.service.FrostPortraitFallback.prepare(appContext)
+        }
     }
 
     fun setUpdate(change: (com.slesdrafts.slengine.update.AppUpdate?) -> com.slesdrafts.slengine.update.AppUpdate?) =

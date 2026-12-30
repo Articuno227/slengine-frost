@@ -499,7 +499,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
         val avatarSize = 24f
         for ((i, key) in portraits.withIndex()) {
             val left = x + i * (avatarSize + 2f)
-            icon(key, RectF(left, 40f, left + avatarSize, 64f), 5f, 0)
+            icon(key, RectF(left, 40f, left + avatarSize, 64f), 5f, 0, localFallback = true)
         }
         val indent = if (portraits.isEmpty()) 0f else portraits.size * (avatarSize + 2f) + 3f
         text(adviceStage(column), x + indent, 45.5f, 10.5f, accent, room = room - indent, face = bold)
@@ -743,10 +743,11 @@ internal class HudStyles(private val hud: FloatingHudView) {
         return type.measureText(s)
     }
 
-    private fun picture(key: String, clip: Path, r: RectF, focusY: Float = .3f, alpha: Int = 255, radius: Float = 0f, skew: Float = 0f, own: Boolean = false) {
+    private fun picture(key: String, clip: Path, r: RectF, focusY: Float = .3f, alpha: Int = 255, radius: Float = 0f, skew: Float = 0f, own: Boolean = false, localFallback: Boolean = false) {
         val k = BrawlerCatalog.canonicalKey(key)
         // Cut to a band the frame would be lost, so there it stays the plain picture.
-        val bmp = if (skew == 0f) hud.portrait(k) else hud.bitmap("b:$k")
+        val bmp = (if (skew == 0f) hud.portrait(k) else hud.bitmap("b:$k"))
+            ?: if (localFallback) FrostPortraitFallback.get(k) else null
         c.save()
         c.clipPath(clip)
         if (alpha > 0) c.drawColor(el)
@@ -755,8 +756,8 @@ internal class HudStyles(private val hud: FloatingHudView) {
         c.restore()
     }
 
-    private fun icon(key: String, r: RectF, radius: Float = r.width() * .24f, ring: Int = 0, alpha: Int = 255, own: Boolean = false) {
-        picture(key, Path().apply { addRoundRect(r, radius, radius, Path.Direction.CW) }, r, .3f, alpha, radius, own = own)
+    private fun icon(key: String, r: RectF, radius: Float = r.width() * .24f, ring: Int = 0, alpha: Int = 255, own: Boolean = false, localFallback: Boolean = false) {
+        picture(key, Path().apply { addRoundRect(r, radius, radius, Path.Direction.CW) }, r, .3f, alpha, radius, own = own, localFallback = localFallback)
         if (ring != 0) {
             stroke.color = ring
             stroke.strokeWidth = 1.6f

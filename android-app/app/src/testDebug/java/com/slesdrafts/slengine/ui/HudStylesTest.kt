@@ -1299,6 +1299,24 @@ class HudStylesTest {
             Bitmap.createBitmap(personal, 0, y, personal.width, personal.height - y)))
     }
 
+    @Test fun frostHasOfflinePortraitsForAllBundledGridReferences() {
+        val fallback = com.slesdrafts.slengine.service.FrostPortraitFallback
+        fallback.prepare(ApplicationProvider.getApplicationContext<Application>())
+        val refs = JSONObject(File("src/main/assets/grid-ref.json").readText()).getJSONArray("p")
+        for (i in 0 until refs.length()) {
+            val row = refs.getJSONObject(i)
+            val key = row.getString("k")
+            if (BrawlerCatalog.info(key) == null) continue
+            val image = requireNotNull(fallback.get(key)) { key }
+            val raw = java.util.Base64.getDecoder().decode(row.getString("v"))
+            assertEquals(24, image.width)
+            assertEquals(22, image.height)
+            val expected = android.graphics.Color.rgb(raw[0].toInt() and 255, raw[1].toInt() and 255, raw[2].toInt() and 255)
+            assertEquals(key, expected, image.getPixel(0, 0))
+        }
+        assertEquals(null, fallback.get("unknown_frost_test_key"))
+    }
+
     @Test fun frostRendersVerifiedOwnAndMatePortraitsInAdvicePanel() {
         val board = draft(1, 2).copy(myBlueSlot = 1)
         val rec = com.slesdrafts.slengine.model.PickRecommendation("RICO", "Rico", .57,
