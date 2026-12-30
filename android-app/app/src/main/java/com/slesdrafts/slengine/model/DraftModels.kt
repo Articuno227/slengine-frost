@@ -331,7 +331,8 @@ enum class OverlayStyle(val id: String, val labelDe: String, val labelEn: String
     FUGE("fuge", "Seitenleiste", "Side rail"),
     SPIEL("spiel", "Im Spiel", "In game"),
     STRATEGE("stratege", "Stratege", "Strategist"),
-    PIP("pip", "Pip", "Pip");
+    PIP("pip", "Pip", "Pip"),
+    FROST("frost", "Frost", "Frost");
 
     val next get() = entries[(ordinal + 1) % entries.size]
 
@@ -368,6 +369,8 @@ enum class OverlayStyle(val id: String, val labelDe: String, val labelEn: String
         const val MAX_SCALE = 1.35f
         private const val HOLD = .045f
         fun of(id: String?) = entries.firstOrNull { it.id == id } ?: KLASSISCH
+        /** Fresh installation recommendation only; never override a stored style. */
+        fun recommendedFor(smallestWidthDp: Int) = if (smallestWidthDp >= 600) KLASSISCH else FROST
     }
 }
 

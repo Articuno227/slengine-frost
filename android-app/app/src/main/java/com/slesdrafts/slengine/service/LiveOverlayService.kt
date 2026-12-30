@@ -152,7 +152,7 @@ class LiveOverlayService : Service() {
             hudView?.pip?.calm = pace.hot
             if (it >= android.os.PowerManager.THERMAL_STATUS_SEVERE && !told && SlengineSessionStore.state.value.settings.markGrid) {
                 told = true
-                android.widget.Toast.makeText(this, tx("Dein Gerät wird sehr heiß. Schalte „Im Spiel markieren“ in Slengine aus.", "Your device is getting very hot. Turn off “Mark in the game” in Slengine."), android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(this, tx("Dein Gerät wird sehr heiß. Schalte „Im Spiel markieren“ in Slengine Frost aus.", "Your device is getting very hot. Turn off “Mark in the game” in Slengine Frost."), android.widget.Toast.LENGTH_LONG).show()
             }
         }
         // Some devices offer no temperature at all.
@@ -1335,7 +1335,7 @@ class LiveOverlayService : Service() {
         if (!hudPrefs.contains(posKey("x"))) {
             val m = dp(HUD_MARGIN_DP)
             return when (SlengineSessionStore.state.value.settings.overlayStyle) {
-                OverlayStyle.KLASSISCH, OverlayStyle.INSEL, OverlayStyle.STRATEGE -> max(0, freeX - m) to min(freeY, m)
+                OverlayStyle.KLASSISCH, OverlayStyle.INSEL, OverlayStyle.STRATEGE, OverlayStyle.FROST -> max(0, freeX - m) to min(freeY, m)
                 OverlayStyle.UEBERTRAGUNG -> freeX to freeY
                 // The gap between the picks and the list of brawlers
                 OverlayStyle.FUGE -> min(freeX, (s.y * 0.762f).roundToInt()) to (freeY * 0.9f).roundToInt()
@@ -1376,7 +1376,6 @@ class LiveOverlayService : Service() {
                 } else savePosition()
             },
             onMoveAside = { moveAside() },
-            onNextStyle = { SlengineSessionStore.updateSettings { it.copy(overlayStyle = it.overlayStyle.next) } },
             onStyleChanged = { changeLook() },
             onToggleTapThrough = { SlengineSessionStore.updateSettings { it.copy(tapThrough = !it.tapThrough) } },
             onTouchModeChanged = { applyWindows() }
@@ -1690,7 +1689,7 @@ class LiveOverlayService : Service() {
             val nm = getSystemService(NotificationManager::class.java)
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Slengine Live",
+                "Slengine Frost Live",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = tx("Läuft, solange Live an ist", "Shown while Live is on")
@@ -1724,13 +1723,13 @@ class LiveOverlayService : Service() {
         lastNotifText = text
         val nm = getSystemService(NotificationManager::class.java) ?: return
         try {
-            nm.notify(NOTIF_ID, buildNotification("${com.slesdrafts.slengine.model.MapCatalog.shownName(snap.mapKey, snap.mapName)} · Slengine", text))
+            nm.notify(NOTIF_ID, buildNotification("${com.slesdrafts.slengine.model.MapCatalog.shownName(snap.mapKey, snap.mapName)} · Slengine Frost", text))
         } catch (_: SecurityException) {
         }
     }
 
     private fun buildNotification(
-        title: String = tx("Slengine Live läuft", "Slengine Live is on"),
+        title: String = tx("Slengine Frost Live läuft", "Slengine Frost Live is on"),
         text: String = tx("Öffne Brawl Stars und starte einen Draft", "Open Brawl Stars and start a draft")
     ): Notification {
         val openIntent = Intent(this, MainActivity::class.java)

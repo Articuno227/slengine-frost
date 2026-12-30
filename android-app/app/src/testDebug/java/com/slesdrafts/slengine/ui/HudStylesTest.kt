@@ -156,7 +156,7 @@ class HudStylesTest {
 
     private fun position(style: OverlayStyle, bmp: Bitmap, w: Int, h: Int) =
         when (style) {
-            OverlayStyle.INSEL, OverlayStyle.KLASSISCH, OverlayStyle.STRATEGE -> w - bmp.width - 24 to 24
+            OverlayStyle.INSEL, OverlayStyle.KLASSISCH, OverlayStyle.STRATEGE, OverlayStyle.FROST -> w - bmp.width - 24 to 24
             OverlayStyle.FUGE -> 608 to ((h - bmp.height) * .9f).toInt()
             OverlayStyle.KARTEN -> w - bmp.width - 24 to h - bmp.height - 24
             OverlayStyle.SOCKEL -> w - bmp.width - 24 to h - bmp.height
@@ -731,8 +731,24 @@ class HudStylesTest {
         assertEquals(1f, v.scale)
     }
 
+    @Test fun floatingMenuKeepsStyleAndUsesSecondButtonForLock() {
+        var locks = 0
+        val v = FloatingHudView(Robolectric.setupActivity(ComponentActivity::class.java), { _, _ -> }, { _, _ -> }, {}, {}, {}, {},
+            onToggleTapThrough = { locks++ })
+        val original = states[0].second.copy(account = null, settings = SlengineSettings(overlayStyle = OverlayStyle.KARTEN))
+        v.updateState(original)
+        tapAt(v, 100f, 60f)
+        assertTrue(v.styles.menuOpen)
+        // With no account/favourites, the menu is size, lock, minimize, stop.
+        // This hit previously cycled the overlay style.
+        tapAt(v, 98f, 172f)
+        assertEquals(1, locks)
+        assertEquals(OverlayStyle.KARTEN, v.state.settings.overlayStyle)
+        assertTrue(!v.styles.menuOpen)
+    }
+
     @Test fun pipCordUsesStationaryNonTouchableWindows() {
-        assertEquals(9, OverlayStyle.entries.size)
+        assertEquals(10, OverlayStyle.entries.size)
         val hud = view(OverlayStyle.PIP, states.first().second)
         val windows = mutableMapOf<View, WindowManager.LayoutParams>()
         val wm = object : WindowManager by (hud.context as ComponentActivity).windowManager {
@@ -1069,6 +1085,92 @@ class HudStylesTest {
         assertTrue("The team card must appear on the first render", !before.sameAs(shown))
         v.updateState(pending)
         assertTrue("The stale team card must disappear on the first render", !shown.sameAs(windows(v)))
+    }
+
+    @Test fun frostKeepsRankedSuggestionsVisibleWhenTeamPreviewChanges() {
+        assertEquals(OverlayStyle.FROST, OverlayStyle.of("frost"))
+        assertEquals(OverlayStyle.FROST, OverlayStyle.recommendedFor(393))
+        assertEquals(OverlayStyle.KLASSISCH, OverlayStyle.recommendedFor(600))
+        assertEquals(OverlayStyle.INSEL, OverlayStyle.of("insel"))
+        assertEquals(OverlayStyle.KLASSISCH, OverlayStyle.of(""))
+        assertEquals("hud_scale_frost", OverlayStyle.FROST.scaleKey)
+        val current = draft(1, 1).copy(myBlueSlot = 0)
+        val next = current.copy(redPicks = listOf("NAJIA", "BERRY"))
+        val recs = listOf("RICO", "LOU", "COLT").map {
+            com.slesdrafts.slengine.model.PickRecommendation(it, BrawlerCatalog.displayName(it), .57)
+        }
+        val eval = com.slesdrafts.slengine.model.SlengineEvaluation(current.mapKey, .5, .8, TeamColor.RED, recs, emptyList())
+        val ready = OverlayHudState(isLiveActive = true, snapshot = current, evaluation = eval,
+            settings = SlengineSettings(english = true, reduceMotion = true, overlayStyle = OverlayStyle.FROST))
+        val v = view(OverlayStyle.FROST, ready)
+        val initial = windows(v)
+        assertEquals(3, v.styles.model().moves.size)
+        val withTip = ready.copy(quickTeam = com.slesdrafts.slengine.engine.QuickTeam(current.changeSignature, next, listOf("MAX", "SANDY")))
+        assertEquals("NEXT · LOCAL", com.slesdrafts.slengine.service.teamTip(withTip)?.label)
+        v.updateState(withTip)
+        val shown = windows(v)
+        assertEquals(initial.width to initial.height, shown.width to shown.height)
+        assertTrue("The new advice must change the actual renderer", !initial.sameAs(shown))
+        val panelY = kotlin.math.ceil(initial.height * 88.0 / 200.0).toInt()
+        fun ranking(b: Bitmap) = Bitmap.createBitmap(b, 0, panelY, b.width, b.height - panelY)
+        assertTrue("Team preview must not erase or cover the current ranking", ranking(initial).sameAs(ranking(shown)))
+        v.updateState(ready)
+        assertTrue("Stale team preview must clear immediately", initial.sameAs(windows(v)))
+    }
+
+    @Test fun frostKeepsPersonalRankingAndConfirmedDoublePickCardSeparate() {
+        val board = draft(1, 2).copy(myBlueSlot = 1)
+        val recs = listOf("RICO" to "LOU", "COLT" to "SANDY", "BYRON" to "GUS").map {
+            com.slesdrafts.slengine.model.PickRecommendation(it.first, BrawlerCatalog.displayName(it.first), .57,
+                partnerKey = it.second, partnerName = BrawlerCatalog.displayName(it.second))
+        }
+        val evaluation = com.slesdrafts.slengine.model.SlengineEvaluation(board.mapKey, .5, .8, TeamColor.BLUE, recs, emptyList())
+        val s = OverlayHudState(isLiveActive = true, snapshot = board, evaluation = evaluation,
+            settings = SlengineSettings(english = true, reduceMotion = true, overlayStyle = OverlayStyle.FROST))
+        assertEquals("YOU + MATE", com.slesdrafts.slengine.service.teamTip(s)?.label)
+        val v = view(OverlayStyle.FROST, s)
+        val actual = windows(v)
+        assertEquals(3, v.styles.model().moves.size)
+        val pixels = IntArray(actual.width * actual.height)
+        actual.getPixels(pixels, 0, actual.width, 0, 0, actual.width, actual.height)
+        assertTrue("Confirmed duo is drawn in the visible Frost window", pixels.any { p ->
+            android.graphics.Color.alpha(p) > 180 && android.graphics.Color.red(p) > 140 &&
+                android.graphics.Color.green(p) > 190 && android.graphics.Color.blue(p) < 135 })
+        assertEquals(1, v.parts().size)
+        // A confirmed pair is never replaced with the old card over the ranking.
+        v.updateState(s.copy(isLiveActive = false))
+        val personal = windows(v)
+        val y = kotlin.math.ceil(actual.height * 88.0 / 200.0).toInt()
+        assertTrue(Bitmap.createBitmap(actual, 0, y, actual.width, actual.height - y).sameAs(
+            Bitmap.createBitmap(personal, 0, y, personal.width, personal.height - y)))
+    }
+
+    @Test fun frostDisplaysOnlyActualTopRankingReason() {
+        val board = draft(2, 2)
+        val top = com.slesdrafts.slengine.model.PickRecommendation("RICO", "Rico", .57)
+        val alternative = com.slesdrafts.slengine.model.PickRecommendation("LOU", "Lou", .55, reasons = listOf("Alternative reason"))
+        val evaluation = com.slesdrafts.slengine.model.SlengineEvaluation(board.mapKey, .5, .8, TeamColor.BLUE,
+            listOf(top, alternative), emptyList())
+        val plain = OverlayHudState(isLiveActive = true, snapshot = board, evaluation = evaluation,
+            settings = SlengineSettings(english = true, reduceMotion = true, overlayStyle = OverlayStyle.FROST))
+        val v = view(OverlayStyle.FROST, plain)
+        val noReason = windows(v)
+        assertEquals("", v.styles.model().top.reason)
+        val reasons = listOf(" ", "Strong on this map\nwith this team", "Other reason")
+        v.updateState(plain.copy(evaluation = evaluation.copy(picks = listOf(top.copy(reasons = reasons), alternative))))
+        assertEquals("Strong on this map with this team · Other reason", v.styles.model().top.reason)
+        val withReason = windows(v)
+        assertEquals(noReason.width to noReason.height, withReason.width to withReason.height)
+        val start = kotlin.math.floor(noReason.height * 127.0 / 200.0).toInt()
+        val end = kotlin.math.ceil(noReason.height * 144.0 / 200.0).toInt()
+        fun strip(b: Bitmap) = Bitmap.createBitmap(b, 0, start, b.width, end - start)
+        assertTrue("Actual server reason is rendered between ranked rows", !strip(noReason).sameAs(strip(withReason)))
+        fun above(b: Bitmap) = Bitmap.createBitmap(b, 0, 0, b.width, start)
+        fun below(b: Bitmap) = Bitmap.createBitmap(b, 0, end, b.width, b.height - end)
+        assertTrue("Reason must not change team advice or the top-ranked row", above(noReason).sameAs(above(withReason)))
+        assertTrue("Reason must not cover the other ranked rows", below(noReason).sameAs(below(withReason)))
+        v.updateState(plain)
+        assertTrue("An absent reason clears the reserved line", noReason.sameAs(windows(v)))
     }
 
     /** Every brawler under every mark: one that is lost would make its mark flicker, and another one must never take its place. */

@@ -83,6 +83,12 @@ internal class HudModel(
     val top get() = moves.first()
 }
 
+private const val FROST_WIDTH = 326f
+private const val FROST_HEIGHT = 200f
+
+// The HUD's normal text fitter safely ellipsizes long source strings; never paraphrase them.
+private fun String.singleFrostLine() = replace('\n', ' ').replace('\r', ' ').replace('\t', ' ').trim()
+
 /**
  * The selectable looks of the floating window besides the classic card. Everything is laid out in dp; [FloatingHudView]
  * scales the canvas. What a style shows comes from [HudModel], so all of them know every state of a draft.
@@ -164,7 +170,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
             return HudModel(HudModel.Mode.WAIT, title, sub, "", white, false, blueNow, emptyList(), null, busy)
         }
         if (ban) {
-            val moves = eval!!.bans.take(3).map { HudMove(it.key, it.displayName, null, null, tx("Ban", "Ban"), 0.0, red, null, emptyList(), it.reason.substringBefore(" · ")) }
+            val moves = eval!!.bans.take(3).map { HudMove(it.key, it.displayName, null, null, tx("Ban", "Ban"), 0.0, red, null, emptyList(), if (style == OverlayStyle.FROST) it.reason.split(" · ").map { it.singleFrostLine() }.filter { it.isNotBlank() }.distinct().take(2).joinToString(" · ") else it.reason.substringBefore(" · ")) }
             return HudModel(HudModel.Mode.BAN, tx("Ban-Phase", "Ban Phase"), "${snap!!.bans.size.coerceAtMost(6)}/6", tx("Ban-Phase", "Ban Phase"), red, false, blueNow, moves, null)
         }
         val enemy = eval!!.activeTeam == TeamColor.RED
@@ -177,7 +183,11 @@ internal class HudStyles(private val hud: FloatingHudView) {
             HudMove(
                 it.key, it.displayName, if (duo) it.partnerKey?.takeIf(String::isNotEmpty) else null, if (duo && !it.partnerKey.isNullOrEmpty()) it.partnerName else null,
                 g, v * 100, if (alt) (if (v <= -0.03) red else white) else if (enemy) red else if (g.startsWith("+")) green else if (g.startsWith("\u2212")) red else white,
-                if (enemy) 100 - it.winPercent else it.winPercent, it.replies, if (eval.poolMissed && !alt) hud.poolMissedText(eval) else hud.reason(it, !duo || it.partnerKey.isNullOrEmpty()),
+                if (enemy) 100 - it.winPercent else it.winPercent, it.replies,
+                // Frost explains only #1 of the CURRENT server ranking, never a local forecast.
+                if (style == OverlayStyle.FROST) {
+                    if (alt) "" else it.reasons.asSequence().map { reason -> reason.singleFrostLine() }.filter { reason -> reason.isNotBlank() }.distinct().take(2).joinToString(" · ")
+                } else if (eval.poolMissed && !alt) hud.poolMissedText(eval) else hud.reason(it, !duo || it.partnerKey.isNullOrEmpty()),
             )
         }
         val mate = !enemy && snap.myBlueSlot != null && !snap.isMyOwnPickTurn
@@ -213,6 +223,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
     val wholeScreen get() = style == OverlayStyle.SPIEL
 
     fun size(): Pair<Float, Float> = when (style) {
+        OverlayStyle.FROST -> FROST_WIDTH to FROST_HEIGHT
         OverlayStyle.PIP -> 154f to 88f
         OverlayStyle.SOCKEL -> 556f to blockH()
         OverlayStyle.INSEL -> 352f to blockH()
@@ -233,6 +244,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
 
     /** [w]×[h] = the whole area in dp (only "In game" needs it). */
     fun parts(w: Float, h: Float): List<RectF> = when (style) {
+        OverlayStyle.FROST -> listOf(RectF(0f, 0f, FROST_WIDTH, FROST_HEIGHT))
         OverlayStyle.PIP -> listOf(RectF(0f, 0f, 154f, 88f))
         OverlayStyle.SOCKEL -> blockW().let { listOf(RectF(it, barY(), 556f, blockH()), RectF(0f, 0f, it, blockH())) }
         OverlayStyle.INSEL -> blockW().let { listOf(RectF(it, barY(), 352f, barY() + barH()), RectF(0f, 0f, it, blockH())) }
@@ -276,6 +288,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
         hits.clear()
         menuAt = null
         when (style) {
+            OverlayStyle.FROST -> frost()
             OverlayStyle.PIP -> pip()
             OverlayStyle.SOCKEL, OverlayStyle.INSEL -> block()
             OverlayStyle.FUGE -> rail()
@@ -287,7 +300,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
         hud.motion.landing(canvas, 1f)
         // Every non-split look must show the same team recommendation as PiP.
         // Reuse its existing main window instead of covering new parts of the game.
-        if (style != OverlayStyle.PIP && style != OverlayStyle.SPIEL && !menuOpen && notice == null) {
+        if (style != OverlayStyle.PIP && style != OverlayStyle.SPIEL && style != OverlayStyle.FROST && !menuOpen && notice == null) {
             val tip = visibleTeamCard()
             val r = parts(w, h).firstOrNull()
             if (tip != null && r != null) {
@@ -297,6 +310,129 @@ internal class HudStyles(private val hud: FloatingHudView) {
                 dots(panel.right - 16f, panel.top + 9f)
             }
         }
+    }
+
+    // Frost keeps the advice in its own reserved area; it never paints over the ranked choices.
+    // All bounds are fixed so an asynchronous response cannot resize or relocate the window.
+    private val frostBounds = RectF(0f, 0f, FROST_WIDTH, FROST_HEIGHT)
+    private val frostAdvice = RectF(8f, 28f, FROST_WIDTH - 8f, 82f)
+    private val frostPanel = RectF(8f, 88f, FROST_WIDTH - 8f, FROST_HEIGHT - 8f)
+    private val frostInk = 0xff07111d.toInt()
+    private val frostSurface = 0xff102637.toInt()
+    private val frostLine = 0xff29465a.toInt()
+    private val frostAccent = 0xff81e5f7.toInt()
+    private val frostRows = Array(3) { i ->
+        // Reserve the reason line below #1 even when no reason is available.
+        val cy = 118f + 23f * i + if (i == 0) 0f else 14f
+        Pair(RectF(29f, cy - 10f, 49f, cy + 10f), RectF(51f, cy - 10f, 71f, cy + 10f))
+    }
+    private var frostTipState: com.slesdrafts.slengine.model.OverlayHudState? = null
+    private var frostCachedTip: TeamTip? = null
+    private fun frostTip(): TeamTip? {
+        val current = hud.state
+        if (frostTipState !== current) {
+            frostTipState = current
+            frostCachedTip = teamTip(current)
+        }
+        return frostCachedTip
+    }
+
+    private fun frost() {
+        if (menuOpen) return menu(frostBounds)
+        notice?.let { return drawNotice(frostBounds, it) }
+        val state = hud.state
+        val m = model()
+        val tip = frostTip()
+        val reliable = !state.readingMap && state.captureProblem == CaptureWatch.Problem.NONE && state.snapshot?.fitsOrder != false
+        val waiting = if (!reliable) hud.waiting() else null
+        box(frostBounds, 12f, frostInk, frostLine)
+        text("FROST", 12f, 14f, 13f, frostAccent)
+        val header = waiting?.first ?: m.title
+        text(header, FROST_WIDTH - 42f, 14f, 12.5f, if (reliable) m.tagColor else muted,
+            Paint.Align.RIGHT, FROST_WIDTH - 108f, .8f, bold)
+        dots(FROST_WIDTH - 22f, 14f)
+        if (reliable && tip != null) {
+            // The live local/next/confirmed card is immediate, independent of the ranked animation.
+            hud.drawTeamTip(c, tip, frostAdvice, 1f)
+        } else {
+            box(frostAdvice, 9f, frostSurface)
+            val own = reliable && m.mode == HudModel.Mode.PICK && !m.enemy && state.snapshot?.isMyOwnPickTurn == true
+            if (own) {
+                text(tx("DEIN PICK", "YOUR PICK"), 17f, 42f, 11f, frostAccent, face = bold)
+                val move = m.top
+                val name = if (move.partner != null) move.name + " + " + (move.partnerName ?: BrawlerCatalog.displayName(move.partner)) else move.name
+                nameKit(if (named) name else "", move.key, 17f, 62f, 18f, white, FROST_WIDTH - 34f, 17f)
+            } else {
+                val label = when {
+                    !reliable || m.mode == HudModel.Mode.WAIT -> waiting?.first ?: m.title
+                    m.mode == HudModel.Mode.DONE -> m.title
+                    m.mode == HudModel.Mode.BAN -> tx("Ban-Phase", "Ban Phase")
+                    else -> tx("Kein Team-Vorschlag verfügbar", "No team suggestion available")
+                }
+                text(label, 17f, 48f, 15f, white, room = FROST_WIDTH - 34f)
+                val detail = waiting?.second ?: m.sub
+                if (detail.isNotBlank()) text(detail, 17f, 68f, 11f, muted, room = FROST_WIDTH - 34f, face = bold)
+            }
+        }
+
+        box(frostPanel, 9f, frostSurface)
+        if (!reliable || m.mode == HudModel.Mode.WAIT) {
+            text(tx("Warte auf die Auswertung", "Waiting for evaluation"), 17f, 129f, 14f, muted,
+                room = FROST_WIDTH - 34f)
+            return
+        }
+        if (m.mode == HudModel.Mode.DONE) {
+            val blue = blueOf(m)
+            text(tx("Siegchance", "Win chance"), 17f, 102f, 11f, muted, face = bold)
+            text("$blue%", 17f, 125f, 22f, frostAccent, counts = true)
+            if (eloKnown()) eloGrid(RectF(100f, 95f, FROST_WIDTH - 14f, 152f), 12f)
+            if (hud.ownBuild() != null) build(RectF(17f, 151f, FROST_WIDTH - 16f, 176f), 20f)
+            return
+        }
+
+        val ranking = when {
+            m.mode == HudModel.Mode.BAN -> tx("Ban-Vorschläge", "Ban suggestions")
+            m.enemy -> tx("Gegner-Vorschläge", "Enemy suggestions")
+            state.snapshot?.isMyOwnPickTurn == true -> tx("Deine Vorschläge", "Your ranked suggestions")
+            else -> tx("Rangliste", "Ranked suggestions")
+        }
+        text(ranking, 17f, 98f, 10.5f, muted, room = FROST_WIDTH - 34f, face = bold)
+        // This line belongs to the first item of the labelled current ranking, not the advice panel.
+        // No explanation is drawn for local tips or forecasts; no reason is inferred from odds.
+        m.moves.firstOrNull()?.reason?.takeIf { it.isNotBlank() }?.let { reason ->
+            text(tx("Warum #1:", "Why #1:") + " " + reason, 29f, 136f, 11.5f, muted,
+                room = FROST_WIDTH - 45f, low = .9f, face = bold)
+        }
+        // Show the renderer's normal three ranked moves even while team advice is present.
+        // Names for a pair are explicit, without adding enemy-counter warnings or fabricated odds.
+        for (i in 0 until min(3, m.moves.size)) {
+            val move = m.moves[i]
+            val (first, second) = frostRows[i]
+            val cy = first.centerY()
+            text("#${i + 1}", 17f, cy, 11f, if (i == 0) frostAccent else muted,
+                Paint.Align.CENTER, room = 20f, face = bold)
+            frostPortrait(move.key, first)
+            move.partner?.let { frostPortrait(it, second) }
+            val x = if (move.partner == null) 54f else 76f
+            val name = if (move.partner != null) move.name + " + " + (move.partnerName ?: BrawlerCatalog.displayName(move.partner)) else move.name
+            if (i == 0 && m.mode == HudModel.Mode.PICK && state.snapshot?.isMyOwnPickTurn == true)
+                nameKit(if (named) name else "", move.key, x, cy, 13f, white, FROST_WIDTH - x - 58f, 13f, low = .75f)
+            else if (named) text(name, x, cy, 13f, white, room = FROST_WIDTH - x - 58f, low = .75f)
+            val gain = if (m.mode == HudModel.Mode.BAN) "" else move.gain
+            if (gain.isNotBlank()) text(gain, FROST_WIDTH - 16f, cy, 12f, move.color, Paint.Align.RIGHT, 46f, face = bold)
+        }
+    }
+
+    private fun frostPortrait(key: String, r: RectF) {
+        val ring = if (colors) hud.iconColor(BrawlerCatalog.canonicalKey(key)) else 0
+        if (figures) {
+            c.save()
+            c.clipRect(r)
+            val drawn = figure(key, r, tile = mix || colors)
+            c.restore()
+            if (drawn) return
+        }
+        icon(key, r, 5f, ring)
     }
 
     // Small helpers, all in dp.
@@ -560,7 +696,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
 
     // Shared contents
 
-    /** Buttons over [r]: only Power 11, favourites, next look, put aside, end Live. */
+    /** Buttons over [r]: filters, size, tap-through, minimize and end Live. Look selection stays in the app. */
     private fun menu(r: RectF, radius: Float = 10f) {
         box(r, radius, bg, line)
         hits.add(Hit(RectF(r)) {})
@@ -582,7 +718,6 @@ internal class HudStyles(private val hud: FloatingHudView) {
         if (s.account?.ownedP11Keys?.isNotEmpty() == true) list.add(Button(null, s.settings.onlyPower11, keepMenu(hud.actions.p11)))
         if (s.settings.favoriteBrawlerKeys.isNotEmpty()) list.add(Button(Glyph.Star, s.settings.onlyFavorites, keepMenu(hud.actions.favorites)))
         list.add(Button(Glyph.Grow, false, keepMenu { sizing = true; hud.invalidate() }))
-        list.add(Button(Glyph.Swap, false) { setMenu(false); hud.actions.nextStyle() })
         list.add(Button(Glyph.Lock, false) { setMenu(false); hud.actions.tapThrough() })
         list.add(Button(Glyph.Minus, false) { setMenu(false); hud.setMinimized(true) })
         list.add(Button(Glyph.Close, hud.closeArmed, keepMenu { hud.pressClose() }))
@@ -1602,7 +1737,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
 
     private fun tabs(m: HudModel): List<Tab> {
         val out = ArrayList<Tab>()
-        out.add(Tab(if (m.mode == HudModel.Mode.WAIT) "Slengine" else m.title, null))
+        out.add(Tab(if (m.mode == HudModel.Mode.WAIT) "Slengine Frost" else m.title, null))
         if (m.mode == HudModel.Mode.BAN) out.add(Tab(m.sub + " " + tx("Bans", "Bans"), null))
         val hover = hud.hovered()
         val grade = fresh

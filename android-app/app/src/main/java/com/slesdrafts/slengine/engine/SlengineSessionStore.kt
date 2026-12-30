@@ -669,9 +669,9 @@ object SlengineSessionStore {
                 val msg = e.message.orEmpty()
                 val text = when {
                     e is SlesdraftsApp.PausedException || SlesdraftsApp.isPaused ->
-                        tx("Slengine pausiert · neuer Versuch in 5 Min.", "Slengine paused · retrying in 5 min.")
-                    "403" in msg -> tx("Slengine lehnt gerade ab (403)", "Slengine refused the request (403)")
-                    else -> tx("Keine Verbindung zur Slengine", "No connection to the Slengine")
+                        tx("Slesdrafts pausiert · neuer Versuch in 5 Min.", "Slesdrafts paused · retrying in 5 min.")
+                    "403" in msg -> tx("Slesdrafts lehnt gerade ab (403)", "Slesdrafts refused the request (403)")
+                    else -> tx("Keine Verbindung zu Slesdrafts", "No connection to Slesdrafts")
                 }
                 _state.update { it.copy(isEvaluating = false, evaluationError = text) }
                 // By hand nothing asks again on its own, so the message would stay until the next tap.
@@ -721,7 +721,9 @@ object SlengineSessionStore {
 
     private fun loadSettings(): SlengineSettings {
         val prefs = appContext.getSharedPreferences("slengine_settings", Context.MODE_PRIVATE)
-        val raw = prefs.getString("json", null) ?: return SlengineSettings().withLanguage(SlesLang.deviceLanguage())
+        val raw = prefs.getString("json", null) ?: return SlengineSettings(
+            overlayStyle = com.slesdrafts.slengine.model.OverlayStyle.recommendedFor(appContext.resources.configuration.smallestScreenWidthDp)
+        ).withLanguage(SlesLang.deviceLanguage())
         return try {
             val o = JSONObject(raw)
             val favs = mutableListOf<String>()

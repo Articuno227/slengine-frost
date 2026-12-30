@@ -60,7 +60,6 @@ class FloatingHudView(
     private val onDragEnded: (totalDx: Float) -> Unit = {},
     /** "Move" on the notice about a covered pick, ban or map name. */
     private val onMoveAside: () -> Unit = {},
-    private val onNextStyle: () -> Unit = {},
     /** Another look was chosen: it has a place and size of its own. */
     private val onStyleChanged: () -> Unit = {},
     private val onToggleTapThrough: () -> Unit = {},
@@ -70,8 +69,8 @@ class FloatingHudView(
 
     // ── Selectable looks ([HudStyles]); the classic card is drawn in this class ──
 
-    internal class Actions(val p11: () -> Unit, val favorites: () -> Unit, val nextStyle: () -> Unit, val moveAside: () -> Unit, val tapThrough: () -> Unit)
-    internal val actions = Actions(onToggleP11, onToggleFav, onNextStyle, onMoveAside, onToggleTapThrough)
+    internal class Actions(val p11: () -> Unit, val favorites: () -> Unit, val moveAside: () -> Unit, val tapThrough: () -> Unit)
+    internal val actions = Actions(onToggleP11, onToggleFav, onMoveAside, onToggleTapThrough)
     internal val prefs = context.getSharedPreferences("slengine_hud", Context.MODE_PRIVATE)
     internal val styles by lazy { HudStyles(this) }
     internal val pip = PipGuide(this)
@@ -305,7 +304,7 @@ class FloatingHudView(
         val calculating = snap != null && mapName != null && state.evaluationError == null
         val paused = com.slesdrafts.slengine.engine.SlesdraftsApp.isPaused
         val title = when {
-            paused -> if (eng) L("Slengine paused") else "Slengine pausiert"
+            paused -> if (eng) L("Slesdrafts paused") else "Slesdrafts pausiert"
             state.evaluationError != null && mapName != null -> mapName
             calculating -> if (eng) L("$mapName · Calculating …") else "$mapName · Rechne …"
             state.captureProblem == CaptureWatch.Problem.BLACK -> tx("Android zeigt nur Schwarz", "Android shows only black")
@@ -830,8 +829,8 @@ class FloatingHudView(
     /** For TalkBack: the notice, else the best move. */
     private fun spokenSummary(): String {
         state.notice?.let { return noticeTitle(it) }
-        val top = state.evaluation?.picks?.firstOrNull()?.displayName ?: return "Slengine"
-        return "Slengine · $top"
+        val top = state.evaluation?.picks?.firstOrNull()?.displayName ?: return "Slengine Frost"
+        return "Slengine Frost · $top"
     }
 
     /** White pill button; returns its left edge. */
@@ -1150,7 +1149,7 @@ class FloatingHudView(
             textPaint.textAlign = Paint.Align.LEFT
             textPaint.color = cWhite
             textPaint.textSize = dp(13f)
-            say(canvas, ellipsize(if (closeArmed) tx("Nochmal tippen beendet Live", "Tap again to stop Live") else "Slengine Live", rx - lx - dp(6f)), lx, pad + dp(17f), textPaint)
+            say(canvas, ellipsize(if (closeArmed) tx("Nochmal tippen beendet Live", "Tap again to stop Live") else "Slengine Frost Live", rx - lx - dp(6f)), lx, pad + dp(17f), textPaint)
         }
 
         // Winrate progress bar across bottom of header

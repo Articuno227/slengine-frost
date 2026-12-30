@@ -54,8 +54,11 @@ class MirrorRelayServerTest {
         val viewer = String(get("/").second)
         assertTrue(viewer.contains("Warte auf Handy-Bildschirmübertragung"))
         assertFalse("no iPad wording", viewer.contains("iPad"))
-        assertTrue(String(get("/obs").second).contains("SLENGINE · LIVE"))
-        assertTrue(get("/manifest.webmanifest").first.contains("application/manifest+json"))
+        assertTrue(String(get("/obs").second).contains("SLENGINE FROST · LIVE"))
+        assertTrue(viewer.contains("Slengine Frost · Brawl Stars Live"))
+        val (manifestHeader, manifestBody) = get("/manifest.webmanifest")
+        assertTrue(manifestHeader.contains("application/manifest+json"))
+        assertTrue(String(manifestBody).contains("Slengine Frost Live Stream"))
     }
 
     @Test
@@ -66,6 +69,7 @@ class MirrorRelayServerTest {
         assertTrue(String(bat).contains("set \"URL=http://handy.example:47822/obs\""))
         assertTrue(String(bat).contains("--app=\"%URL%\""))
         val html = String(get("/Slengine-Live.html").second)
+        assertTrue(html.contains("<title>Slengine Frost Live</title>"))
         assertTrue(html.contains("const BASE = 'http://handy.example:47822';"))
         // Without a Host header the phone's Wi-Fi address is the only way back.
         assertTrue(String(get("/Slengine-Live.bat", host = null).second).contains("http://192.168.1.23:"))

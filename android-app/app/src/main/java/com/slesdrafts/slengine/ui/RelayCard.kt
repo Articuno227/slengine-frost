@@ -78,7 +78,7 @@ fun RelayCard() {
     fun copy(suffix: String) {
         val u = NetworkAddresses.streamUrl() ?: return
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("Slengine Live", u + suffix))
+        cm.setPrimaryClip(ClipData.newPlainText("Slengine Frost Live", u + suffix))
         copied = suffix
     }
 

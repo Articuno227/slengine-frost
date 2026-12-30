@@ -165,7 +165,7 @@ jobs:
             echo 'Signed with the configured Android key.' > notes.txt
           else
             export KEY_PASS="$(openssl rand -hex 24)"
-            keytool -genkeypair -keystore "$key" -alias preview -storetype PKCS12 -storepass:env KEY_PASS -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=DraftCue Test"
+            keytool -genkeypair -keystore "$key" -alias preview -storetype PKCS12 -storepass:env KEY_PASS -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=Slengine Frost Test"
             echo 'One-time private test key. A subsequent build signed with another key requires reinstalling this preview.' > notes.txt
           fi
           "$signer" sign --ks "$key" --ks-pass env:KEY_PASS --out SlengineFrost.apk android-app/app/build/outputs/apk/release/app-release.apk
@@ -187,7 +187,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "draftcue-check-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" SlengineFrost.apk --draft --target "$GITHUB_SHA" --title "Slengine Frost · test $GITHUB_RUN_NUMBER" --notes-file notes.txt
+          version_name=$(tr -d "\r\n" < android-app/version-name.txt)
+          gh release create "draftcue-check-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" SlengineFrost.apk --draft --target "$GITHUB_SHA" --title "Slengine Frost $version_name · test $GITHUB_RUN_NUMBER" --notes-file notes.txt
 
   build-apk:
     if: "!github.event.repository.fork || vars.ALLOW_ANDROID_DISTRIBUTION == 'true'"
@@ -272,7 +273,8 @@ jobs:
           # The app compares this file with its own version and offers the update.
           # Sum and size: a half loaded or mixed up file is never installed. Time: devices update by themselves within a day.
           # Emergency stop for a bad version: delete android.json from the release, then no app finds it any more.
-          echo "{\"code\":${{ github.run_number }},\"name\":\"1.1.${{ github.run_number }}\",\"sha256\":\"$(sha256sum Slengine.apk | cut -d' ' -f1)\",\"size\":$(stat -c %s Slengine.apk),\"time\":$(date +%s),\"news\":$(cat android-app/app/src/main/assets/neu.json)}" > android.json
+          version_name=$(tr -d "\r\n" < android-app/version-name.txt)
+          echo "{\"code\":${{ github.run_number }},\"name\":\"$version_name\",\"sha256\":\"$(sha256sum Slengine.apk | cut -d' ' -f1)\",\"size\":$(stat -c %s Slengine.apk),\"time\":$(date +%s),\"news\":$(cat android-app/app/src/main/assets/neu.json)}" > android.json
           python3 -m json.tool android.json
           ls -lh Slengine.apk
 

@@ -7,8 +7,8 @@ internal enum class PhoneFamily(val de: String, val en: String) {
         "In the app info, set the battery to “Unrestricted”. If that is not enough, turn off priority mode in Game Booster."
     ),
     Xiaomi(
-        "In der App-Info Autostart einschalten, beim Akku keine Beschränkungen wählen und Pop-ups im Hintergrund erlauben. Räumt Game Turbo beim Spielstart auf, Slengine dort als Ausnahme eintragen.",
-        "In the app info, turn on autostart, choose no battery restrictions and allow pop-ups in the background. If Game Turbo cleans up when a game starts, add Slengine as an exception there."
+        "In der App-Info Autostart einschalten, beim Akku keine Beschränkungen wählen und Pop-ups im Hintergrund erlauben. Räumt Game Turbo beim Spielstart auf, Slengine Frost dort als Ausnahme eintragen.",
+        "In the app info, turn on autostart, choose no battery restrictions and allow pop-ups in the background. If Game Turbo cleans up when a game starts, add Slengine Frost as an exception there."
     ),
     Oppo(
         "In der App-Info beim Akkuverbrauch Hintergrundaktivität und Autostart erlauben. Hilft das nicht, den Pro-Gamer-Modus ausschalten.",
@@ -19,8 +19,8 @@ internal enum class PhoneFamily(val de: String, val en: String) {
         "In the app info, allow high background battery use and turn on autostart in iManager."
     ),
     Huawei(
-        "In den Akku-Einstellungen beim App-Start Slengine von Hand verwalten und alle drei Schalter einschalten.",
-        "In the battery settings under app launch, manage Slengine manually and turn on all three switches."
+        "In den Akku-Einstellungen beim App-Start Slengine Frost von Hand verwalten und alle drei Schalter einschalten.",
+        "In the battery settings under app launch, manage Slengine Frost manually and turn on all three switches."
     ),
     Other(
         "In der App-Info unter Akku auf „Nicht eingeschränkt“ stellen.",
