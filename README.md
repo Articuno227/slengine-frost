@@ -12,7 +12,7 @@ An independent, unofficial Android fork of [Slengine](https://github.com/Slesta2
 
 ## Status
 
-**1.4:** development candidate; testing pending. 1.3 was an unpublished owner preview. No public APK yet.
+**1.4:** private owner preview, no public APK yet. The 1.5 private candidate adds compact per-pick explanations, conditional teammate advice, confirmed swaps, and local comfort editing from history.
 
 [Development notes](DEVELOPMENT.md) · [Ranked data](DATA.md) · [Upstream-ready recognition patch](https://github.com/Articuno227/slengine-frost/tree/upstream/vision-performance)
 

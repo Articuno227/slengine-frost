@@ -540,6 +540,8 @@ internal class HudStyles(private val hud: FloatingHudView) {
             val own = columns.own
             val teammate = columns.teammates
             val unknown = columns.unknown
+            val teammateLabel = if (teammate?.timing == AdviceTiming.NEXT || columns.conditionalTeammate)
+                tx("Nächster Team-Pick", "Next teammate pick") else tx("Mate-Pick", "Teammate pick")
             val fullRoom = FROST_WIDTH - 34f
             // Full-width advice when only one role actually has a candidate; never invent an empty slot.
             when {
@@ -547,13 +549,13 @@ internal class HudStyles(private val hud: FloatingHudView) {
                     rule(FROST_WIDTH / 2f, frostAdvice.top + 4f, 64f)
                     val room = FROST_WIDTH / 2f - 25f
                     adviceColumn(own, tx("Dein Pick", "Your pick"), 17f, room)
-                    adviceColumn(teammate, tx("Mate-Pick", "Teammate pick"), FROST_WIDTH / 2f + 9f, room)
+                    adviceColumn(teammate, teammateLabel, FROST_WIDTH / 2f + 9f, room)
                 }
                 own != null -> adviceColumn(own, tx("Dein Pick", "Your pick"), 17f, fullRoom)
-                teammate != null -> adviceColumn(teammate, tx("Mate-Pick", "Teammate pick"), 17f, fullRoom)
+                teammate != null -> adviceColumn(teammate, teammateLabel, 17f, fullRoom)
                 unknown != null -> adviceColumn(unknown, tx("Dein Platz ist unbekannt", "Your slot is unknown"), 17f, fullRoom)
                 columns.conditionalTeammate && columns.conditionalUnavailable != null -> {
-                    text(tx("Mate-Pick", "Teammate pick"), 17f, 40f, 10.5f, muted, room = fullRoom, face = bold)
+                    text(teammateLabel, 17f, 34.5f, 10.5f, muted, room = fullRoom, face = bold)
                     val reason = columns.conditionalUnavailable
                     text(tx(reason.de, reason.en), 17f, 57f, 13f, muted, room = fullRoom, face = bold)
                 }

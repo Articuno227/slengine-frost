@@ -71,6 +71,16 @@ The private 1.3 preview passed [CI](https://github.com/Articuno227/slengine-fros
 - **Release policy:** written permission from Slesta was provided on 30 December 2026, subject to his conditions. Separate package/signature, Frost-only release/update source, attribution, no additional server load or tracking, no monetization, and manual phone testing before publishing the exact verified APK. The user must approve public promotion separately.
 - **Validation:** isolated local graphics JVM 5/5 and network/core JVM harness passed on the experimental branch with narrow desktop stubs as needed. The first integrated Android test-only lane passed 104/104 with zero failures or skipped (run 52756732640), before the server-contract changes. Seven separate local JVM checks for the header and limits passed. The final integrated test-only lane and real-device installation, update, rendering, full draft, latency and performance are still to be verified. No APK has been assembled or released from this snapshot.
 
+## 1.5 private candidate (awaiting CI and phone testing)
+
+- Active Frost overlay uses 326 × 168 dp (16% less area). Each of the three current ranked recommendations shows its own first positive server reason when supplied; no reason is invented, no extra API call is made, and a duo's reason belongs to the pair.
+- During an opponent turn, conditional advice for a known upcoming teammate uses the valid local table on the confirmed board, only if the candidate stays available. Observed forecast/server advice takes precedence.
+- Physical ally assignments are tracked separately from chronological picks; verified swaps update the player's local build without reevaluating the unchanged roster.
+- Settings has a dedicated Overlay behavior destination; Tap through defaults on, explicit existing values are retained, and the window lock remains available. Permission setup keeps Continue reachable and offers optional installation access.
+- History portraits allow editing local comfort preferences without reevaluating previous drafts.
+- Astra's local-performance branch adds three optimizations: exact-pixel/scale grid reuse, indexed portrait matching and fewer redundant mark projections/redraws. Reported desktop JVM p50: pick matching 0.890 → 0.354 ms (2.51×), ban matching 6.526 → 3.757 ms (1.74×), changed request on the unchanged grid 15.945 → 0.407 ms (39.16×). First frame 52.566 → 49.571 ms; repeated analysis 5.658 → 5.740 ms; no proven gain when pixels changed. 26/26 separate local tests, 102 identical frame analyses and 2,400 identical draw sequences were reported; actual phone FPS/response remains unmeasured. No new API calls.
+- Recovery tests: 50 targeted local JVM advice tests, 54 swap/recognition tests, 9 permission-state and default-setting tests and 4 comfort/explanation tests passed in separate desktop harnesses. Full Android compilation, renderer regressions and real-device performance are pending. No public APK is authorized; the candidate requires CI and a complete real-phone test before promotion.
+
 ## Quick start
 
 Requires **Android 8 or later**. The unchanged package ID, `io.github.articuno227.draftcue`, allows the original Slengine and the test fork to remain installed separately.
