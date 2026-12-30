@@ -6,7 +6,7 @@ package com.slesdrafts.slengine.relay
  * `Slengine-Live.html` is a downloaded local file whose tab shows only its file name.
  */
 internal object RelayPages {
-    val MANIFEST: String = "{\"name\":\"Slengine Live Stream\",\"short_name\":\"Slengine\",\"start_url\":\"/\",\"display\":\"standalone\",\"background_color\":\"#000000\",\"theme_color\":\"#000000\"}"
+    val MANIFEST: String = "{\"name\":\"Slengine Frost Live Stream\",\"short_name\":\"Slengine Frost\",\"start_url\":\"/\",\"display\":\"standalone\",\"background_color\":\"#000000\",\"theme_color\":\"#000000\"}"
 
     fun viewer(): String = VIEWER
 
@@ -54,7 +54,7 @@ internal object RelayPages {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Slengine Live</title>
+  <title>Slengine Frost Live</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { width: 100%; height: 100%; background: #000; color: #fafafa; font-family: -apple-system, BlinkMacSystemFont, Inter, sans-serif; overflow: hidden; }
@@ -71,9 +71,9 @@ internal object RelayPages {
 </head>
 <body>
   <div id="wrap" ondblclick="toggleFS()">
-    <img id="feed" alt="Slengine Live" />
+    <img id="feed" alt="Slengine Frost Live" />
     <div id="wait">
-      <div class="badge">SLENGINE · LIVE</div>
+      <div class="badge">SLENGINE FROST · LIVE</div>
       <div class="title">Warte auf Handy-Stream …</div>
       <div class="sub">Doppelklick oder F für Vollbild · Keine IP in der Adressleiste.</div>
     </div>
@@ -120,7 +120,7 @@ internal object RelayPages {
 <html lang="de">
 <head>
   <meta charset="utf-8" />
-  <title>Slengine Live</title>
+  <title>Slengine Frost Live</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { width: 100%; height: 100%; background: #000; color: #fafafa; font-family: -apple-system, BlinkMacSystemFont, Inter, sans-serif; overflow: hidden; }
@@ -135,9 +135,9 @@ internal object RelayPages {
 </head>
 <body>
   <div id="wrap" ondblclick="toggleFS()">
-    <img id="f" alt="Slengine Live" />
+    <img id="f" alt="Slengine Frost Live" />
     <div id="wait">
-      <div class="badge">SLENGINE · LIVE</div>
+      <div class="badge">SLENGINE FROST · LIVE</div>
       <div class="sub">Warte auf Handy-Bildschirmübertragung …</div>
     </div>
   </div>
@@ -177,7 +177,7 @@ internal object RelayPages {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <title>Slengine · Brawl Stars Live</title>
+  <title>Slengine Frost · Brawl Stars Live</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { width: 100%; height: 100%; background: #000; color: #fafafa; font-family: -apple-system, BlinkMacSystemFont, Inter, sans-serif; overflow: hidden; }
@@ -207,11 +207,11 @@ internal object RelayPages {
 </head>
 <body>
   <div id="wrap" ondblclick="toggleFS()">
-    <img id="feed" alt="Slengine Live Stream" />
+    <img id="feed" alt="Slengine Frost Live Stream" />
     <div id="wait">
-      <div class="badge">SLENGINE · LIVE RELAY</div>
+      <div class="badge">SLENGINE FROST · LIVE RELAY</div>
       <div class="title">Warte auf Handy-Bildschirmübertragung …</div>
-      <div class="sub">Tippe in Slengine auf deinem Handy auf <b>„Live starten“</b> und wechsle zu Brawl Stars.</div>
+      <div class="sub">Tippe in Slengine Frost auf deinem Handy auf <b>„Live starten“</b> und wechsle zu Brawl Stars.</div>
       <div class="tip">Keine IP in Chrome sichtbar? Klicke unten auf <b>„App-Fenster ohne Leiste (.bat)“</b> (öffnet ein sauberes Fenster ohne Adressleiste für Discord) oder auf <b>„Vollbild“</b> (F11).</div>
     </div>
   </div>
@@ -265,7 +265,7 @@ internal object RelayPages {
       }
       w.document.open();
       w.document.write(
-        '<!doctype html><html><head><meta charset="utf-8"><title>Slengine Live</title>' +
+        '<!doctype html><html><head><meta charset="utf-8"><title>Slengine Frost Live</title>' +
         '<style>html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden}img{width:100vw;height:100vh;object-fit:contain;display:block}</style>' +
         '</head><body><img id="f" src="' + origin + '/stream?t=' + Date.now() + '"/>' +
         '<script>const f=document.getElementById("f");f.onerror=()=>setTimeout(()=>{f.src="' + origin + '/stream?t="+Date.now()},800);<\/script></body></html>'

@@ -152,7 +152,7 @@ class MainScreenShotTest {
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun popupRight() = update("popup-recht", com.slesdrafts.slengine.update.AppUpdate("1.1.140", 18, com.slesdrafts.slengine.update.AppUpdate.Step.RIGHT, popup = true), "Später")
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun popupLoads() = update("popup-laden", com.slesdrafts.slengine.update.AppUpdate("1.1.140", 18, com.slesdrafts.slengine.update.AppUpdate.Step.LOADING, 43, popup = true), "43 %")
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun popupInstalls() = update("popup-install", com.slesdrafts.slengine.update.AppUpdate("1.1.140", 18, com.slesdrafts.slengine.update.AppUpdate.Step.INSTALLING, 100, popup = true), "Fast fertig")
-    @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun popupDone() = update("popup-fertig", com.slesdrafts.slengine.update.AppUpdate("1.1.140", 0, com.slesdrafts.slengine.update.AppUpdate.Step.DONE, popup = true), "Slengine ist aktuell")
+    @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun popupDone() = update("popup-fertig", com.slesdrafts.slengine.update.AppUpdate("1.1.140", 0, com.slesdrafts.slengine.update.AppUpdate.Step.DONE, popup = true), "Slengine Frost ist aktuell")
     @Test @Config(qualifiers = "w800dp-h360dp-land-xhdpi") fun popupSideways() = update("popup-quer", com.slesdrafts.slengine.update.AppUpdate("1.1.140", 18, popup = true), "Jetzt aktualisieren")
     @Test fun noPopupOverADraft() {
         val u = com.slesdrafts.slengine.update.AppUpdate("1.1.140", 18, popup = true)
@@ -168,16 +168,25 @@ class MainScreenShotTest {
     @Test @Config(qualifiers = "w1280dp-h800dp-land-hdpi") fun tabletWideStart() = shot("tablet-quer-start", OverlayHudState(), "Live starten", tab = Tab.Live)
     @Test @Config(qualifiers = "w1280dp-h800dp-land-hdpi") fun tabletWideSettings() = shot("tablet-quer-einst", OverlayHudState(account = account), "Einstellungen", tab = Tab.Settings)
     @Test @Config(qualifiers = "w1280dp-h800dp-land-hdpi") fun tabletWideOverlay() = shot("tablet-quer-overlay", OverlayHudState(), "Verhalten", tab = Tab.Overlay)
-    /** The label stands under exactly one look: Island on phones, also held sideways, Classic on tablets. */
-    private fun recommended(name: String, style: String, other: String) {
-        language("it") { shot(name, OverlayHudState(settings = SlengineSettings().withLanguage("it")), "Consigliato", tab = Tab.Overlay) }
+    /** The label stands under exactly one look: Frost on phones, Classic on tablets. */
+    private fun recommended(name: String, style: String, other: String, lastRow: Boolean = false) {
+        language("it") {
+            if (!lastRow) shot(name, OverlayHudState(settings = SlengineSettings().withLanguage("it")), "Consigliato", tab = Tab.Overlay)
+            else {
+                val s = SlengineSettings().withLanguage("it")
+                rule.setContent { SlengineTheme(s.english, s.language) { MainContent(OverlayHudState(settings = s), true, null, MainActions(), initialTab = Tab.Overlay) } }
+                rule.onAllNodes(hasScrollToIndexAction())[0].performScrollToIndex(6)
+                rule.waitForIdle()
+                picture(name)
+            }
+        }
         val tag = rule.onAllNodesWithText("Consigliato", substring = true).fetchSemanticsNodes()
         assertEquals(1, tag.size)
         val text = tag.single().config.toString()
         assertTrue(text, text.contains(style) && !text.contains(other))
     }
-    @Test @Config(qualifiers = "sw400dp-w400dp-h1500dp-xhdpi") fun recommendedPhone() = recommended("stile-telefono", "Isola", "Classico")
-    @Test @Config(qualifiers = "sw800dp-w800dp-h1500dp-hdpi") fun recommendedTablet() = recommended("stile-tablet", "Classico", "Isola")
+    @Test @Config(qualifiers = "sw400dp-w400dp-h1500dp-xhdpi") fun recommendedPhone() = recommended("stile-telefono", "Frost", "Classico", lastRow = true)
+    @Test @Config(qualifiers = "sw800dp-w800dp-h1500dp-hdpi") fun recommendedTablet() = recommended("stile-tablet", "Classico", "Frost")
 
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun largeOverlayControls() = language("it") {
         val s = SlengineSettings(overlayStyle = OverlayStyle.SOCKEL, reduceMotion = true).withLanguage("it")
@@ -234,7 +243,7 @@ class MainScreenShotTest {
         rule.onNodeWithText("Avvia live").assertIsDisplayed()
         rule.onNodeWithText("Recenti").assertIsDisplayed()
         rule.onNodeWithText("Opzioni").assertIsDisplayed()
-        rule.onNodeWithText("Team pick").assertIsSelected().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        rule.onNodeWithText("Pick del team").assertIsSelected().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         rule.onNodeWithText("Fase ban").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         rule.onNodeWithText("Il tuo pick").performClick()
         rule.onNodeWithText("Il tuo pick").assertIsSelected().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
@@ -466,6 +475,14 @@ class MainScreenShotTest {
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun languageSheet() = shot("sprache", OverlayHudState(), "Українська", Panel.Language, tab = Tab.Settings)
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun manualPage() = draft(2, 2).let { shot("hand", OverlayHudState(snapshot = it, evaluation = eval("pick", it), pickHistory = history.take(4)), "Von Hand") }
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun overlayClassic() = overlay(OverlayStyle.KLASSISCH)
+    @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun frostPreviewShowsSelectableStyle() = language("en") {
+        val settings = SlengineSettings(english = true, reduceMotion = true, overlayStyle = OverlayStyle.FROST)
+        rule.setContent { SlengineTheme(true, "en") { MainContent(OverlayHudState(settings = settings), true, null, MainActions()) } }
+        rule.onNodeWithContentDescription("Overlay preview: Frost").assertIsDisplayed()
+        rule.onNodeWithText("Team pick").assertIsSelected()
+        rule.onNodeWithText("Team pick example · not live data").assertIsDisplayed()
+    }
+
     /** The whole page at once, every picture and option on it. */
     /** Any state in any order on the start page: nothing may end the app. */
     private fun chaos(seed: Int, manual: Boolean) {
@@ -571,7 +588,7 @@ class MainScreenShotTest {
             SlesLang.set(l); lang = l; rule.waitForIdle()
             rule.onAllNodesWithText(com.slesdrafts.slengine.model.tx("Weiter", "Continue")).onLast().performClick()
             assertEquals("nothing without the tick", accepted, left)
-            rule.onAllNodesWithText(com.slesdrafts.slengine.model.tx("Ich habe das gelesen und nutze Slengine auf eigene Gefahr.", "I have read this and use Slengine at my own risk.")).onLast().performClick()
+            rule.onAllNodesWithText(com.slesdrafts.slengine.model.tx("Ich habe das gelesen und nutze Slengine Frost auf eigene Gefahr.", "I have read this and use Slengine Frost at my own risk.")).onLast().performClick()
             rule.onAllNodesWithText(com.slesdrafts.slengine.model.tx("Weiter", "Continue")).onLast().performClick()
             rule.onAllNodesWithText(com.slesdrafts.slengine.model.tx("App schließen", "Close app")).onLast().performClick()
             rule.waitForIdle()

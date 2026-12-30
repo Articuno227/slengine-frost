@@ -1,0 +1,9 @@
+refs=1745
+round 0 done
+round 2 done
+round 4 done
+round 6 done
+round 8 done
+exact crop vectors=3400; all matched frames=714; fixtures=17
+Fresh analyzer n=170 baseline p50=36.509ms p95=75.140ms candidate p50=29.462ms p95=65.460ms x50=1.239 x95=1.148
+Cached analyzer n=340 baseline p50=7.836ms p95=24.078ms candidate p50=2.683ms p95=23.397ms x50=2.920 x95=1.029

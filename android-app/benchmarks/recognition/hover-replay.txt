@@ -1,0 +1,1 @@
+Same-draft changed-hover sequence (4 real fixtures, not recorded lock transitions) checks=280 n=200; p50 14.002548 -> 8.049581 ms x=1.7395374989083283; p95 34.030052 -> 26.130917 ms x=1.3022907692064536

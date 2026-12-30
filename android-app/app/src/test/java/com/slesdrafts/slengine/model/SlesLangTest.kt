@@ -60,6 +60,18 @@ class SlesLangTest {
         }
     }
 
+    @Test fun frostBrandingRetainsTranslationsAndNamesUpstreamServer() {
+        SlesLang.set("uk")
+        assertEquals("Я це прочитав(-ла) і користуюся Slengine Frost на власний ризик.",
+            L("I have read this and use Slengine Frost at my own risk."))
+        assertEquals("Кольори шпалер (Material You)", L("Wallpaper colors (Material You)"))
+        assertEquals("Slengine Frost Live увімкнено", L("Slengine Frost Live is on"))
+        val refused = L("Slesdrafts refused the request (403)")
+        assertTrue(refused.contains("Slesdrafts") && refused.contains("403") && !refused.contains("Slengine Frost"))
+        SlesLang.set("ar")
+        assertTrue(L("Slengine Frost is an unofficial fan project. Supercell has not allowed or approved this app.").contains("Slengine Frost"))
+    }
+
     @Test fun settingsKeepOldEnglishSwitch() {
         assertEquals("de", SlengineSettings().language)
         assertEquals("en", SlengineSettings(english = true).language)

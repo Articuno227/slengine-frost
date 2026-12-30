@@ -149,7 +149,7 @@ fun MePage(
     val settings = state.settings
     Page {
         if (account == null) {
-            item("title") { PageTitle(t("Dein Profil", "Your profile"), t("Mit deinem Spieler-Tag schlägt die Slengine auf Wunsch nur vor, was du wirklich spielst.", "With your player tag, Slengine can suggest only what you really play.")) }
+            item("title") { PageTitle(t("Dein Profil", "Your profile"), t("Mit deinem Spieler-Tag schlägt Slengine Frost auf Wunsch nur vor, was du wirklich spielst.", "With your player tag, Slengine Frost can suggest only what you really play.")) }
             item("connect") { ConnectForm(onConnect) }
         } else {
             item("title") { ProfileHead(account, onRefresh) }
@@ -339,6 +339,19 @@ private fun Stat(label: String, value: String, modifier: Modifier) {
 }
 
 @Composable
+internal fun WallpaperAccentSetting() {
+    val appearance = LocalFrostAppearance.current
+    if (appearance.supported) {
+        SwitchRow(
+            t("Hintergrundfarben (Material You)", "Wallpaper colors (Material You)"),
+            t("Akzent der App folgt dem Hintergrund. Overlay und Teamfarben bleiben gleich.", "App accent follows the wallpaper. Overlay and team colors stay the same."),
+            appearance.wallpaperAccent, onChange = appearance.onWallpaperAccent
+        )
+        Hairline()
+    }
+}
+
+@Composable
 fun SettingsPage(
     state: OverlayHudState, onUpdate: ((SlengineSettings) -> SlengineSettings) -> Unit, onOpenUrl: (String) -> Unit, onStart: () -> Unit,
     reminderAllowed: Boolean, onReminder: (Boolean) -> Unit,
@@ -368,7 +381,7 @@ fun SettingsPage(
                         GroupTitle(t("An Live erinnern", "Remind me about Live"))
                         Text(
                             if (settings.liveReminder && !reminderAllowed) t("Erlaube dafür in Android „Über anderen Apps einblenden“ und „Nutzungsdatenzugriff“.", "For this, allow “Display over other apps” and “Usage access” in Android.")
-                            else t("Hinweis über Brawl Stars, wenn Live aus ist. Slengine fragt nur Android, welche App offen ist.", "A notice over Brawl Stars when Live is off. Slengine only asks Android which app is open."),
+                            else t("Hinweis über Brawl Stars, wenn Live aus ist. Slengine Frost fragt nur Android, welche App offen ist.", "A notice over Brawl Stars when Live is off. Slengine Frost only asks Android which app is open."),
                             color = SlesColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp
                         )
                     }
@@ -393,6 +406,7 @@ fun SettingsPage(
                     Toggle(settings.autoUpdate)
                 }
                 Hairline()
+                WallpaperAccentSetting()
                 // The button for it is on the start page.
                 val new = state.update != null && !state.isLiveActive
                 LinkRow("Version ${SlesdraftsApp.versionName}", if (new) t("Neue Version da", "New version available") else "GitHub") { if (new) onStart() else onOpenUrl(AppUpdater.PAGE) }
@@ -420,7 +434,7 @@ fun SettingsPage(
                     var copied by remember { mutableStateOf(false) }
                     Text(if (copied) t("Kopiert", "Copied") else t("Fehlerbericht kopieren", "Copy error report"), fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().clickable {
                         val clip = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        clip.setPrimaryClip(android.content.ClipData.newPlainText("Slengine", com.slesdrafts.slengine.service.LiveReport.text(state)))
+                        clip.setPrimaryClip(android.content.ClipData.newPlainText("Slengine Frost", com.slesdrafts.slengine.service.LiveReport.text(state)))
                         copied = true
                     }.padding(vertical = 12.dp))
                     Hairline()

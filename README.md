@@ -17,12 +17,34 @@ Frost helps players make the most of the short window when a teammate is about t
 - **Local recommendations:** when sufficiently recent local data is available, Frost can provide provisional advice before the server responds, without inventing win rates.
 - **Frost UI:** a deep navy palette, icy accents, a custom snowflake icon, and visible app name and installed version.
 
+## 1.2 development
+
+- The release name is controlled by `android-app/version-name.txt` (`1.2`). Android's integer `versionCode` continues to increase with CI runs. Failed builds and unrelated branches do not advance the public-facing Frost name.
+- The floating menu keeps sizing, filters, touch lock, minimize and stop actions; style changes stay in the app's Overlay settings, preventing accidental switches in a live draft.
+- **Frost overlay:** choose Frost under Overlay; its fixed, resizable panel reserves separate space for the actionable team/own-pick advice and up to three current ranked choices. It displays up to two actual server-provided reasons for the first ranked choice if available, never a fabricated reason for a local or forecast-only tip. The new layout is recommended for phones on fresh installs; prior style choices remain intact.
+- **Material You:** Settings → App → Wallpaper colors (Material You) uses a cached Android 12+ wallpaper accent for app chrome when contrast is sufficient, with an optional fixed Frost palette. Native HUD and team/grade colors remain unchanged.
+- **Draft Diagnostics:** Settings → Not working? → Copy error report includes a bounded session-only journal of sampled frame-analysis and accepted-lock-to-advice-state times, source and context counts, p50 and p95 with sample sizes. Advice availability in state is not the same as pixels drawn on screen. No pictures, names, automatic upload, or persisted diagnostic history.
+- **Stable private signing:** a private signing secret is configured for owner previews. The first APK signed with the new key requires reinstalling older one-time-key test builds; subsequent builds signed with the same key can update in place. The next CI must verify the certificate before release.
+- **Separate verified advice:** dedicated own and teammate slots, plus a truthful unknown-slot state. Current and next advice are independently classified. Server rankings keep their supplied rank, scores and reasons; mismatched board/pool results, unavailable picks and unsupported pair assignments are not used. Choose the Frost overlay to see both roles and ranked alternatives side by side.
+- **Recognition optimization:** reduce repeated crop indexing and replace per-channel median sorting with exact histograms. [Reproducible JVM benchmark](android-app/benchmarks/recognition/README.md) on 17 repository screenshots and changed-hover sequences found 6,800 identical crop vectors, 994 paired recognition fingerprints matching and 12/12 selected tests passing. This is analyzer-only on desktop JVM:
+
+  | Scenario | p50 before → after | p95 before → after |
+  | --- | --- | --- |
+  | Fresh | 36.51 → 29.46 ms (1.24×) | 75.14 → 65.46 ms |
+  | Cached | 7.84 → 2.68 ms (2.92×) | 24.08 → 23.40 ms |
+  | Changed hover | 14.00 → 8.05 ms (1.74×) | 34.03 → 26.13 ms |
+
+  A 2× end-to-end improvement is a target, not a verified result. Compare the same real draft conditions, device, overlay style and sample sizes; report timing and recognition accuracy separately. The standalone [upstream-ready vision patch](https://github.com/Articuno227/slengine-frost/tree/upstream/vision-performance) contains only these recognition changes and tests, with no Frost UI or release settings.
+- Functional changes are developed separately from Frost branding, theme and release settings so they can be reviewed for a clean upstream contribution. No upstream pull request has been submitted.
+
+These 1.2 changes are under development until the combined build and tests succeed.
+
 ## Quick start
 
 Requires **Android 8 or later**. The unchanged package ID, `io.github.articuno227.draftcue`, allows the original Slengine and the test fork to remain installed separately.
 
 1. The fork owner can download `SlengineFrost.apk` from the [draft release](https://github.com/Articuno227/slengine-frost/releases) while signed in to GitHub. There is no public Frost build.
-2. Open Frost. The header should show **Slengine Frost** and the version number. On the Live tab, switch between **Ban**, **Your pick**, and **Team pick**. The latter shows an example of provisional team advice, not a live evaluation.
+2. Open Frost. The header should show **Slengine Frost** and the version number. On the Live tab, switch between **Ban phase**, **Your pick**, and **Team pick**. The latter shows an example of provisional team advice, not a live evaluation.
 3. Tap **Start live**, grant Android's overlay and screen-capture permissions, and open Brawl Stars.
 4. Enable **Mark in the game** to highlight recommended portraits in the draft grid. On a slower or hot device, leave it disabled if the game begins to stutter. The team card works without it.
 5. During a ranked draft, look for NEXT / LOCAL / TEAM / SUGGEST. Submit any in-game suggestion manually. Stop Live after the game.

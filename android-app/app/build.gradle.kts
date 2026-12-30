@@ -16,7 +16,10 @@ android {
         versionCode = (System.getenv("SLES_VERSION") ?: System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         // 32-bit Intel phones do not exist any more; x86_64 stays for Chromebooks and the emulator test.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
-        versionName = "1.1.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
+        // Frost releases have a deliberate 1.x name; CI's integer versionCode still increases independently.
+        versionName = rootProject.file("version-name.txt").readText().trim().also {
+            require(Regex("""\d+\.\d+""").matches(it)) { "Expected a major.minor Frost version" }
+        }
     }
 
     signingConfigs {

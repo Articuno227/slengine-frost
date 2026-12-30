@@ -1,0 +1,5 @@
+JUnit version 4.13.2
+............
+Time: 34.422
+
+OK (12 tests)

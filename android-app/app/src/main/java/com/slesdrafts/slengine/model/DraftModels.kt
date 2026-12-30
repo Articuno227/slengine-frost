@@ -257,7 +257,9 @@ data class SlengineEvaluation(
     /** The filter these picks were made with, null on other turns. */
     val pool: com.slesdrafts.slengine.engine.PickPool? = null,
     /** Nobody from the pool is left: [picks] are the best of all, and the screen says so. */
-    val poolMissed: Boolean = false
+    val poolMissed: Boolean = false,
+    /** Exact originating board, pool and evaluation settings, supplied at the API boundary. */
+    val requestKey: com.slesdrafts.slengine.engine.EvaluationKey? = null
 ) {
     /**
      * The strongest counter the other team can still take after [p]: against this very pick (last pick), else
@@ -331,7 +333,8 @@ enum class OverlayStyle(val id: String, val labelDe: String, val labelEn: String
     FUGE("fuge", "Seitenleiste", "Side rail"),
     SPIEL("spiel", "Im Spiel", "In game"),
     STRATEGE("stratege", "Stratege", "Strategist"),
-    PIP("pip", "Pip", "Pip");
+    PIP("pip", "Pip", "Pip"),
+    FROST("frost", "Frost", "Frost");
 
     val next get() = entries[(ordinal + 1) % entries.size]
 
@@ -368,6 +371,8 @@ enum class OverlayStyle(val id: String, val labelDe: String, val labelEn: String
         const val MAX_SCALE = 1.35f
         private const val HOLD = .045f
         fun of(id: String?) = entries.firstOrNull { it.id == id } ?: KLASSISCH
+        /** Fresh installation recommendation only; never override a stored style. */
+        fun recommendedFor(smallestWidthDp: Int) = if (smallestWidthDp >= 600) KLASSISCH else FROST
     }
 }
 
@@ -534,7 +539,9 @@ data class OverlayHudState(
     val notice: com.slesdrafts.slengine.service.HudNotice? = null,
     /** Newer release found. */
     val update: com.slesdrafts.slengine.update.AppUpdate? = null,
-    val savedDrafts: List<com.slesdrafts.slengine.engine.SavedDraft> = emptyList()
+    val savedDrafts: List<com.slesdrafts.slengine.engine.SavedDraft> = emptyList(),
+    /** Real store states require provenance. Untagged legacy synthetic fixtures may retain their old rendering. */
+    val strictLiveAdvice: Boolean = false
 ) {
     /** How the set can still end. */
     val setEnds: List<SetEnd> get() = SetEnd.of(evaluation?.blueWinChance ?: .5, eloEstimate)

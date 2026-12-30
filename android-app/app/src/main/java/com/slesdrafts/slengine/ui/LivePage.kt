@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -48,9 +49,9 @@ internal fun LivePage(
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
-                Caps(t("TEAM-ASSIST", "TEAM ASSIST"), SlesColors.Frost)
+                Caps(t("TEAM-ASSIST", "TEAM ASSIST"), MaterialTheme.colorScheme.primary)
                 Text(if (live) t("LIVE", "LIVE") else t("VORSCHAU", "PREVIEW"),
-                    color = if (live) SlesColors.Green else SlesColors.Frost,
+                    color = if (live) SlesColors.Green else MaterialTheme.colorScheme.primary,
                     fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
             LivePreview(state, onOverlay, onBoard)
@@ -73,7 +74,7 @@ internal fun LivePage(
             !hasPermission -> t("Beim ersten Mal fragt Android nach „Über anderen Apps einblenden“.", "The first time, Android asks for “Display over other apps”.")
             state.captureProblem == CaptureWatch.Problem.BLACK -> t("Live neu starten und den ganzen Bildschirm freigeben", "Restart Live and share the whole screen")
             state.captureProblem != CaptureWatch.Problem.NONE -> t("Andere Aufnahme beenden, dann Live neu starten", "Stop other recordings, then restart Live")
-            snap == null || state.mapUnreadable -> t("Stell Brawl Stars auf Englisch, sonst erkennt die Slengine manche Maps nicht.", "Set Brawl Stars to English, otherwise Slengine misses some maps.")
+            snap == null || state.mapUnreadable -> t("Stell Brawl Stars auf Englisch, sonst erkennt Slengine Frost manche Maps nicht.", "Set Brawl Stars to English, otherwise Slengine Frost misses some maps.")
             else -> null
         }
         if (hint != null) Text(hint, Modifier.padding(top = 12.dp), color = SlesColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
@@ -183,7 +184,7 @@ private fun TeamLiveStatus(state: OverlayHudState) {
     }
     Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(t("Team-Pick live", "Team pick live"), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Text(detail, color = if (tip != null && state.captureProblem == CaptureWatch.Problem.NONE) SlesColors.Frost else SlesColors.TextSecondary,
+        Text(detail, color = if (tip != null && state.captureProblem == CaptureWatch.Problem.NONE) MaterialTheme.colorScheme.primary else SlesColors.TextSecondary,
             fontSize = 13.sp, lineHeight = 18.sp)
     }
 }

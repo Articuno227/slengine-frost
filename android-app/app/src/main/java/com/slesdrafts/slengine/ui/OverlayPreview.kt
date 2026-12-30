@@ -96,7 +96,7 @@ internal class PreviewView(context: Context, private val turned: Boolean, privat
             style == OverlayStyle.PIP -> W * .285f - w to (H - h) / 2
             // Over the picks: that is what this one is about.
             scene == PreviewScene.Scan && w < W * .8f -> 20f to (H - h) / 2
-            style == OverlayStyle.INSEL || style == OverlayStyle.KLASSISCH || style == OverlayStyle.STRATEGE -> W - w - edge to edge
+            style == OverlayStyle.INSEL || style == OverlayStyle.KLASSISCH || style == OverlayStyle.STRATEGE || style == OverlayStyle.FROST -> W - w - edge to edge
             style == OverlayStyle.FUGE -> 304f to (H - h) * .9f
             style == OverlayStyle.KARTEN -> W - w - edge to H - h - edge
             style == OverlayStyle.SOCKEL -> W - w - edge to H - h
@@ -428,8 +428,9 @@ internal class PreviewView(context: Context, private val turned: Boolean, privat
                 val before = DraftSnapshot("BELLESROCK", "Belle's Rock", "KNOCKOUT", DraftPhase.PICK,
                     TeamColor.BLUE, listOf("MANDY"), listOf("NAJIA"), emptyList(), myBlueSlot = 0)
                 val after = before.copy(redPicks = listOf("NAJIA", "BERRY"))
-                return OverlayHudState(isLiveActive = true, snapshot = before, settings = s,
-                    quickTeam = com.slesdrafts.slengine.engine.QuickTeam(before.changeSignature, after, listOf("MAX", "COLT")))
+                val demo = OverlayHudState(isLiveActive = true, strictLiveAdvice = true, snapshot = before, settings = s)
+                return demo.copy(quickTeam = com.slesdrafts.slengine.engine.QuickTeam(before.changeSignature, after,
+                    listOf("MAX", "COLT"), requestKey = com.slesdrafts.slengine.engine.adviceRequestKey(demo, after)))
             }
             val ban = scene == PreviewScene.Ban
             val blue = if (ban) emptyList() else if (scene == PreviewScene.Next) BLUE.take(1) else BLUE
@@ -454,9 +455,11 @@ internal class PreviewView(context: Context, private val turned: Boolean, privat
                 PickHistoryEntry("BERRY", TeamColor.RED, 3, PickGrade.UNG, 9, -4.4, "BROCK", .044, .552),
                 PickHistoryEntry("MAX", TeamColor.BLUE, 4, PickGrade.BEST, 1, 2.6, null, .0, .561),
             )
-            return OverlayHudState(isLiveActive = true, snapshot = snap,
-                evaluation = SlengineEvaluation("BELLESROCK", if (ban) .5 else if (scene == PreviewScene.Next) .552 else .561, .9, TeamColor.BLUE, picks, best),
+            val demo = OverlayHudState(isLiveActive = true, strictLiveAdvice = true, snapshot = snap,
                 pickHistory = history.take(blue.size + red.size), settings = s)
+            return demo.copy(evaluation = SlengineEvaluation("BELLESROCK", if (ban) .5 else if (scene == PreviewScene.Next) .552 else .561, .9,
+                snap.currentTurnTeam ?: TeamColor.BLUE, picks, best,
+                requestKey = com.slesdrafts.slengine.engine.adviceRequestKey(demo, snap)))
         }
     }
 }

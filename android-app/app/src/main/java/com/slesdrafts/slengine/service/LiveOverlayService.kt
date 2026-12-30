@@ -152,7 +152,7 @@ class LiveOverlayService : Service() {
             hudView?.pip?.calm = pace.hot
             if (it >= android.os.PowerManager.THERMAL_STATUS_SEVERE && !told && SlengineSessionStore.state.value.settings.markGrid) {
                 told = true
-                android.widget.Toast.makeText(this, tx("Dein Gerät wird sehr heiß. Schalte „Im Spiel markieren“ in Slengine aus.", "Your device is getting very hot. Turn off “Mark in the game” in Slengine."), android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(this, tx("Dein Gerät wird sehr heiß. Schalte „Im Spiel markieren“ in Slengine Frost aus.", "Your device is getting very hot. Turn off “Mark in the game” in Slengine Frost."), android.widget.Toast.LENGTH_LONG).show()
             }
         }
         // Some devices offer no temperature at all.
@@ -164,6 +164,8 @@ class LiveOverlayService : Service() {
     private var isProcessingFrame = false
     private var frameBitmap: Bitmap? = null
     private var lastFrameMs = 0L
+    private var diagnosticCollectJob: Job? = null
+    private var diagnosticRun = 0L
     private var lastMapOcrMs = 0L
     private var lastTextMs = 0L
     private var playerTries = 0
@@ -232,6 +234,8 @@ class LiveOverlayService : Service() {
 
         // "Start live" while it is already running: replace the old capture without its stop callback ending the new one.
         releaseProjection()
+        diagnosticCollectJob?.cancel()
+        diagnosticRun = DraftDiagnostics.live.start(SystemClock.elapsedRealtime())
         startVisionThread()
         showFloatingOverlayIfPermitted()
         startMediaProjection(resultCode, resultData)
@@ -239,6 +243,10 @@ class LiveOverlayService : Service() {
 
         PictureStore.fill(this)
         SlengineSessionStore.setLiveActive(true, tx("Live läuft · Öffne Brawl Stars", "Live is on · Open Brawl Stars"))
+        val run = diagnosticRun
+        diagnosticCollectJob = serviceScope.launch {
+            SlengineSessionStore.state.collect { DraftDiagnostics.live.observe(run, it, SystemClock.elapsedRealtime()) }
+        }
         return START_NOT_STICKY
     }
 
@@ -417,9 +425,10 @@ class LiveOverlayService : Service() {
             val scrolledX = scroll.totalX
             val marks = if (!seesThrough && (now - dimSinceMs < 250L || !scroll.settled)) null else marksInPicture
             val epoch = scroll.epoch
+            val run = diagnosticRun
             visionHandler?.post {
                 try {
-                    processCapturedBitmap(bitmap, width, now, scrolled, scrolledX, epoch, marks)
+                    processCapturedBitmap(bitmap, width, now, scrolled, scrolledX, epoch, marks, run)
                 } catch (e: RuntimeException) {
                     // One picture that cannot be read must not end Live in the middle of a draft; the next one comes at once.
                     android.util.Log.e("SlengineLive", "reading a picture failed", e)
@@ -646,7 +655,7 @@ class LiveOverlayService : Service() {
     /** The last picture may be finished only after Live was stopped; it must not bring "Reading map" back. */
     private fun whileLive(show: () -> Unit) { mainHandler.post { if (mediaProjection != null) show() } }
 
-    private fun processCapturedBitmap(bitmap: Bitmap, width: Int, nowMs: Long, scrolled: Int, scrolledX: Int, epoch: Int, marks: Map<String, NormRect>?) {
+    private fun processCapturedBitmap(bitmap: Bitmap, width: Int, nowMs: Long, scrolled: Int, scrolledX: Int, epoch: Int, marks: Map<String, NormRect>?, run: Long) {
         // This picture may still show the window at its old place.
         if (!seesThrough && nowMs - lastHudMoveMs < 250L) return
         // The capture is already at analysis size (LiveCaptureSize); never scale it down again.
@@ -662,7 +671,10 @@ class LiveOverlayService : Service() {
         val (lockedPicks, lockedBans) = tracker.confirmedExclusions
         checkOwnWindow()
         analyzer.setOcclusion(if (seesThrough) emptyList() else recentWindows.with(hudNormRects, nowMs))
+        val analysisStartedAt = SystemClock.elapsedRealtime()
         val analysis = analyzer.analyze(frameBuffer, lockedPicks, lockedBans)
+        DraftDiagnostics.live.analysis(run, nowMs, analysisStartedAt, SystemClock.elapsedRealtime(),
+            analysis.isDraftScreen, analysis.isTransientFlash)
         watch.picture(nowMs, CaptureWatch.isBlack(frameBuffer.pixels, frameBuffer.width, frameBuffer.height, hudNormRects.map {
             floatArrayOf(it.x.toFloat(), it.y.toFloat(), (it.x + it.width).toFloat(), (it.y + it.height).toFloat())
         }), analysis.isDraftScreen)
@@ -696,7 +708,12 @@ class LiveOverlayService : Service() {
             if (nonDraftStreak == 4 || nonDraftStreak == 16) keepTestFrame(nowMs)
             tracker.update(analysis, null)?.let { last ->
                 // The draft closed right after the last pick.
-                whileLive { SlengineSessionStore.onLiveSnapshot(last.copy(myBlueSlot = detectedMyBlueSlot), analysis.diagnosticSummary) }
+                whileLive {
+                    val before = SlengineSessionStore.state.value.snapshot
+                    val entry = SystemClock.elapsedRealtime()
+                    SlengineSessionStore.onLiveSnapshot(last.copy(myBlueSlot = detectedMyBlueSlot), analysis.diagnosticSummary)
+                    noteAccepted(run, before, nowMs, entry)
+                }
             }
             if (nonDraftStreak >= 4) publishAreas(null)
             if (nonDraftStreak == 4) lastRead = "" // the next draft is written to the log again, also on the same screen
@@ -834,9 +851,21 @@ class LiveOverlayService : Service() {
         }
 
         whileLive {
+            val before = SlengineSessionStore.state.value.snapshot
+            val entry = SystemClock.elapsedRealtime()
             SlengineSessionStore.onLiveSnapshot(finalSnap, analysis.diagnosticSummary, resumedAtPicks, coming)
+            noteAccepted(run, before, nowMs, entry)
             if (afterPick || refit) requestGridScan()
         }
+    }
+
+    /** Observe the board the existing handler actually accepted, not an unconfirmed tracker guess. */
+    private fun noteAccepted(run: Long, before: com.slesdrafts.slengine.model.DraftSnapshot?, arrived: Long, entry: Long) {
+        val state = SlengineSessionStore.state.value
+        if (!state.isLiveActive) return
+        DraftDiagnostics.live.accepted(run, before, state.snapshot, arrived, entry, SystemClock.elapsedRealtime())
+        // The first answer may have been produced synchronously inside the handler.
+        DraftDiagnostics.live.observe(run, state, SystemClock.elapsedRealtime())
     }
 
     private fun nameShapes(analysis: FrameAnalysisResult) = analysis.blueNameNormalizedRects.map { r ->
@@ -1335,7 +1364,7 @@ class LiveOverlayService : Service() {
         if (!hudPrefs.contains(posKey("x"))) {
             val m = dp(HUD_MARGIN_DP)
             return when (SlengineSessionStore.state.value.settings.overlayStyle) {
-                OverlayStyle.KLASSISCH, OverlayStyle.INSEL, OverlayStyle.STRATEGE -> max(0, freeX - m) to min(freeY, m)
+                OverlayStyle.KLASSISCH, OverlayStyle.INSEL, OverlayStyle.STRATEGE, OverlayStyle.FROST -> max(0, freeX - m) to min(freeY, m)
                 OverlayStyle.UEBERTRAGUNG -> freeX to freeY
                 // The gap between the picks and the list of brawlers
                 OverlayStyle.FUGE -> min(freeX, (s.y * 0.762f).roundToInt()) to (freeY * 0.9f).roundToInt()
@@ -1376,7 +1405,6 @@ class LiveOverlayService : Service() {
                 } else savePosition()
             },
             onMoveAside = { moveAside() },
-            onNextStyle = { SlengineSessionStore.updateSettings { it.copy(overlayStyle = it.overlayStyle.next) } },
             onStyleChanged = { changeLook() },
             onToggleTapThrough = { SlengineSessionStore.updateSettings { it.copy(tapThrough = !it.tapThrough) } },
             onTouchModeChanged = { applyWindows() }
@@ -1624,6 +1652,9 @@ class LiveOverlayService : Service() {
     }
 
     private fun stopEverything() {
+        diagnosticCollectJob?.cancel()
+        diagnosticCollectJob = null
+        DraftDiagnostics.live.stop(diagnosticRun, SystemClock.elapsedRealtime())
         dismissDeparture()
         watchHeat(false)
         stateCollectJob?.cancel()
@@ -1690,7 +1721,7 @@ class LiveOverlayService : Service() {
             val nm = getSystemService(NotificationManager::class.java)
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Slengine Live",
+                "Slengine Frost Live",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = tx("Läuft, solange Live an ist", "Shown while Live is on")
@@ -1724,13 +1755,13 @@ class LiveOverlayService : Service() {
         lastNotifText = text
         val nm = getSystemService(NotificationManager::class.java) ?: return
         try {
-            nm.notify(NOTIF_ID, buildNotification("${com.slesdrafts.slengine.model.MapCatalog.shownName(snap.mapKey, snap.mapName)} · Slengine", text))
+            nm.notify(NOTIF_ID, buildNotification("${com.slesdrafts.slengine.model.MapCatalog.shownName(snap.mapKey, snap.mapName)} · Slengine Frost", text))
         } catch (_: SecurityException) {
         }
     }
 
     private fun buildNotification(
-        title: String = tx("Slengine Live läuft", "Slengine Live is on"),
+        title: String = tx("Slengine Frost Live läuft", "Slengine Frost Live is on"),
         text: String = tx("Öffne Brawl Stars und starte einen Draft", "Open Brawl Stars and start a draft")
     ): Notification {
         val openIntent = Intent(this, MainActivity::class.java)

@@ -322,9 +322,9 @@ private fun Modifier.choice(selected: Boolean): Modifier {
     return clip(shape).then(if (selected) Modifier.border(2.dp, SlesColors.TextPrimary, shape) else Modifier)
 }
 
-/** Classic shows the most; on a phone it covers too much of the grid. */
+/** Recommend the independent advice/ranking panel on phones; keep Classic on tablets. */
 @Composable
-private fun recommendedStyle() = if (LocalConfiguration.current.smallestScreenWidthDp >= 600) OverlayStyle.KLASSISCH else OverlayStyle.INSEL
+private fun recommendedStyle() = OverlayStyle.recommendedFor(LocalConfiguration.current.smallestScreenWidthDp)
 
 /** Compare the actual window shapes; the large preview above puts them back in the game. */
 @Composable
@@ -451,4 +451,5 @@ private fun purpose(s: OverlayStyle) = when (s) {
     OverlayStyle.SPIEL -> t("Direkt am Pick", "Right at the pick")
     OverlayStyle.STRATEGE -> t("Denkt voraus", "Thinks ahead")
     OverlayStyle.PIP -> t("Zeigt auf den Brawler", "Points to the brawler")
+    OverlayStyle.FROST -> t("Team und Rangliste getrennt", "Team advice and rankings together")
 }

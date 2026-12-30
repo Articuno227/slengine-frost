@@ -60,7 +60,6 @@ class FloatingHudView(
     private val onDragEnded: (totalDx: Float) -> Unit = {},
     /** "Move" on the notice about a covered pick, ban or map name. */
     private val onMoveAside: () -> Unit = {},
-    private val onNextStyle: () -> Unit = {},
     /** Another look was chosen: it has a place and size of its own. */
     private val onStyleChanged: () -> Unit = {},
     private val onToggleTapThrough: () -> Unit = {},
@@ -70,8 +69,8 @@ class FloatingHudView(
 
     // ── Selectable looks ([HudStyles]); the classic card is drawn in this class ──
 
-    internal class Actions(val p11: () -> Unit, val favorites: () -> Unit, val nextStyle: () -> Unit, val moveAside: () -> Unit, val tapThrough: () -> Unit)
-    internal val actions = Actions(onToggleP11, onToggleFav, onNextStyle, onMoveAside, onToggleTapThrough)
+    internal class Actions(val p11: () -> Unit, val favorites: () -> Unit, val moveAside: () -> Unit, val tapThrough: () -> Unit)
+    internal val actions = Actions(onToggleP11, onToggleFav, onMoveAside, onToggleTapThrough)
     internal val prefs = context.getSharedPreferences("slengine_hud", Context.MODE_PRIVATE)
     internal val styles by lazy { HudStyles(this) }
     internal val pip = PipGuide(this)
@@ -305,7 +304,7 @@ class FloatingHudView(
         val calculating = snap != null && mapName != null && state.evaluationError == null
         val paused = com.slesdrafts.slengine.engine.SlesdraftsApp.isPaused
         val title = when {
-            paused -> if (eng) L("Slengine paused") else "Slengine pausiert"
+            paused -> if (eng) L("Slesdrafts paused") else "Slesdrafts pausiert"
             state.evaluationError != null && mapName != null -> mapName
             calculating -> if (eng) L("$mapName · Calculating …") else "$mapName · Rechne …"
             state.captureProblem == CaptureWatch.Problem.BLACK -> tx("Android zeigt nur Schwarz", "Android shows only black")
@@ -548,7 +547,14 @@ class FloatingHudView(
     private val freshFor get() = if (freshGrade?.let { isOwnPick(it) && ownBuild() != null } == true) FRESH_MS * 2 else FRESH_MS
     private val dropFreshGrade = Runnable { freshGrade = null; if (styled) relayout(); invalidate() }
 
-    fun updateState(newState: OverlayHudState) {
+    fun updateState(incoming: OverlayHudState) {
+        // The traditional card must not revive an evaluation for another board. Frost retains the raw
+        // immutable state to preserve original server rank indices through its strict classifier.
+        val newState = if (incoming.strictLiveAdvice && incoming.isLiveActive &&
+            incoming.snapshot?.phase == DraftPhase.PICK && incoming.settings.overlayStyle != OverlayStyle.FROST) {
+            val verified = strictAdvice(incoming).currentRanked
+            if (verified === incoming.evaluation) incoming else incoming.copy(evaluation = verified)
+        } else incoming
         val known = state.pickHistory.map { it.team to it.brawlerKey }.toSet()
         val new = newState.pickHistory.filter { (it.team to it.brawlerKey) !in known }
         val snap = newState.snapshot
@@ -830,8 +836,10 @@ class FloatingHudView(
     /** For TalkBack: the notice, else the best move. */
     private fun spokenSummary(): String {
         state.notice?.let { return noticeTitle(it) }
-        val top = state.evaluation?.picks?.firstOrNull()?.displayName ?: return "Slengine"
-        return "Slengine · $top"
+        val rank = if (state.strictLiveAdvice && state.isLiveActive && state.snapshot?.phase == DraftPhase.PICK)
+            strictAdvice(state).currentRanked else state.evaluation
+        val top = rank?.picks?.firstOrNull()?.displayName ?: return "Slengine Frost"
+        return "Slengine Frost · $top"
     }
 
     /** White pill button; returns its left edge. */
@@ -1150,7 +1158,7 @@ class FloatingHudView(
             textPaint.textAlign = Paint.Align.LEFT
             textPaint.color = cWhite
             textPaint.textSize = dp(13f)
-            say(canvas, ellipsize(if (closeArmed) tx("Nochmal tippen beendet Live", "Tap again to stop Live") else "Slengine Live", rx - lx - dp(6f)), lx, pad + dp(17f), textPaint)
+            say(canvas, ellipsize(if (closeArmed) tx("Nochmal tippen beendet Live", "Tap again to stop Live") else "Slengine Frost Live", rx - lx - dp(6f)), lx, pad + dp(17f), textPaint)
         }
 
         // Winrate progress bar across bottom of header
