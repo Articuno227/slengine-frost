@@ -243,7 +243,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
             return HudModel(HudModel.Mode.WAIT, title, sub, "", white, false, blueNow, emptyList(), null, busy)
         }
         if (ban) {
-            val moves = eval!!.bans.take(3).map { HudMove(it.key, it.displayName, null, null, tx("Ban", "Ban"), 0.0, red, null, emptyList(), if (style == OverlayStyle.FROST) it.reason.split(" · ").map { it.singleFrostLine() }.filter { it.isNotBlank() }.distinct().take(2).joinToString(" · ") else it.reason.substringBefore(" · ")) }
+            val moves = eval!!.bans.take(3).map { HudMove(it.key, it.displayName, null, null, tx("Ban", "Ban"), 0.0, red, null, emptyList(), if (style == OverlayStyle.FROST) concisePickReason(it.reason.split(" · ")) else it.reason.substringBefore(" · ")) }
             return HudModel(HudModel.Mode.BAN, tx("Ban-Phase", "Ban Phase"), "${snap!!.bans.size.coerceAtMost(6)}/6", tx("Ban-Phase", "Ban Phase"), red, false, blueNow, moves, null)
         }
         val enemy = eval!!.activeTeam == TeamColor.RED
@@ -412,8 +412,8 @@ internal class HudStyles(private val hud: FloatingHudView) {
     private val frostLine = 0xff29465a.toInt()
     private val frostAccent = 0xff81e5f7.toInt()
     private val frostRows = Array(3) { i ->
-        // Reserve the reason line below #1 even when no reason is available.
-        val cy = when (i) { 0 -> 101.5f; 1 -> 134f; else -> 155f }
+        // Three equal-height rows: each has room for its own reason beside the portrait.
+        val cy = 102f + 25f * i
         Pair(RectF(29f, cy - 10f, 49f, cy + 10f), RectF(51f, cy - 10f, 71f, cy + 10f))
     }
     private var frostCachedState: com.slesdrafts.slengine.model.OverlayHudState? = null
@@ -552,6 +552,11 @@ internal class HudStyles(private val hud: FloatingHudView) {
                 own != null -> adviceColumn(own, tx("Dein Pick", "Your pick"), 17f, fullRoom)
                 teammate != null -> adviceColumn(teammate, tx("Mate-Pick", "Teammate pick"), 17f, fullRoom)
                 unknown != null -> adviceColumn(unknown, tx("Dein Platz ist unbekannt", "Your slot is unknown"), 17f, fullRoom)
+                columns.conditionalTeammate && columns.conditionalUnavailable != null -> {
+                    text(tx("Mate-Pick", "Teammate pick"), 17f, 40f, 10.5f, muted, room = fullRoom, face = bold)
+                    val reason = columns.conditionalUnavailable
+                    text(tx(reason.de, reason.en), 17f, 57f, 13f, muted, room = fullRoom, face = bold)
+                }
                 else -> text(tx("Hier keine Vorschläge.", "No suggestions here."), 17f, 51f, 13f, muted,
                     room = fullRoom, face = bold)
             }
@@ -600,13 +605,6 @@ internal class HudStyles(private val hud: FloatingHudView) {
             else -> tx("Rangliste", "Ranked suggestions")
         }
         text(ranking, 17f, 85.5f, 10.5f, muted, room = FROST_WIDTH - 34f, face = bold)
-        // This line belongs to the first item of the labelled current ranking, not the advice panel.
-        // No explanation is drawn for local tips or forecasts; no reason is inferred from odds.
-        m.moves.firstOrNull()?.reason?.takeIf { it.isNotBlank() }?.let { reason ->
-            val rank = if (m.mode == HudModel.Mode.PICK) advice.rankedEntries.firstOrNull()?.rank ?: 1 else 1
-            text(tx("Warum", "Why") + " #$rank: " + reason, 29f, 117.5f, 11.5f, muted,
-                room = FROST_WIDTH - 45f, low = .9f, face = bold)
-        }
         // Show the renderer's normal three ranked moves even while team advice is present.
         // Names for a pair are explicit, without adding enemy-counter warnings or fabricated odds.
         for (i in 0 until min(3, m.moves.size)) {
@@ -620,9 +618,17 @@ internal class HudStyles(private val hud: FloatingHudView) {
             move.partner?.let { frostPortrait(it, second) }
             val x = if (move.partner == null) 54f else 76f
             val name = if (move.partner != null) move.name + " + " + (move.partnerName ?: BrawlerCatalog.displayName(move.partner)) else move.name
-            if (i == 0 && m.mode == HudModel.Mode.PICK && (advice.turn == AdviceTurn.OWN || advice.turn == AdviceTurn.BOTH))
-                nameKit(if (named) name else "", move.key, x, cy, 13f, white, FROST_WIDTH - x - 58f, 13f, low = .75f)
-            else if (named) text(name, x, cy, 13f, white, room = FROST_WIDTH - x - 58f, low = .75f)
+            val ownKit = i == 0 && m.mode == HudModel.Mode.PICK && (advice.turn == AdviceTurn.OWN || advice.turn == AdviceTurn.BOTH)
+            val hasReason = move.reason.isNotBlank()
+            val separateReason = hasReason && (named || ownKit && kitWidth(move.key, 13f) > 0f)
+            val titleY = if (separateReason) cy - 5.5f else cy
+            val room = FROST_WIDTH - x - 58f
+            if (ownKit)
+                nameKit(if (named) name else "", move.key, x, titleY, 13f, white, room, 13f, low = .75f)
+            else if (named) text(name, x, titleY, 13f, white, room = room, low = .75f)
+            if (hasReason)
+                text(move.reason, x, if (separateReason) cy + 6f else cy, 11.5f, muted,
+                    room = room, low = .9f, face = bold)
             val gain = if (m.mode == HudModel.Mode.BAN) "" else move.gain
             if (gain.isNotBlank()) text(gain, FROST_WIDTH - 16f, cy, 12f, move.color, Paint.Align.RIGHT, 46f, face = bold)
         }

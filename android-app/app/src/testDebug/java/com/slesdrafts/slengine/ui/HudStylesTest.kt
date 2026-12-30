@@ -1334,7 +1334,7 @@ class HudStylesTest {
             val bitmap = windows(v)
             assertEquals(326f to 168f, v.styles.size())
             assertEquals(3, v.styles.model().moves.size)
-            for ((i, y) in listOf(101.5f, 134f, 155f).withIndex()) {
+            for ((i, y) in listOf(102f, 127f, 152f).withIndex()) {
                 assertEquals("Rank ${i+1} visible", palette[i], bitmap.getPixel(
                     (bitmap.width * 39f / 326f).toInt(), (bitmap.height * y / 168f).toInt()))
             }
@@ -1359,7 +1359,7 @@ class HudStylesTest {
         assertTrue("First rendered frame contains updated ranking", !before.sameAs(after))
     }
 
-    @Test fun frostDisplaysOnlyActualTopRankingReason() {
+    @Test fun frostDisplaysEachActualRankingReasonWithoutBorrowing() {
         val board = draft(2, 2)
         val top = com.slesdrafts.slengine.model.PickRecommendation("RICO", "Rico", .57)
         val alternative = com.slesdrafts.slengine.model.PickRecommendation("LOU", "Lou", .55, reasons = listOf("Alternative reason"))
@@ -1370,18 +1370,19 @@ class HudStylesTest {
         val v = view(OverlayStyle.FROST, plain)
         val noReason = windows(v)
         assertEquals("", v.styles.model().top.reason)
+        assertEquals("Alternative reason", v.styles.model().moves[1].reason)
         val reasons = listOf(" ", "Strong on this map\nwith this team", "Other reason")
         v.updateState(taggedFrostFixture(plain.copy(evaluation = evaluation.copy(picks = listOf(top.copy(reasons = reasons), alternative)))))
-        assertEquals("Strong on this map with this team · Other reason", v.styles.model().top.reason)
+        assertEquals("Strong on this map with this team", v.styles.model().top.reason)
         val withReason = windows(v)
         assertEquals(noReason.width to noReason.height, withReason.width to withReason.height)
-        val start = kotlin.math.floor(noReason.height * 111.0 / 168.0).toInt()
-        val end = kotlin.math.ceil(noReason.height * 124.0 / 168.0).toInt()
+        val start = kotlin.math.floor(noReason.height * 90.0 / 168.0).toInt()
+        val end = kotlin.math.ceil(noReason.height * 114.0 / 168.0).toInt()
         fun strip(b: Bitmap) = Bitmap.createBitmap(b, 0, start, b.width, end - start)
-        assertTrue("Actual server reason is rendered between ranked rows", !strip(noReason).sameAs(strip(withReason)))
+        assertTrue("Actual server reason is rendered within its own ranked row", !strip(noReason).sameAs(strip(withReason)))
         fun above(b: Bitmap) = Bitmap.createBitmap(b, 0, 0, b.width, start)
         fun below(b: Bitmap) = Bitmap.createBitmap(b, 0, end, b.width, b.height - end)
-        assertTrue("Reason must not change team advice or the top-ranked row", above(noReason).sameAs(above(withReason)))
+        assertTrue("Reason must not change team advice", above(noReason).sameAs(above(withReason)))
         assertTrue("Reason must not cover the other ranked rows", below(noReason).sameAs(below(withReason)))
         v.updateState(plain)
         assertTrue("An absent reason clears the reserved line", noReason.sameAs(windows(v)))
