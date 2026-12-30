@@ -107,22 +107,30 @@ class FloatingHudView(
     /** The look covers the screen and stays where it is. */
     val wholeScreen: Boolean get() = styled && styles.wholeScreen
 
-    /** Pixels per layout unit of a look: as large as chosen, but never wider or higher than the screen allows. */
-    private fun unit(scale: Float = uiScale): Float {
-        if (styles.wholeScreen) return density * scale
+    private data class StyledMetrics(val width: Int, val height: Int, val unit: Float)
+
+    /** Snapshot screen metrics and style dimensions once per operation. All child
+     * rectangles, window sizing and drawing use the same scale, even during rotation. */
+    private fun styledMetrics(scale: Float = uiScale): StyledMetrics {
+        val screen = screenPx()
+        if (styles.wholeScreen) return StyledMetrics(screen.x, screen.y, density * scale)
         val (w, h) = styles.size()
-        val s = screenPx()
-        return min(density * scale, min(s.x * 0.94f / w, s.y * 0.86f / h))
+        val k = min(density * scale, min(screen.x * 0.94f / w, screen.y * 0.86f / h))
+        return StyledMetrics((w * k).toInt(), (h * k).toInt(), k)
+    }
+
+    private fun parts(metrics: StyledMetrics): List<android.graphics.Rect> {
+        val (w, h, k) = metrics
+        return styles.parts(w / k, h / k).map {
+            android.graphics.Rect((it.left * k).toInt(), (it.top * k).toInt(), min(w, Math.ceil((it.right * k).toDouble()).toInt()), min(h, Math.ceil((it.bottom * k).toDouble()).toInt()))
+        }
     }
 
     /** What is visible of the whole area, one window each, in px from its upper left corner. */
     fun parts(): List<android.graphics.Rect> {
+        if (styled) return parts(styledMetrics())
         val (w, h) = desiredSizePx()
-        if (!styled) return listOf(android.graphics.Rect(0, 0, w, h))
-        val k = unit()
-        return styles.parts(w / k, h / k).map {
-            android.graphics.Rect((it.left * k).toInt(), (it.top * k).toInt(), min(w, Math.ceil((it.right * k).toDouble()).toInt()), min(h, Math.ceil((it.bottom * k).toDouble()).toInt()))
-        }
+        return listOf(android.graphics.Rect(0, 0, w, h))
     }
 
     internal fun screenRects(x: Int, y: Int, w: Int, h: Int): List<NormRect> {
@@ -138,7 +146,10 @@ class FloatingHudView(
     /** Tells the service when the windows have to change. */
     internal fun relayout() {
         if (isMinimized) return
-        val now = desiredSizePx() to parts()
+        val now = if (styled) {
+            val metrics = styledMetrics()
+            (metrics.width to metrics.height) to parts(metrics)
+        } else desiredSizePx() to parts()
         if (now == laidOut) return
         laidOut = now
         onSizeChangedNeeded(now.first.first, now.first.second)
@@ -146,9 +157,10 @@ class FloatingHudView(
 
     internal fun drawPart(canvas: Canvas, index: Int) {
         if (!styled) return
-        val part = parts().getOrNull(index) ?: return
-        val (w, h) = desiredSizePx()
-        val k = unit()
+        val metrics = styledMetrics()
+        val all = parts(metrics)
+        val part = all.getOrNull(index) ?: return
+        val (w, h, k) = metrics
         canvas.save()
         canvas.translate(-part.left.toFloat(), -part.top.toFloat())
         glass(canvas) {
@@ -159,13 +171,14 @@ class FloatingHudView(
         }
         canvas.restore()
         // In the largest of the windows; the look "In game" has no size of its own.
-        if (finger != null && !wholeScreen && index == parts().indices.maxBy { i -> parts()[i].let { it.width() * it.height() } }) drawSize(canvas, part.width().toFloat(), part.height().toFloat())
+        if (finger != null && !wholeScreen && index == all.indices.maxBy { i -> all[i].let { it.width() * it.height() } }) drawSize(canvas, part.width().toFloat(), part.height().toFloat())
         if (index == 0) (styles.menuAt ?: ((w / k - 15f) to 15f)).let { placeLock(it.first * k, it.second * k) }
     }
 
     internal fun touchPart(event: MotionEvent, index: Int): Boolean {
-        val part = parts().getOrNull(index) ?: return false
-        val main = parts()[0]
+        val all = parts()
+        val part = all.getOrNull(index) ?: return false
+        val main = all[0]
         val e = MotionEvent.obtain(event)
         e.offsetLocation((part.left - main.left).toFloat(), (part.top - main.top).toFloat())
         return try { onTouchEvent(e) } finally { e.recycle() }
@@ -604,10 +617,8 @@ class FloatingHudView(
             return (STASH_W_DP * density).toInt() to (STASH_H_DP * density).toInt()
         }
         if (state.settings.overlayStyle != OverlayStyle.KLASSISCH) {
-            if (styles.wholeScreen) return screenPx().let { it.x to it.y }
-            val k = unit(scale)
-            val (w, h) = styles.size()
-            return (w * k).toInt() to (h * k).toInt()
+            val metrics = styledMetrics(scale)
+            return metrics.width to metrics.height
         }
         val maxW = (screenWidthPx() * 0.94f).toInt()
         return if (state.settings.compactOverlay) {
@@ -783,8 +794,9 @@ class FloatingHudView(
             return
         }
         if (styled) {
-            val main = parts()[0]
-            val k = unit()
+            val metrics = styledMetrics()
+            val main = parts(metrics)[0]
+            val k = metrics.unit
             performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
             styles.tap((x + main.left) / k, (y + main.top) / k)
             return

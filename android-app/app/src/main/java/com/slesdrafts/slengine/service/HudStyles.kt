@@ -174,6 +174,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val image = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val type = Paint(Paint.ANTI_ALIAS_FLAG).apply { fontFeatureSettings = "tnum" }
+    private val textFit = HudTextFit(type)
     private lateinit var c: Canvas
     private val hits = ArrayList<Hit>()
 
@@ -670,20 +671,11 @@ internal class HudStyles(private val hud: FloatingHudView) {
 
     /** Text centred on [cy]; shrinks to [low] of its size before it is cut. Returns its width. */
     private fun text(s: String, x: Float, cy: Float, size: Float, color: Int, align: Paint.Align = Paint.Align.LEFT, room: Float = 999f, low: Float = .72f, face: Typeface = heavy, counts: Boolean = false): Float {
-        type.typeface = face
         type.color = color
         type.textAlign = align
-        type.textSize = size
-        type.letterSpacing = if (size >= 20f) -.045f else -.015f
-        var t = s
-        while (type.measureText(t) > room && type.textSize > size * low) type.textSize -= .25f
-        if (type.measureText(t) > room) {
-            while (t.length > 1 && type.measureText("$t…") > room) t = t.dropLast(1)
-            t = t.trimEnd() + "…"
-        }
-        val w = type.measureText(t)
-        if (counts) c.drawText(t, x, cy + type.textSize * .36f, type) else hud.motion.text(c, t, x, cy + type.textSize * .36f, type, 1f)
-        return w
+        val fitted = textFit.fit(s, size, face, room, low)
+        if (counts) c.drawText(fitted.text, x, cy + fitted.size * .36f, type) else hud.motion.text(c, fitted.text, x, cy + fitted.size * .36f, type, 1f)
+        return fitted.width
     }
 
     private fun width(s: String, size: Float, face: Typeface = heavy): Float {
