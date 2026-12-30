@@ -54,7 +54,8 @@ internal class LiveTeamFlow(
             val previousRequest = requests.forBoard(previous)
             // Untagged legacy fixtures still exercise the old adapter; they cannot become
             // verified retained advice in the stricter classifier.
-            if (s.evaluation?.requestKey?.let { it != previousRequest } == true) return@let null
+            if (s.strictLiveAdvice && s.evaluation?.requestKey != previousRequest ||
+                s.evaluation?.requestKey?.let { it != previousRequest } == true) return@let null
             val best = s.evaluation.teamAnswer(previous)?.picks?.firstOrNull() ?: return@let null
             val duo = listOfNotNull(best.key, best.partnerKey).map(BrawlerCatalog::canonicalKey).distinct()
             if (duo.size != 2 || duo.any { it.isBlank() }) return@let null
@@ -75,7 +76,7 @@ internal class LiveTeamFlow(
             now.phase == DraftPhase.PICK && now.fitsOrder) {
             val key = EvaluationKey.of(now, s.settings, s.account?.readyKeys(s.settings),
                 s.settings.favoriteBrawlerKeys.map(BrawlerCatalog::canonicalKey).toSet())
-            val hit = ahead.confirmed(before, key)
+            val hit = ahead.confirmed(before, key)?.takeIf { !s.strictLiveAdvice || it.requestKey == key }
             Promotion(hit, if (hit == null) quickFor(s, now, now) else null, pending.remove(key))
         } else Promotion()
         reset()
@@ -92,7 +93,10 @@ internal class LiveTeamFlow(
                 state.update { it.copy(teamForecast = null, quickTeam = null) }
             return
         }
-        fun current() = if (s.evaluation.teamAnswer(now) == null) quickFor(s, now, now) else null
+        fun current(): QuickTeam? {
+            val verified = s.evaluation?.takeIf { !s.strictLiveAdvice || it.requestKey == adviceRequestKey(s, now) }
+            return if (verified.teamAnswer(now) == null) quickFor(s, now, now) else null
+        }
         if (draft == null || draft.mapKey != now.mapKey) {
             ahead.aim(before, null)
             val quick = current()
@@ -104,7 +108,7 @@ internal class LiveTeamFlow(
         val ready = s.account?.readyKeys(s.settings)
         val fav = s.settings.favoriteBrawlerKeys.map(BrawlerCatalog::canonicalKey).toSet()
         val key = if (team) EvaluationKey.of(draft, s.settings, ready, fav) else null
-        val hit = ahead.aim(before, key)
+        val hit = ahead.aim(before, key)?.takeIf { !s.strictLiveAdvice || it.result.requestKey == key }
         val quick = when {
             hit != null -> null
             team -> quickFor(s, now, draft) ?: current()
@@ -121,7 +125,7 @@ internal class LiveTeamFlow(
         // Register before starting: even a synchronous cache hit must be able to remove itself.
         val request = scope.async(start = CoroutineStart.LAZY) {
             val answer = try {
-                evaluate(draft, s.settings, ready, fav).teamAnswer(draft)
+                evaluate(draft, s.settings, ready, fav).takeIf { !s.strictLiveAdvice || it.requestKey == key }.teamAnswer(draft)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

@@ -1,5 +1,9 @@
 package com.slesdrafts.slengine.service
 
+import com.slesdrafts.slengine.engine.AdviceSource
+import com.slesdrafts.slengine.engine.AdviceTiming
+import com.slesdrafts.slengine.engine.DraftAdvice
+import com.slesdrafts.slengine.engine.classifyDraftAdvice
 import com.slesdrafts.slengine.engine.leadsToTeam
 import com.slesdrafts.slengine.engine.teamAnswer
 import com.slesdrafts.slengine.model.*
@@ -9,7 +13,43 @@ internal data class TeamTip(val keys: List<String>, val label: String, val previ
     val names get() = keys.joinToString(" + ") { BrawlerCatalog.displayName(it) }
 }
 
+/** Cache only the latest immutable state: grid and HUD often ask for the same decision in one frame. */
+private data class AdviceMemo(val state: OverlayHudState, val advice: DraftAdvice)
+@Volatile private var memo: AdviceMemo? = null
+
+internal fun strictAdvice(s: OverlayHudState): DraftAdvice {
+    memo?.let { if (it.state === s) return it.advice }
+    return classifyDraftAdvice(s).also { memo = AdviceMemo(s, it) }
+}
+
+private fun strictTeamTip(s: OverlayHudState): TeamTip? {
+    val advice = strictAdvice(s)
+    // Older styles have room for one card only. Actionable current advice takes precedence;
+    // Frost can show both current and next without discarding the ranking.
+    val group = advice.current ?: advice.next ?: return null
+    val own = group.own
+    val mates = group.teammates
+    val unknown = group.unknown
+    if (group.timing == AdviceTiming.CURRENT && group.source == AdviceSource.SERVER &&
+        own != null && mates.isEmpty() && unknown.isEmpty()) return null // ordinary personal ranking/build
+    val role = when {
+        unknown.isNotEmpty() -> "UNKNOWN"
+        own != null && mates.isNotEmpty() -> "YOU + MATE"
+        own != null -> "YOU"
+        mates.size > 1 -> "TEAM"
+        else -> "SUGGEST"
+    }
+    val origin = when (group.source) {
+        AdviceSource.SERVER -> ""
+        AdviceSource.LOCAL -> " · LOCAL"
+        AdviceSource.RETAINED_SERVER_PAIR -> " · RETAINED"
+    }
+    val next = if (group.timing == AdviceTiming.NEXT) "NEXT · " else ""
+    return TeamTip(group.slots.map { it.key }, next + role + origin, group.provisional)
+}
+
 internal fun teamTip(s: OverlayHudState): TeamTip? {
+    if (s.strictLiveAdvice) return strictTeamTip(s)
     val now = s.snapshot ?: return null
     if (!s.isLiveActive || s.readingMap || s.notice?.blocking == true ||
         now.phase != DraftPhase.PICK || !now.fitsOrder) return null

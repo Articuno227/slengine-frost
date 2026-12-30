@@ -44,7 +44,7 @@ object SlengineSessionStore {
     lateinit var accountService: AccountEloService
         private set
 
-    private val _state = MutableStateFlow(OverlayHudState())
+    private val _state = MutableStateFlow(OverlayHudState(strictLiveAdvice = true))
     val state: StateFlow<OverlayHudState> = _state.asStateFlow()
 
     private var evalJob: Job? = null
@@ -136,6 +136,7 @@ object SlengineSessionStore {
         SlesLang.set(settings.language)
         accountService.syncFallbackRank(settings.rankBlue)
         _state.value = OverlayHudState(
+            strictLiveAdvice = true,
             settings = settings,
             account = accountService.activeAccount,
             eloEstimate = accountService.lobbyEloEstimate,

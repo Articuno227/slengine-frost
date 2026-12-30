@@ -536,7 +536,9 @@ data class OverlayHudState(
     val notice: com.slesdrafts.slengine.service.HudNotice? = null,
     /** Newer release found. */
     val update: com.slesdrafts.slengine.update.AppUpdate? = null,
-    val savedDrafts: List<com.slesdrafts.slengine.engine.SavedDraft> = emptyList()
+    val savedDrafts: List<com.slesdrafts.slengine.engine.SavedDraft> = emptyList(),
+    /** Real store states require provenance. Untagged legacy synthetic fixtures may retain their old rendering. */
+    val strictLiveAdvice: Boolean = false
 ) {
     /** How the set can still end. */
     val setEnds: List<SetEnd> get() = SetEnd.of(evaluation?.blueWinChance ?: .5, eloEstimate)

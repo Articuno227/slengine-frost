@@ -18,6 +18,7 @@ import android.view.View
 import android.view.WindowManager
 import androidx.core.content.res.ResourcesCompat
 import com.slesdrafts.slengine.R
+import com.slesdrafts.slengine.engine.adviceRequestKey
 import com.slesdrafts.slengine.model.BrawlerCatalog
 import com.slesdrafts.slengine.model.DraftPhase
 import com.slesdrafts.slengine.model.MarkStyle
@@ -58,11 +59,24 @@ private fun capped(strength: Double, rank: Int, step: Float) = strength.toFloat(
 fun gridTips(s: OverlayHudState): Map<String, GridTip> {
     val snap = s.snapshot ?: return emptyMap()
     if (s.notice?.blocking == true || s.readingMap) return emptyMap()
+    if (s.strictLiveAdvice && (s.mapUnreadable || s.captureProblem != CaptureWatch.Problem.NONE ||
+            !snap.fitsOrder)) return emptyMap()
     teamTip(s)?.let { tip ->
         val mark = if (tip.preview) GridMark.NEXT else GridMark.TEAM
-        return tip.keys.associateWith { GridTip(mark, score = if (tip.label.startsWith("TEAM · LOCAL")) "LOCAL" else "") }
+        val source = when {
+            (s.strictLiveAdvice && tip.label.endsWith(" · LOCAL")) || tip.label.startsWith("TEAM · LOCAL") -> "LOCAL"
+            s.strictLiveAdvice && tip.label.endsWith(" · RETAINED") -> "RETAINED"
+            else -> ""
+        }
+        return tip.keys.associateWith { GridTip(mark, score = source) }
     }
-    val e = s.evaluation?.takeIf { it.mapKey == snap.mapKey }?.without(snap) ?: return emptyMap()
+    // A null strict team tip may mean a normal personal pick, not permission to use a stale
+    // raw answer. PiP also consumes these marks, so it cannot recover an unverified candidate.
+    val e = if (s.strictLiveAdvice) {
+        if (snap.phase == DraftPhase.PICK) strictAdvice(s).currentRanked
+        else s.evaluation?.takeIf { it.mapKey == snap.mapKey && it.requestKey == adviceRequestKey(s, snap) }?.without(snap)
+    } else s.evaluation?.takeIf { it.mapKey == snap.mapKey }?.without(snap)
+    if (e == null) return emptyMap()
     val out = LinkedHashMap<String, GridTip>()
     if (snap.phase == DraftPhase.BAN) {
         val top = e.bans.firstOrNull()?.score ?: 0.0
