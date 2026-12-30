@@ -27,6 +27,20 @@ class MapTextTest {
         assertNull("another mode", read("Erzgrube", "HEIST"))
     }
 
+    @Test fun fullLocalizedMapNameBeatsContainedShorterAliasAfterCatalogRefresh() {
+        val original = MapCatalog.maps
+        try {
+            // MapCatalog.update sorts names, putting Safe Zone before Safe(r) Zone.
+            MapCatalog.update(MapCatalog.defaultMaps)
+            for (mode in listOf("HEIST", null)) {
+                assertEquals("SAFERZONE", read("Refugio (casi) seguro", mode))
+                assertEquals("SAFEZONE", read("Refugio", mode))
+                assertEquals("SAFERZONE", read("Santuario dei santuari", mode))
+                assertEquals("SAFEZONE", read("Santuario", mode))
+            }
+        } finally { MapCatalog.update(original) }
+    }
+
     /** The window names the map in the app language; reading and the server stay with the English name. */
     @Test fun theMapIsShownInTheAppLanguage() {
         MapCatalog.loadShownNames(java.io.File("src/main/assets/map-namen.json").readText())
