@@ -301,7 +301,7 @@ private fun Header(state: OverlayHudState, actions: MainActions, openMe: () -> U
                 Text(t("Stoppen", "Stop"), color = SlesColors.Red, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
         } else Column(Modifier.weight(1f)) {
-            Text("DraftCue", fontSize = 19.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, maxLines = 1)
+            Text("Slengine Frost", color = SlesColors.Frost, fontSize = 19.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("v${com.slesdrafts.slengine.engine.SlesdraftsApp.versionName}", color = SlesColors.TextSecondary, fontSize = 11.sp, maxLines = 1)
         }
         val a = state.account

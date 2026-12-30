@@ -1,6 +1,8 @@
 package com.slesdrafts.slengine.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -38,7 +41,20 @@ internal fun LivePage(
     val wide = isWide()
     val space = barSpace()
     val preview = @Composable {
-        LivePreview(state, onOverlay, onBoard)
+        val frostShape = RoundedCornerShape(22.dp)
+        Column(Modifier.fillMaxWidth().clip(frostShape)
+            .background(Brush.verticalGradient(listOf(SlesColors.FrostDeep, SlesColors.Surface)))
+            .border(1.dp, SlesColors.HairlineStrong, frostShape).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Caps(t("TEAM-ASSIST", "TEAM ASSIST"), SlesColors.Frost)
+                Text(if (live) t("LIVE", "LIVE") else t("VORSCHAU", "PREVIEW"),
+                    color = if (live) SlesColors.Green else SlesColors.Frost,
+                    fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            LivePreview(state, onOverlay, onBoard)
+        }
         Spacer(Modifier.height(16.dp))
         val start = t("Live starten", "Start live")
         val open = t("Brawl Stars öffnen", "Open Brawl Stars")
@@ -167,7 +183,7 @@ private fun TeamLiveStatus(state: OverlayHudState) {
     }
     Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(t("Team-Pick live", "Team pick live"), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Text(detail, color = if (tip != null && state.captureProblem == CaptureWatch.Problem.NONE) SlesColors.Blue else SlesColors.TextSecondary,
+        Text(detail, color = if (tip != null && state.captureProblem == CaptureWatch.Problem.NONE) SlesColors.Frost else SlesColors.TextSecondary,
             fontSize = 13.sp, lineHeight = 18.sp)
     }
 }

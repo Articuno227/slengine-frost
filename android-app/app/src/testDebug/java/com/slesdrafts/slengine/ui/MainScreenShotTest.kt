@@ -136,7 +136,7 @@ class MainScreenShotTest {
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun teamPreviewFrontDoor() = language("en") {
         var state by mutableStateOf(OverlayHudState(settings = SlengineSettings(english = true)))
         rule.setContent { SlengineTheme(true, "en") { MainContent(state, true, null, MainActions()) } }
-        rule.onNodeWithText("DraftCue").assertIsDisplayed()
+        rule.onNodeWithText("Slengine Frost").assertIsDisplayed()
         rule.onNodeWithText("Team pick").assertIsSelected()
         rule.onNodeWithText("Team pick example · not live data").assertIsDisplayed()
         rule.onNodeWithText("Your pick").performClick().assertIsSelected()
@@ -159,7 +159,7 @@ class MainScreenShotTest {
         update("popup-draft", OverlayHudState(snapshot = draft(2, 2), update = u))
         assertTrue(rule.onAllNodesWithText("Jetzt aktualisieren").fetchSemanticsNodes().isEmpty())
     }
-    private fun update(name: String, s: OverlayHudState) = shot(name, s, "DraftCue")
+    private fun update(name: String, s: OverlayHudState) = shot(name, s, "Slengine Frost")
     @Test @Config(qualifiers = "w320dp-h700dp-xhdpi") fun updateRight() = update("recht", com.slesdrafts.slengine.update.AppUpdate("1.1.140", 18, com.slesdrafts.slengine.update.AppUpdate.Step.RIGHT), "Weiter")
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun updateLoads() = update("laden", com.slesdrafts.slengine.update.AppUpdate("1.1.140", 18, com.slesdrafts.slengine.update.AppUpdate.Step.LOADING, 43), "43 %")
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun updateFails() = update("fehler", com.slesdrafts.slengine.update.AppUpdate("1.1.140", 18, problem = com.slesdrafts.slengine.update.AppUpdate.Problem.BLOCKED), "Nochmal")
