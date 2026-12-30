@@ -1299,6 +1299,28 @@ class HudStylesTest {
             Bitmap.createBitmap(personal, 0, y, personal.width, personal.height - y)))
     }
 
+    @Test fun frostRendersVerifiedOwnAndMatePortraitsInAdvicePanel() {
+        val board = draft(1, 2).copy(myBlueSlot = 1)
+        val rec = com.slesdrafts.slengine.model.PickRecommendation("RICO", "Rico", .57,
+            partnerKey = "LOU", partnerName = "Lou")
+        val evaluation = com.slesdrafts.slengine.model.SlengineEvaluation(board.mapKey, .5, .8, TeamColor.BLUE, listOf(rec), emptyList())
+        val state = taggedFrostFixture(OverlayHudState(isLiveActive = true, snapshot = board, evaluation = evaluation,
+            settings = SlengineSettings(english = true, reduceMotion = true, overlayStyle = OverlayStyle.FROST,
+                overlayFigures = false, overlayColors = false, tapThrough = false, glass = 0)))
+        val palette = mapOf("RICO" to 0xffac2146.toInt(), "LOU" to 0xff285fb9.toInt())
+        val old = palette.keys.associateWith { Pictures.cache.get("b:$it") }
+        try {
+            for ((key, color) in palette) Pictures.cache.put("b:$key",
+                Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).also { it.eraseColor(color) })
+            val bitmap = windows(view(OverlayStyle.FROST, state))
+            fun at(x: Float, y: Float) = bitmap.getPixel((bitmap.width * x / 326f).toInt(), (bitmap.height * y / 168f).toInt())
+            assertEquals("Own advice portrait", palette.getValue("RICO"), at(29f, 52f))
+            assertEquals("Teammate advice portrait", palette.getValue("LOU"), at(184f, 52f))
+        } finally {
+            for ((key, entry) in old) if (entry == null) Pictures.cache.remove("b:$key") else Pictures.cache.put("b:$key", entry)
+        }
+    }
+
     @Test fun frostKeepsChuckOwnedAndDoesNotInventTeammateForSingleChoice() {
         val board = draft(1, 2).copy(myBlueSlot = 1)
         val recs = listOf("CHUCK", "RICO", "LOU").map {
