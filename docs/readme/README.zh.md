@@ -2,14 +2,11 @@
 
 [EN](../../README.md) · [UK](README.uk.md) · [DE](README.de.md) · [PL](README.pl.md) · [ES](README.es.md) · [FR](README.fr.md) · [PT](README.pt.md) · [TR](README.tr.md) · [JA](README.ja.md) · **ZH**
 
-[Slengine](https://github.com/Slesta21/slengine-ios) 的非官方、实验性 Android 分支，用于辅助《荒野乱斗》（Brawl Stars）排位赛的英雄选择。
+面向 Brawl Stars 排位选秀的独立 Android 分支（Android 8+）。
 
 ## 功能
 
-- 分别为自己和队友提供选人建议，展示基于已验证建议的团队选人计划及按排名排列的备选英雄。
-- 结合个人偏好以及依据账号奖杯数据估计的英雄熟悉程度提供建议，不将奖杯数量等同于技术水平。
-- Frost 悬浮窗在等待选人时采用紧凑模式，支持可选的 Material You 配色及选人诊断。
-- 优化后的画面识别，并提供[可复现的性能基准测试](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/android-app/benchmarks/recognition/README.md)。
+分别为自己和队友推荐英雄、队伍阵容建议、Frost 悬浮层及 Material You。Live 需要屏幕捕获和悬浮窗权限；游戏内所有决定均由玩家手动完成。
 
 ## 截图
 
@@ -19,19 +16,20 @@
   <a href="../screenshots/settings.jpg"><img src="../screenshots/settings.jpg" width="220" alt="Slengine Frost 1.3 — settings"></a>
 </p>
 
-*演示数据截图.*
+*Slengine Frost 1.3 使用演示数据的真实应用界面，并非 1.4。*
 
 ## 状态
 
-**1.3：** 仅供分支所有者私人测试的预览版 · [CI](https://github.com/Articuno227/slengine-frost/actions/runs/52745075986)。目前尚无公开发布版本。
+**1.4：** 私有测试候选版，非最终版本，尚未公开发布 APK。2026 年 12 月 30 日，Slesta 在其所规定条件下书面同意发布。发布前须通过测试，由所有者在真实手机上验证安装、更新、悬浮层及完整选秀流程，并批准发布该 APK 原文件。
 
-[开发说明](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/DEVELOPMENT.md) · [排位数据](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/DATA.md) · [面向上游项目的识别性能补丁](https://github.com/Articuno227/slengine-frost/tree/upstream/vision-performance)
+## 条件
 
-支持 Android 8 及以上系统。Live 模式需要屏幕捕获和悬浮窗权限。游戏中的决策和操作均由玩家手动完成。
+仅使用现有 GET API 与缓存，不增加轮询、批量或后台请求。遇 429 停止，遇 503 暂停五分钟。无广告、支付、付费功能或以捐赠换取优势的机制。不新增跟踪或上传截图。
 
-## 致谢
+## 致谢与支持
 
-原版 Slengine：**[Slesta](https://github.com/Slesta21/slengine-ios)** · 服务端：[Slesdrafts](https://slesdrafts.com)  
-分支所有者：**Articuno227** · AI 辅助开发：**Dottie（OpenAI 的 ChatGPT）**
+[Slesta 开发的 Slengine](https://github.com/Slesta21/slengine-ios) 的非官方分支。Slengine API 由 [slesdrafts.com](https://slesdrafts.com) 提供。
 
-[许可证](../../LICENSE)：允许私人测试和向上游项目贡献；公开分发修改后的版本需要获得原作者的书面许可。本项目为非官方爱好者项目，与 Supercell 无任何关联。
+Slengine Frost 由 **Articuno227** 制作。[请在此报告 Frost 的问题](https://github.com/Articuno227/slengine-frost/issues)，而非向 Slengine 报告。
+
+[许可证](../../LICENSE) · AI 辅助开发：Dottie (ChatGPT, OpenAI)。非官方粉丝项目，未经 Supercell 认可。

@@ -1,16 +1,14 @@
 # Slengine Frost ❄️
 
-[EN](../../README.md) · [UK](README.uk.md) · [DE](README.de.md) · [PL](README.pl.md) · [ES](README.es.md) · FR · [PT](README.pt.md) · [TR](README.tr.md) · [JA](README.ja.md) · [ZH](README.zh.md)
+[EN](../../README.md) · [UK](README.uk.md) · [DE](README.de.md) · [PL](README.pl.md) · [ES](README.es.md) · **FR** · [PT](README.pt.md) · [TR](README.tr.md) · [JA](README.ja.md) · [ZH](README.zh.md)
 
-Fork Android expérimental non officiel de [Slengine](https://github.com/Slesta21/slengine-ios) pour les drafts classés de Brawl Stars.
+Fork Android indépendant pour les drafts classés de Brawl Stars (Android 8+).
 
 ## Fonctionnalités
 
-- Conseils distincts pour toi et tes coéquipiers, conseils anticipés conditionnels et classement serveur préservé.
-- Plan d’équipe fondé sur les rôles connus et conseils vérifiés ; tactique après le draft.
-- Préférences pour les brawlers moins familiers et indice faible des trophées (optionnel), pas de taux de victoire personnel.
-- Overlay Frost compact en attente, Material You optionnel, diagnostic du draft.
-- Reconnaissance optimisée et [benchmarks reproductibles](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/android-app/benchmarks/recognition/README.md).
+Recommandations pour soi et ses coéquipiers, conseils de composition, surcouche Frost et Material You. Live nécessite les autorisations de capture et de superposition ; toutes les décisions en jeu restent manuelles.
+
+## Captures d’écran
 
 <p align="center">
   <a href="../screenshots/live.jpg"><img src="../screenshots/live.jpg" width="220" alt="Slengine Frost 1.3 — live"></a>
@@ -18,20 +16,20 @@ Fork Android expérimental non officiel de [Slengine](https://github.com/Slesta2
   <a href="../screenshots/settings.jpg"><img src="../screenshots/settings.jpg" width="220" alt="Slengine Frost 1.3 — settings"></a>
 </p>
 
-*Captures avec données de démonstration.*
+*Écrans réels de Slengine Frost 1.3 utilisant des données de démonstration ; pas de la version 1.4.*
 
-## État
+## Statut
 
-**1.3 :** test privé réservé au propriétaire ; [CI](https://github.com/Articuno227/slengine-frost/actions/runs/52745075986). Aucune publication publique.
+**1.4 :** version candidate de test privé, non définitive. Aucun APK public pour le moment. Slesta a accordé une autorisation écrite de publication le 30 décembre 2026, sous réserve de ses conditions. La publication exige la réussite des tests, une vérification par le propriétaire sur un vrai téléphone (installation, mise à jour, surcouche et draft complet) et la validation de cet APK précis.
 
-Android 8+. Live nécessite capture d’écran et superposition. Le joueur choisit manuellement.
+## Conditions
 
-[Notes de développement](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/DEVELOPMENT.md) · [Données classées](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/DATA.md)
+API GET et cache existants uniquement ; aucune interrogation périodique supplémentaire ni requête massive ou en arrière-plan. Arrêt en cas de 429 ; pause de cinq minutes en cas de 503. Pas de publicité, paiements, fonctions payantes ni dons en échange d’avantages. Aucun nouveau suivi ni envoi de captures.
 
-## Crédits
+## Crédits et assistance
 
-Slengine original : **[Slesta](https://github.com/Slesta21/slengine-ios)** · Serveur : [Slesdrafts](https://slesdrafts.com)
+Fork non officiel de [Slengine par Slesta](https://github.com/Slesta21/slengine-ios). API Slengine par [slesdrafts.com](https://slesdrafts.com).
 
-Propriétaire du fork : **Articuno227** · Développement assisté par IA : **Dottie (ChatGPT, OpenAI)**
+Slengine Frost est développé par **Articuno227**. [Signalez les bugs de Frost ici](https://github.com/Articuno227/slengine-frost/issues), pas auprès de Slengine.
 
-[Licence](../../LICENSE) : tests privés et contributions au projet original autorisés ; diffusion publique des versions modifiées soumise à l’accord écrit de l’auteur. Projet indépendant non affilié à Supercell.
+[Licence](../../LICENSE) · Développement assisté par IA : Dottie (ChatGPT, OpenAI). Projet de fans non officiel ; non approuvé par Supercell.

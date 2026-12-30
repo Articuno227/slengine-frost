@@ -1,16 +1,14 @@
 # Slengine Frost ❄️
 
-[EN](../../README.md) · [UK](README.uk.md) · [DE](README.de.md) · [PL](README.pl.md) · ES · [FR](README.fr.md) · [PT](README.pt.md) · [TR](README.tr.md) · [JA](README.ja.md) · [ZH](README.zh.md)
+[EN](../../README.md) · [UK](README.uk.md) · [DE](README.de.md) · [PL](README.pl.md) · **ES** · [FR](README.fr.md) · [PT](README.pt.md) · [TR](README.tr.md) · [JA](README.ja.md) · [ZH](README.zh.md)
 
-Fork experimental no oficial de [Slengine](https://github.com/Slesta21/slengine-ios) para Android y las partidas clasificatorias de Brawl Stars.
+Fork independiente para Android, destinado a drafts de partidas clasificatorias de Brawl Stars (Android 8+).
 
 ## Funciones
 
-- Consejos separados para ti y tus compañeros, anticipación condicional y clasificación del servidor intacta.
-- Plan de equipo basado en roles conocidos y consejos verificados; táctica tras la elección.
-- Preferencias de brawlers menos cómodos y señal débil opcional de trofeos, no probabilidad personal de victoria.
-- Ventana Frost compacta en espera, Material You opcional y diagnóstico.
-- Reconocimiento optimizado con [pruebas de rendimiento reproducibles](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/android-app/benchmarks/recognition/README.md).
+Recomendaciones para ti y tus compañeros, sugerencias de composición de equipo, superposición Frost y Material You. Live requiere permisos de captura de pantalla y superposición; todas las decisiones de juego son manuales.
+
+## Capturas de pantalla
 
 <p align="center">
   <a href="../screenshots/live.jpg"><img src="../screenshots/live.jpg" width="220" alt="Slengine Frost 1.3 — live"></a>
@@ -18,20 +16,20 @@ Fork experimental no oficial de [Slengine](https://github.com/Slesta21/slengine-
   <a href="../screenshots/settings.jpg"><img src="../screenshots/settings.jpg" width="220" alt="Slengine Frost 1.3 — settings"></a>
 </p>
 
-*Capturas con datos de demostración.*
+*Pantallas reales de Slengine Frost 1.3 con datos de demostración; no de la versión 1.4.*
 
 ## Estado
 
-**1.3:** prueba privada para el propietario; [CI](https://github.com/Articuno227/slengine-frost/actions/runs/52745075986). Sin lanzamientos públicos.
+**1.4:** versión candidata de prueba privada, no definitiva. Aún no hay APK público. Slesta concedió permiso escrito para publicar el 30 de diciembre de 2026, sujeto a sus condiciones. La publicación exige superar las pruebas, que el propietario verifique en un teléfono real la instalación, actualización, superposición y un draft completo, y apruebe ese APK exacto.
 
-Android 8+. Live requiere captura de pantalla y superposición. El jugador elige manualmente.
+## Condiciones
 
-[Notas de desarrollo](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/DEVELOPMENT.md) · [Datos clasificatorios](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/DATA.md)
+Solo la API GET y la caché existentes; sin consultas periódicas adicionales, peticiones masivas ni en segundo plano. Detenerse ante 429; pausa de cinco minutos ante 503. Sin anuncios, pagos, funciones de pago ni donaciones a cambio de ventajas. Sin nuevo seguimiento ni subida de capturas.
 
-## Créditos
+## Créditos y soporte
 
-Slengine original: **[Slesta](https://github.com/Slesta21/slengine-ios)** · Servidor: [Slesdrafts](https://slesdrafts.com)
+Fork no oficial de [Slengine de Slesta](https://github.com/Slesta21/slengine-ios). API de Slengine de [slesdrafts.com](https://slesdrafts.com).
 
-Propietario del fork: **Articuno227** · Desarrollo con IA: **Dottie (ChatGPT, OpenAI)**
+Slengine Frost es obra de **Articuno227**. [Informa de errores de Frost aquí](https://github.com/Articuno227/slengine-frost/issues), no en Slengine.
 
-[Licencia](../../LICENSE): pruebas privadas y contribuciones al original permitidas; la distribución pública de versiones modificadas requiere autorización escrita del autor. Proyecto independiente, no afiliado a Supercell.
+[Licencia](../../LICENSE) · Desarrollo asistido por IA: Dottie (ChatGPT, OpenAI). Proyecto de fans no oficial; sin respaldo de Supercell.

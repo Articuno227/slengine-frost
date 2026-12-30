@@ -2,14 +2,11 @@
 
 [EN](../../README.md) · [UK](README.uk.md) · [DE](README.de.md) · [PL](README.pl.md) · [ES](README.es.md) · [FR](README.fr.md) · [PT](README.pt.md) · [TR](README.tr.md) · **JA** · [ZH](README.zh.md)
 
-『ブロスタ』（Brawl Stars）のランク戦におけるドラフトを支援する、[Slengine](https://github.com/Slesta21/slengine-ios) の非公式・実験的な Android 向けフォークです。
+Brawl Stars のランク戦ドラフト向け独立 Android フォーク（Android 8 以上）。
 
 ## 機能
 
-- 自分用と味方用の個別のピック提案、検証済みの提案に基づくチームプラン、順位付きの候補一覧。
-- 個人の好みとプロフィール上のトロフィーから推定したブロウラーへの慣れを考慮した提案。トロフィー数を実力とはみなしません。
-- ドラフト待機中にコンパクト表示へ切り替わる Frost オーバーレイ、任意で利用できる Material You の配色、ドラフト診断機能。
-- [再現可能なベンチマーク](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/android-app/benchmarks/recognition/README.md) に基づいて最適化された画面認識。
+自分と味方への個別のおすすめ、チーム編成の提案、Frost オーバーレイ、Material You。Live には画面キャプチャとオーバーレイの権限が必要です。ゲーム内の判断はすべて手動です。
 
 ## スクリーンショット
 
@@ -19,19 +16,20 @@
   <a href="../screenshots/settings.jpg"><img src="../screenshots/settings.jpg" width="220" alt="Slengine Frost 1.3 — settings"></a>
 </p>
 
-*デモデータのスクリーンショット.*
+*デモデータを使用した Slengine Frost 1.3 の実際の画面です。1.4 の画面ではありません。*
 
-## 開発状況
+## 状況
 
-**1.3：** フォーク所有者向けの非公開テスト版 · [CI](https://github.com/Articuno227/slengine-frost/actions/runs/52745075986)。一般公開版はまだありません。
+**1.4：** 非公開のテスト候補版で、最終版ではありません。公開 APK はまだありません。2026年12月30日、Slesta は自身の条件に従うことを前提に書面で公開を許可しました。テスト合格、所有者による実機でのインストール・アップデート・オーバーレイ・一連のドラフトの確認、およびその APK 自体の承認後にのみ公開します。
 
-[開発ノート](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/DEVELOPMENT.md) · [ランク戦データ](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/DATA.md) · [本家向け認識性能改善パッチ](https://github.com/Articuno227/slengine-frost/tree/upstream/vision-performance)
+## 条件
 
-Android 8 以降対応。Live モードには画面キャプチャと他のアプリの上に表示する権限が必要です。ゲーム内の判断や操作はプレイヤー自身が行います。
+既存の GET API とキャッシュのみを使用し、追加のポーリング、大量リクエスト、バックグラウンドリクエストは禁止。429 では停止し、503 では5分間待機します。広告、支払い、有料機能、特典と引き換えの寄付はなし。新しいトラッキングやスクリーンショットのアップロードは行いません。
 
-## クレジット
+## クレジットとサポート
 
-オリジナルの Slengine：**[Slesta](https://github.com/Slesta21/slengine-ios)** · サーバー：[Slesdrafts](https://slesdrafts.com)  
-フォーク所有者：**Articuno227** · AI 支援開発：**Dottie（OpenAI の ChatGPT）**
+[Slesta による Slengine](https://github.com/Slesta21/slengine-ios) の非公式フォーク。Slengine API は [slesdrafts.com](https://slesdrafts.com) が提供しています。
 
-[ライセンス](../../LICENSE)：非公開でのテストと本家への貢献は許可されています。改変版の一般公開には著作者の書面による許可が必要です。Supercell とは無関係の非公式ファンプロジェクトです。
+Slengine Frost の開発者は **Articuno227** です。[Frost の不具合はこちらへ報告してください](https://github.com/Articuno227/slengine-frost/issues)。Slengine には報告しないでください。
+
+[ライセンス](../../LICENSE) · AI による開発支援：Dottie (ChatGPT, OpenAI)。非公式ファンプロジェクトであり、Supercell の承認は受けていません。

@@ -2,14 +2,11 @@
 
 **EN** · [UK](docs/readme/README.uk.md) · [DE](docs/readme/README.de.md) · [PL](docs/readme/README.pl.md) · [ES](docs/readme/README.es.md) · [FR](docs/readme/README.fr.md) · [PT](docs/readme/README.pt.md) · [TR](docs/readme/README.tr.md) · [JA](docs/readme/README.ja.md) · [ZH](docs/readme/README.zh.md)
 
-An unofficial, experimental Android fork of [Slengine](https://github.com/Slesta21/slengine-ios) for Brawl Stars ranked drafts.
+Independent Android fork for ranked drafts in Brawl Stars (Android 8+).
 
 ## Features
 
-- Separate own and teammate recommendations, verified rankings, and team composition advice.
-- Optional personal preferences and a weak profile-familiarity signal from trophies.
-- Frost overlay, compact idle mode, optional Material You and draft diagnostics.
-- Optimized recognition with [reproducible benchmarks](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/android-app/benchmarks/recognition/README.md).
+Own and teammate recommendations, team composition advice, the Frost overlay and Material You. Live requires screen capture and overlay permissions; all in-game decisions remain manual.
 
 ## Screenshots
 
@@ -19,20 +16,20 @@ An unofficial, experimental Android fork of [Slengine](https://github.com/Slesta
   <a href="docs/screenshots/settings.jpg"><img src="docs/screenshots/settings.jpg" width="220" alt="Slengine Frost 1.3 — settings"></a>
 </p>
 
-*Actual app-rendered screens with demonstration data.*
+*Actual Slengine Frost 1.3 screens with demonstration data; not 1.4.*
 
 ## Status
 
-**1.3:** [CI passed](https://github.com/Articuno227/slengine-frost/actions/runs/52745075986); private owner preview. No public releases.
+**1.4:** private test candidate, not final. No public APK yet. Slesta granted written permission to publish on 30 December 2026, subject to his conditions. Publication requires passing tests, owner verification on a real phone (install, update, overlay and full draft) and approval of the exact APK.
 
-[Development notes](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/DEVELOPMENT.md) · [Ranked data](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/DATA.md) · [Upstream recognition patch](https://github.com/Articuno227/slengine-frost/tree/upstream/vision-performance)
+## Conditions
 
-Android 8+. Live requires screen capture and overlay permissions. All in-game decisions remain manual.
+Existing GET API and caching only; no extra polling, bulk or background requests. Stop on 429; pause five minutes on 503. No ads, payments, paid features or donations for advantages. No new tracking or screenshot uploads.
 
-## Credits
+## Credits and support
 
-Original Slengine: **[Slesta](https://github.com/Slesta21/slengine-ios)** · Server: [Slesdrafts](https://slesdrafts.com)
+Unofficial fork of [Slengine by Slesta](https://github.com/Slesta21/slengine-ios). Slengine API by [slesdrafts.com](https://slesdrafts.com).
 
-Fork owner: **Articuno227** · AI-assisted development: **Dottie (ChatGPT, by OpenAI)**
+Slengine Frost is made by **Articuno227**. [Report Frost bugs here](https://github.com/Articuno227/slengine-frost/issues), not to Slengine.
 
-[License](LICENSE): private testing and upstream contributions permitted; public distribution of modified builds requires written author permission. Unofficial fan project, not affiliated with Supercell.
+[LICENSE](LICENSE) · AI-assisted development: Dottie (ChatGPT, by OpenAI). Unofficial fan project; not endorsed by Supercell.

@@ -1,16 +1,14 @@
 # Slengine Frost ❄️
 
-[EN](../../README.md) · UK · [DE](README.de.md) · [PL](README.pl.md) · [ES](README.es.md) · [FR](README.fr.md) · [PT](README.pt.md) · [TR](README.tr.md) · [JA](README.ja.md) · [ZH](README.zh.md)
+[EN](../../README.md) · **UK** · [DE](README.de.md) · [PL](README.pl.md) · [ES](README.es.md) · [FR](README.fr.md) · [PT](README.pt.md) · [TR](README.tr.md) · [JA](README.ja.md) · [ZH](README.zh.md)
 
-Неофіційний експериментальний Android-форк [Slengine](https://github.com/Slesta21/slengine-ios) для рейтингових драфтів у Brawl Stars.
+Незалежний Android-форк для рейтингових драфтів у Brawl Stars (Android 8+).
 
 ## Можливості
 
-- Окремі поради для власних піків і тіммейтів, умовні завчасні підказки, незмінний серверний рейтинг.
-- План складу за відомими ролями й перевіреними порадами; тактика після драфту.
-- Менш комфортні бравлери та опційний слабкий сигнал із трофеїв профілю, не персональна ймовірність перемоги.
-- Оверлей Frost із компактним режимом очікування, опційний Material You та діагностика драфту.
-- Оптимізоване розпізнавання та [відтворювані бенчмарки](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/android-app/benchmarks/recognition/README.md).
+Окремі поради для себе й тіммейтів, поради щодо складу, оверлей Frost та Material You. Для Live потрібні дозволи на захоплення екрана й оверлей; рішення в грі ухвалює сам гравець.
+
+## Скриншоти
 
 <p align="center">
   <a href="../screenshots/live.jpg"><img src="../screenshots/live.jpg" width="220" alt="Slengine Frost 1.3 — live"></a>
@@ -18,20 +16,20 @@
   <a href="../screenshots/settings.jpg"><img src="../screenshots/settings.jpg" width="220" alt="Slengine Frost 1.3 — settings"></a>
 </p>
 
-*Екрани з демоданими.*
+*Справжні екрани Slengine Frost 1.3 з демоданими; це не 1.4.*
 
 ## Статус
 
-**1.3:** приватний тест для власника; [CI](https://github.com/Articuno227/slengine-frost/actions/runs/52745075986). Публічних релізів немає.
+**1.4:** приватний тестовий кандидат, не фінальна версія. Публічного APK поки немає. 30 грудня 2026 року Slesta надав письмовий дозвіл на публікацію за його умовами. Для публікації потрібні успішні тести, перевірка власником на реальному телефоні (встановлення, оновлення, оверлей і повний драфт) та схвалення саме цього APK.
 
-Android 8+. Live потребує дозволів на захоплення екрана й оверлей. Гравець обирає самостійно.
+## Умови
 
-[Нотатки розробки](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/DEVELOPMENT.md) · [Рейтингові дані](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/DATA.md)
+Лише наявний GET API та кешування; без додаткового опитування, масових і фонових запитів. При 429 — зупинка; при 503 — пауза на п’ять хвилин. Без реклами, платежів, платних функцій і пожертв за переваги. Без нового відстеження або завантаження скриншотів.
 
-## Авторство
+## Авторство та підтримка
 
-Оригінальний Slengine: **[Slesta](https://github.com/Slesta21/slengine-ios)** · Сервер: [Slesdrafts](https://slesdrafts.com)
+Неофіційний форк [Slengine від Slesta](https://github.com/Slesta21/slengine-ios). Slengine API від [slesdrafts.com](https://slesdrafts.com).
 
-Власник форку: **Articuno227** · Розробка за допомогою ШІ: **Dottie (ChatGPT, OpenAI)**
+Slengine Frost створено **Articuno227**. [Повідомляйте про помилки Frost тут](https://github.com/Articuno227/slengine-frost/issues), а не розробникам Slengine.
 
-[Ліцензія](../../LICENSE): дозволено приватне тестування та внески в оригінальний проєкт; публічне поширення модифікованих збірок потребує письмового дозволу автора. Незалежний фан-проєкт, не пов’язаний із Supercell.
+[Ліцензія](../../LICENSE) · Розробка за допомогою ШІ: Dottie (ChatGPT, OpenAI). Неофіційний фан-проєкт; Supercell його не схвалює.

@@ -2,14 +2,11 @@
 
 [EN](../../README.md) · [UK](README.uk.md) · [DE](README.de.md) · [PL](README.pl.md) · [ES](README.es.md) · [FR](README.fr.md) · [PT](README.pt.md) · **TR** · [JA](README.ja.md) · [ZH](README.zh.md)
 
-Brawl Stars dereceli maçlarındaki savaşçı seçimi için geliştirilmiş, [Slengine](https://github.com/Slesta21/slengine-ios) projesinin resmî olmayan, deneysel bir Android çatalı.
+Brawl Stars dereceli maç seçimleri için bağımsız Android çatalı (Android 8+).
 
 ## Özellikler
 
-- Sizin ve takım arkadaşlarınız için ayrı öneriler, doğrulanmış önerilere dayanan takım planı ve sıralanmış alternatifler.
-- Tercihlerinizi ve profilinizdeki kupalara göre yaklaşık savaşçı deneyiminizi dikkate alan kişisel öneriler. Kupa sayısı beceri puanı olarak değerlendirilmez.
-- Seçim aşamasını beklerken kompakt görünüme geçen Frost katmanı, isteğe bağlı Material You renkleri ve seçim süreci tanılama araçları.
-- [Tekrarlanabilir performans testleriyle](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/android-app/benchmarks/recognition/README.md) optimize edilmiş ekran tanıma.
+Kendinize ve takım arkadaşlarınıza ayrı öneriler, takım kompozisyonu tavsiyeleri, Frost ekran üstü katmanı ve Material You. Live, ekran yakalama ve diğer uygulamaların üzerinde gösterme izinleri gerektirir; oyun içindeki tüm kararlar manueldir.
 
 ## Ekran görüntüleri
 
@@ -19,19 +16,20 @@ Brawl Stars dereceli maçlarındaki savaşçı seçimi için geliştirilmiş, [S
   <a href="../screenshots/settings.jpg"><img src="../screenshots/settings.jpg" width="220" alt="Slengine Frost 1.3 — settings"></a>
 </p>
 
-*Örnek verilerle ekran görüntüleri.*
+*Demo verileriyle gerçek Slengine Frost 1.3 ekranları; 1.4 değil.*
 
 ## Durum
 
-**1.3:** çatal sahibine özel test sürümü · [CI](https://github.com/Articuno227/slengine-frost/actions/runs/52745075986). Henüz herkese açık sürüm bulunmamaktadır.
+**1.4:** özel test adayı, nihai sürüm değil. Henüz herkese açık APK yok. Slesta, 30 Aralık 2026’da kendi koşullarına bağlı yazılı yayın izni verdi. Yayın için testlerin geçilmesi, sahibinin gerçek bir telefonda kurulum, güncelleme, ekran üstü katman ve tam bir seçim sürecini doğrulaması ve tam olarak bu APK’yı onaylaması gerekir.
 
-[Geliştirme notları](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/DEVELOPMENT.md) · [Dereceli maç verileri](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/DATA.md) · [Ana proje için ekran tanıma yaması](https://github.com/Articuno227/slengine-frost/tree/upstream/vision-performance)
+## Koşullar
 
-Android 8+. Live modu ekran yakalama ve diğer uygulamaların üzerinde görüntüleme izinlerini gerektirir. Oyun içindeki kararları ve işlemleri oyuncu kendi yapar.
+Yalnızca mevcut GET API ve önbellek; ek periyodik sorgu, toplu veya arka plan isteği yok. 429’da dur, 503’te beş dakika bekle. Reklam, ödeme, ücretli özellik veya avantaj karşılığı bağış yok. Yeni takip veya ekran görüntüsü yükleme yok.
 
-## Katkıda bulunanlar
+## Katkıda bulunanlar ve destek
 
-Orijinal Slengine: **[Slesta](https://github.com/Slesta21/slengine-ios)** · Sunucu: [Slesdrafts](https://slesdrafts.com)  
-Çatal sahibi: **Articuno227** · Yapay zekâ destekli geliştirme: **Dottie (OpenAI tarafından geliştirilen ChatGPT)**
+[Slesta’nın Slengine uygulamasının](https://github.com/Slesta21/slengine-ios) resmî olmayan çatalı. Slengine API: [slesdrafts.com](https://slesdrafts.com).
 
-[Lisans](../../LICENSE): özel testlere ve ana projeye katkıda bulunmaya izin verilir; değişiklik yapılmış sürümlerin herkese açık dağıtımı için yazarın yazılı izni gerekir. Supercell ile bağlantısı olmayan, resmî olmayan bir hayran projesidir.
+Slengine Frost **Articuno227** tarafından geliştirilir. [Frost hatalarını burada bildirin](https://github.com/Articuno227/slengine-frost/issues), Slengine’e değil.
+
+[Lisans](../../LICENSE) · Yapay zekâ destekli geliştirme: Dottie (ChatGPT, OpenAI). Resmî olmayan hayran projesi; Supercell tarafından onaylanmamıştır.
