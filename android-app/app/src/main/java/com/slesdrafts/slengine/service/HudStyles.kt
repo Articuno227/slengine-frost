@@ -20,6 +20,8 @@ import com.slesdrafts.slengine.engine.AdviceSource
 import com.slesdrafts.slengine.engine.AdviceTiming
 import com.slesdrafts.slengine.engine.AdviceTurn
 import com.slesdrafts.slengine.engine.DraftAdvice
+import com.slesdrafts.slengine.engine.LocalPlanStage
+import com.slesdrafts.slengine.engine.LocalTeamPlan
 import com.slesdrafts.slengine.engine.NextLocalUnavailable
 import com.slesdrafts.slengine.engine.RoleCoverage
 import com.slesdrafts.slengine.engine.TeamPlan
@@ -506,6 +508,83 @@ internal class HudStyles(private val hud: FloatingHudView) {
         text(column.names, x + indent, 58f, 16f, white, room = room - indent, low = .75f, face = bold)
     }
 
+    /** Primary and substitutes are shown separately from the three server-ranked rows.
+     * Smaller alternate portraits and neutral colours make the grouping visible instantly.
+     * Every key is provided by the verified local plan; missing substitutes are not invented.
+     */
+    private fun drawFrostLocalPlan(plan: LocalTeamPlan) {
+        val slots = plan.slots.take(3)
+        if (slots.isEmpty()) return
+        val room = FROST_WIDTH - 34f
+        fun player(role: AdviceRole) = when (role) {
+            AdviceRole.OWN -> tx("DU", "YOU")
+            AdviceRole.TEAMMATE -> tx("TEAM", "MATE")
+            AdviceRole.UNKNOWN -> "?"
+        }
+        val title = when (plan.stage) {
+            LocalPlanStage.BAN -> tx("TEAMPLAN · LOKAL", "TEAM PLAN · LOCAL")
+            LocalPlanStage.CONDITIONAL -> tx("FALLS FREI · LOKAL", "IF FREE · LOCAL")
+            LocalPlanStage.CURRENT -> if (plan.primarySource == AdviceSource.SERVER)
+                tx("JETZT · LOKALE ALTERNATIVEN", "NOW · LOCAL ALTS")
+                else tx("JETZT · LOKAL", "NOW · LOCAL")
+        }
+        text(title, 17f, 34f, 11.5f, frostAccent, room = room, low = .85f, face = bold)
+        c.save()
+        c.clipRect(9f, 38f, FROST_WIDTH - 9f, 75.5f)
+        if (slots.size == 1) {
+            val slot = slots.single()
+            val choices = listOf(slot.primary) + slot.alternatives.take(2)
+            val tile = room / 3f
+            for ((i, info) in choices.withIndex()) {
+                val x = 17f + i * tile
+                val trade = plan.tradeoff
+                // Only compare a specific known lower counter cost vs higher immediate value.
+                // Colour is always accompanied by a short text label, not a red/green safety claim.
+                val higher = trade?.higherImmediateKey == info.key
+                val lower = trade?.lowerCounterCostKey == info.key
+                val color = when {
+                    lower -> 0xffa7e6ba.toInt()
+                    higher -> 0xffffd38c.toInt()
+                    i == 0 -> frostAccent
+                    else -> muted
+                }
+                icon(info.key, RectF(x, 40f, x + 25f, 65f), 5f, if (i == 0 || lower || higher) color else 0, localFallback = true)
+                val label = when {
+                    lower -> tx("Weniger Konter", "Lower counter")
+                    higher -> tx("Stärker jetzt", "Higher now")
+                    i == 0 -> player(slot.role)
+                    else -> "ALT $i"
+                }
+                text(info.displayName, x + 30f, 47f, 12.5f, white, room = tile - 34f, low = .8f, face = bold)
+                text(roleLabel(info.role), x + 30f, 59f, 10.5f, muted, room = tile - 34f, low = .8f, face = bold)
+                text(label, x + 2f, 70.5f, 10f, color, room = tile - 5f, low = .86f, face = bold)
+            }
+        } else {
+            val tile = room / slots.size
+            for ((i, slot) in slots.withIndex()) {
+                val x = 17f + i * tile
+                val primarySize = 26f
+                val altSize = if (slots.size == 3) 18f else 21f
+                icon(slot.primary.key, RectF(x, 40f, x + primarySize, 66f), 5f, frostAccent, localFallback = true)
+                val alts = slot.alternatives.take(2)
+                if (alts.isNotEmpty()) {
+                    // In a wide two-slot card show the primary name before the two smaller choices.
+                    val altStart = if (slots.size == 3) x + 39f else x + tile - 2 * altSize - 9f
+                    if (slots.size == 3) text("↔", x + 32f, 53f, 11f, muted, Paint.Align.CENTER, 11f, face = bold)
+                    for ((j, alt) in alts.withIndex()) {
+                        val ax = altStart + (altSize + 3f) * j
+                        icon(alt.key, RectF(ax, 43f, ax + altSize, 43f + altSize), 4f, 0, localFallback = true)
+                    }
+                }
+                if (slots.size == 2) text(slot.primary.displayName, x + 31f, 47f, 12.5f, white, room = tile - 86f, low = .72f, face = bold)
+                val label = if (slot.role == AdviceRole.UNKNOWN) roleLabel(slot.primary.role)
+                    else player(slot.role) + " · " + roleLabel(slot.primary.role)
+                text(label, x, 70f, 10.5f, white, room = tile - 5f, low = .8f, face = bold)
+            }
+        }
+        c.restore()
+    }
+
     private fun frostBackground() {
         val glass = hud.state.settings.glass.coerceIn(0, SlengineSettings.MAX_GLASS)
         if (glass == 0) {
@@ -546,7 +625,11 @@ internal class HudStyles(private val hud: FloatingHudView) {
         text(header, FROST_WIDTH - 42f, 14f, 12.5f, if (reliable) m.tagColor else muted,
             Paint.Align.RIGHT, FROST_WIDTH - 108f, .8f, bold)
         dots(FROST_WIDTH - 22f, 14f)
-        if (reliable && state.snapshot?.phase == DraftPhase.PICK) {
+        val localPlan = advice.localPlan?.takeIf { it.slots.isNotEmpty() }
+        val phase = state.snapshot?.phase
+        if (reliable && localPlan != null && (phase == DraftPhase.BAN || phase == DraftPhase.PICK)) {
+            drawFrostLocalPlan(localPlan)
+        } else if (reliable && state.snapshot?.phase == DraftPhase.PICK) {
             val columns = frostColumns()
             val own = columns.own
             val teammate = columns.teammates
