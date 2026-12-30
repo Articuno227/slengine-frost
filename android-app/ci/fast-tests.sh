@@ -10,12 +10,17 @@ fi
 pkg=com.slesdrafts.slengine
 smoke=(
   "$pkg.engine.DraftAdviceTest"
+  "$pkg.engine.DraftResponsesTest"
+  "$pkg.engine.SlesdraftsClientReuseTest"
   "$pkg.engine.StrictAdviceAdapterTest"
   "$pkg.engine.LiveTeamFlowTest"
   "$pkg.engine.TeamPlanTest"
   "$pkg.engine.PersonalPickPolicyTest"
   "$pkg.model.FrostOverlayDefaultsTest"
   "$pkg.service.DraftDiagnosticsTest"
+  "$pkg.service.CaptureWatchTest"
+  "$pkg.service.HudGeometryTest"
+  "$pkg.service.HudTextFitTest"
   "$pkg.ui.FrostIdleHudTest"
   "$pkg.ui.FrostAppearanceTest"
   "$pkg.ui.PermissionSetupStateTest"
@@ -27,6 +32,7 @@ smoke=(
   "$pkg.ui.MainScreenShotTest.frostPreviewShowsSelectableStyle"
   "$pkg.ui.MainScreenShotTest.lessComfortablePickerShowsSelectedCount"
   "$pkg.vision.FeatureVectorParityTest"
+  "$pkg.vision.FrameCropTest"
 )
 case "$profile" in
   smoke) tests=("${smoke[@]}");;
