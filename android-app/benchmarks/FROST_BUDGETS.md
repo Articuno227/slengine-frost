@@ -5,8 +5,8 @@ accuracy, the existing API and cache contract, and the player's ability to use t
 
 | Metric | Reference: private Frost 1.5 test 22 | Verify next candidate |
 |---|---:|---|
-| Full JVM job duration | 32m37s; 555 debug + 344 release cases | Wall time, queue/setup time separately; no missing or newly skipped tests |
-| Signed APK build | 3m34s Gradle build | Same runner class, cached and cold runs distinguished |
+| Full JVM job duration | 32m37s; 555 debug + 344 release cases | Six balanced shards; historical critical path ~5m16s of tests, actual wall time pending. No missing or newly skipped tests. |
+| Signed APK build | 3m34s Gradle build; signed ~4m after runner start | Target 8–12m to verified private APK including full CI, conditional on available runners; same runner class, warm/cold distinguished. |
 | Download size | 18,517,259 bytes | Signed universal APK, asset hashes and all supported ABIs preserved |
 | Ranked table payload | 468,308 bytes compressed, DCQ1 | Exact reconstruction of all 594,072 signed values; no ranking changes |
 | Rank-table load (desktop JVM) | p50 14.955ms, p95 23.976ms | DCQ2 measured p50 8.243ms, p95 14.588ms; repeat on comparable hardware |
