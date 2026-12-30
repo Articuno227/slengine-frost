@@ -11,16 +11,16 @@
 ## 截图
 
 <p align="center">
-  <a href="../screenshots/live.jpg"><img src="../screenshots/live.jpg" width="220" alt="Slengine Frost 1.3 — live"></a>
-  <a href="../screenshots/overlay.jpg"><img src="../screenshots/overlay.jpg" width="220" alt="Slengine Frost 1.3 — overlay"></a>
-  <a href="../screenshots/settings.jpg"><img src="../screenshots/settings.jpg" width="220" alt="Slengine Frost 1.3 — settings"></a>
+  <a href="../screenshots/live.jpg"><img src="../screenshots/live.jpg" width="220" alt="Slengine Frost 1.4 — live"></a>
+  <a href="../screenshots/overlay.jpg"><img src="../screenshots/overlay.jpg" width="220" alt="Slengine Frost 1.4 — overlay"></a>
+  <a href="../screenshots/settings.jpg"><img src="../screenshots/settings.jpg" width="220" alt="Slengine Frost 1.4 — settings"></a>
 </p>
 
-*Slengine Frost 1.3 使用演示数据的真实应用界面，并非 1.4。*
+*Slengine Frost 1.4 使用演示数据的真实应用界面。*
 
 ## 状态
 
-**1.4：** 私有测试候选版，非最终版本，尚未公开发布 APK。2026 年 12 月 30 日，Slesta 在其所规定条件下书面同意发布。发布前须通过测试，由所有者在真实手机上验证安装、更新、悬浮层及完整选秀流程，并批准发布该 APK 原文件。
+**1.4：** 私有测试候选版，非最终版本，尚未公开发布 APK。2026 年 12 月 30 日，Slesta 在其所规定条件下书面同意发布。发布前须通过测试，由所有者在真实手机上验证安装、更新、悬浮层及完整选秀流程，并批准发布该 APK 原文件。 [CI ✓](https://github.com/Articuno227/slengine-frost/actions/runs/52762248714).
 
 ## 条件
 

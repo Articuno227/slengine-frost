@@ -11,16 +11,16 @@ Kendinize ve takım arkadaşlarınıza ayrı öneriler, takım kompozisyonu tavs
 ## Ekran görüntüleri
 
 <p align="center">
-  <a href="../screenshots/live.jpg"><img src="../screenshots/live.jpg" width="220" alt="Slengine Frost 1.3 — live"></a>
-  <a href="../screenshots/overlay.jpg"><img src="../screenshots/overlay.jpg" width="220" alt="Slengine Frost 1.3 — overlay"></a>
-  <a href="../screenshots/settings.jpg"><img src="../screenshots/settings.jpg" width="220" alt="Slengine Frost 1.3 — settings"></a>
+  <a href="../screenshots/live.jpg"><img src="../screenshots/live.jpg" width="220" alt="Slengine Frost 1.4 — live"></a>
+  <a href="../screenshots/overlay.jpg"><img src="../screenshots/overlay.jpg" width="220" alt="Slengine Frost 1.4 — overlay"></a>
+  <a href="../screenshots/settings.jpg"><img src="../screenshots/settings.jpg" width="220" alt="Slengine Frost 1.4 — settings"></a>
 </p>
 
-*Demo verileriyle gerçek Slengine Frost 1.3 ekranları; 1.4 değil.*
+*Demo verileriyle gerçek Slengine Frost 1.4 ekranları.*
 
 ## Durum
 
-**1.4:** özel test adayı, nihai sürüm değil. Henüz herkese açık APK yok. Slesta, 30 Aralık 2026’da kendi koşullarına bağlı yazılı yayın izni verdi. Yayın için testlerin geçilmesi, sahibinin gerçek bir telefonda kurulum, güncelleme, ekran üstü katman ve tam bir seçim sürecini doğrulaması ve tam olarak bu APK’yı onaylaması gerekir.
+**1.4:** özel test adayı, nihai sürüm değil. Henüz herkese açık APK yok. Slesta, 30 Aralık 2026’da kendi koşullarına bağlı yazılı yayın izni verdi. Yayın için testlerin geçilmesi, sahibinin gerçek bir telefonda kurulum, güncelleme, ekran üstü katman ve tam bir seçim sürecini doğrulaması ve tam olarak bu APK’yı onaylaması gerekir. [CI ✓](https://github.com/Articuno227/slengine-frost/actions/runs/52762248714).
 
 ## Koşullar
 

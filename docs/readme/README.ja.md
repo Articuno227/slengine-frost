@@ -11,16 +11,16 @@ Brawl Stars のランク戦ドラフト向け独立 Android フォーク（Andro
 ## スクリーンショット
 
 <p align="center">
-  <a href="../screenshots/live.jpg"><img src="../screenshots/live.jpg" width="220" alt="Slengine Frost 1.3 — live"></a>
-  <a href="../screenshots/overlay.jpg"><img src="../screenshots/overlay.jpg" width="220" alt="Slengine Frost 1.3 — overlay"></a>
-  <a href="../screenshots/settings.jpg"><img src="../screenshots/settings.jpg" width="220" alt="Slengine Frost 1.3 — settings"></a>
+  <a href="../screenshots/live.jpg"><img src="../screenshots/live.jpg" width="220" alt="Slengine Frost 1.4 — live"></a>
+  <a href="../screenshots/overlay.jpg"><img src="../screenshots/overlay.jpg" width="220" alt="Slengine Frost 1.4 — overlay"></a>
+  <a href="../screenshots/settings.jpg"><img src="../screenshots/settings.jpg" width="220" alt="Slengine Frost 1.4 — settings"></a>
 </p>
 
-*デモデータを使用した Slengine Frost 1.3 の実際の画面です。1.4 の画面ではありません。*
+*デモデータを使用した Slengine Frost 1.4 の実際の画面です。*
 
 ## 状況
 
-**1.4：** 非公開のテスト候補版で、最終版ではありません。公開 APK はまだありません。2026年12月30日、Slesta は自身の条件に従うことを前提に書面で公開を許可しました。テスト合格、所有者による実機でのインストール・アップデート・オーバーレイ・一連のドラフトの確認、およびその APK 自体の承認後にのみ公開します。
+**1.4：** 非公開のテスト候補版で、最終版ではありません。公開 APK はまだありません。2026年12月30日、Slesta は自身の条件に従うことを前提に書面で公開を許可しました。テスト合格、所有者による実機でのインストール・アップデート・オーバーレイ・一連のドラフトの確認、およびその APK 自体の承認後にのみ公開します。 [CI ✓](https://github.com/Articuno227/slengine-frost/actions/runs/52762248714).
 
 ## 条件
 

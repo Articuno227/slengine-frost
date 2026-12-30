@@ -11,16 +11,16 @@ Recomendaciones para ti y tus compañeros, sugerencias de composición de equipo
 ## Capturas de pantalla
 
 <p align="center">
-  <a href="../screenshots/live.jpg"><img src="../screenshots/live.jpg" width="220" alt="Slengine Frost 1.3 — live"></a>
-  <a href="../screenshots/overlay.jpg"><img src="../screenshots/overlay.jpg" width="220" alt="Slengine Frost 1.3 — overlay"></a>
-  <a href="../screenshots/settings.jpg"><img src="../screenshots/settings.jpg" width="220" alt="Slengine Frost 1.3 — settings"></a>
+  <a href="../screenshots/live.jpg"><img src="../screenshots/live.jpg" width="220" alt="Slengine Frost 1.4 — live"></a>
+  <a href="../screenshots/overlay.jpg"><img src="../screenshots/overlay.jpg" width="220" alt="Slengine Frost 1.4 — overlay"></a>
+  <a href="../screenshots/settings.jpg"><img src="../screenshots/settings.jpg" width="220" alt="Slengine Frost 1.4 — settings"></a>
 </p>
 
-*Pantallas reales de Slengine Frost 1.3 con datos de demostración; no de la versión 1.4.*
+*Pantallas reales de Slengine Frost 1.4 con datos de demostración.*
 
 ## Estado
 
-**1.4:** versión candidata de prueba privada, no definitiva. Aún no hay APK público. Slesta concedió permiso escrito para publicar el 30 de diciembre de 2026, sujeto a sus condiciones. La publicación exige superar las pruebas, que el propietario verifique en un teléfono real la instalación, actualización, superposición y un draft completo, y apruebe ese APK exacto.
+**1.4:** versión candidata de prueba privada, no definitiva. Aún no hay APK público. Slesta concedió permiso escrito para publicar el 30 de diciembre de 2026, sujeto a sus condiciones. La publicación exige superar las pruebas, que el propietario verifique en un teléfono real la instalación, actualización, superposición y un draft completo, y apruebe ese APK exacto. [CI ✓](https://github.com/Articuno227/slengine-frost/actions/runs/52762248714).
 
 ## Condiciones
 

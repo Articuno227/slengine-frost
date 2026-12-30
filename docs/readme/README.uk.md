@@ -11,16 +11,16 @@
 ## Скриншоти
 
 <p align="center">
-  <a href="../screenshots/live.jpg"><img src="../screenshots/live.jpg" width="220" alt="Slengine Frost 1.3 — live"></a>
-  <a href="../screenshots/overlay.jpg"><img src="../screenshots/overlay.jpg" width="220" alt="Slengine Frost 1.3 — overlay"></a>
-  <a href="../screenshots/settings.jpg"><img src="../screenshots/settings.jpg" width="220" alt="Slengine Frost 1.3 — settings"></a>
+  <a href="../screenshots/live.jpg"><img src="../screenshots/live.jpg" width="220" alt="Slengine Frost 1.4 — live"></a>
+  <a href="../screenshots/overlay.jpg"><img src="../screenshots/overlay.jpg" width="220" alt="Slengine Frost 1.4 — overlay"></a>
+  <a href="../screenshots/settings.jpg"><img src="../screenshots/settings.jpg" width="220" alt="Slengine Frost 1.4 — settings"></a>
 </p>
 
-*Справжні екрани Slengine Frost 1.3 з демоданими; це не 1.4.*
+*Справжні екрани Slengine Frost 1.4 з демоданими.*
 
 ## Статус
 
-**1.4:** приватний тестовий кандидат, не фінальна версія. Публічного APK поки немає. 30 грудня 2026 року Slesta надав письмовий дозвіл на публікацію за його умовами. Для публікації потрібні успішні тести, перевірка власником на реальному телефоні (встановлення, оновлення, оверлей і повний драфт) та схвалення саме цього APK.
+**1.4:** приватний тестовий кандидат, не фінальна версія. Публічного APK поки немає. 30 грудня 2026 року Slesta надав письмовий дозвіл на публікацію за його умовами. Для публікації потрібні успішні тести, перевірка власником на реальному телефоні (встановлення, оновлення, оверлей і повний драфт) та схвалення саме цього APK. [CI ✓](https://github.com/Articuno227/slengine-frost/actions/runs/52762248714).
 
 ## Умови
 
