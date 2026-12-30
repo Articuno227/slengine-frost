@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.slesdrafts.slengine.engine.AdviceRole
 import com.slesdrafts.slengine.model.BrawlerCatalog
 import com.slesdrafts.slengine.model.DraftPhase
 import com.slesdrafts.slengine.model.MapCatalog
@@ -194,9 +195,19 @@ private fun TeamLiveStatus(state: OverlayHudState) {
         snap.phase != DraftPhase.PICK -> t("Warte auf die Pick-Phase", "Waiting for the pick phase")
         !snap.fitsOrder -> t("Warte auf erkannte Picks", "Waiting for confirmed picks")
         tip != null -> "${tip.label}: ${tip.names}"
-        conditional != null && conditional.slots.isNotEmpty() ->
-            t("Nächster Team-Pick", "Next teammate pick") + " · " + t("FALLS FREI · LOKAL", "IF FREE · LOCAL") + ": " +
-                conditional.slots.joinToString(" + ") { BrawlerCatalog.displayName(it.key) }
+        conditional != null && conditional.slots.isNotEmpty() -> {
+            val own = conditional.slots.filter { it.role == AdviceRole.OWN }
+            val mates = conditional.slots.filter { it.role == AdviceRole.TEAMMATE }
+            val parts = listOfNotNull(
+                own.takeIf { it.isNotEmpty() }?.let {
+                    t("Dein nächster Pick", "Your next pick") + ": " + it.joinToString(" + ") { slot -> BrawlerCatalog.displayName(slot.key) }
+                },
+                mates.takeIf { it.isNotEmpty() }?.let {
+                    t("Nächster Team-Pick", "Next teammate pick") + ": " + it.joinToString(" + ") { slot -> BrawlerCatalog.displayName(slot.key) }
+                }
+            )
+            t("FALLS FREI · LOKAL", "IF FREE · LOCAL") + " · " + parts.joinToString(" · ")
+        }
         conditional?.unavailable != null -> t(conditional.unavailable.de, conditional.unavailable.en)
         snap.currentTurnTeam == TeamColor.RED -> t("Noch kein Team-Vorschlag", "No team preview yet")
         snap.isMyOwnPickTurn && !snap.isDoublePickTurn -> t("Dein eigener Pick", "Your own pick")

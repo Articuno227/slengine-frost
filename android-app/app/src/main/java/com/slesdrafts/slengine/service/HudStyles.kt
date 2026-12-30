@@ -131,7 +131,8 @@ internal data class FrostAdviceColumn(val role: AdviceRole, val names: String, v
 }
 internal data class FrostAdviceColumns(val own: FrostAdviceColumn?, val teammates: FrostAdviceColumn?, val unknown: FrostAdviceColumn?,
                                       val conditionalTeammate: Boolean = false,
-                                      val conditionalUnavailable: NextLocalUnavailable? = null)
+                                      val conditionalUnavailable: NextLocalUnavailable? = null,
+                                      val conditionalOwn: Boolean = false)
 
 internal fun frostAdviceColumns(advice: DraftAdvice): FrostAdviceColumns {
     val conditional = advice.conditionalNext?.takeIf { advice.current == null && advice.next == null }
@@ -146,16 +147,16 @@ internal fun frostAdviceColumns(advice: DraftAdvice): FrostAdviceColumns {
             if (names.isEmpty()) return null
             return FrostAdviceColumn(role, names.joinToString(" + "), group.timing, group.source)
         }
-        return from(advice.current) ?: from(advice.next) ?: conditional
-            ?.takeIf { role == AdviceRole.TEAMMATE && it.slots.isNotEmpty() }
-            ?.let {
-                FrostAdviceColumn(role, it.slots.joinToString(" + ") { slot -> BrawlerCatalog.displayName(slot.key) },
-                    AdviceTiming.NEXT, AdviceSource.LOCAL, conditional = true)
-            }
+        return from(advice.current) ?: from(advice.next) ?: conditional?.let {
+            val names = it.slots.filter { slot -> slot.role == role }.map { slot -> BrawlerCatalog.displayName(slot.key) }
+            if (names.isEmpty()) null else FrostAdviceColumn(role, names.joinToString(" + "),
+                AdviceTiming.NEXT, AdviceSource.LOCAL, conditional = true)
+        }
     }
     return FrostAdviceColumns(forRole(AdviceRole.OWN), forRole(AdviceRole.TEAMMATE), forRole(AdviceRole.UNKNOWN),
-        conditionalTeammate = conditional != null,
-        conditionalUnavailable = conditional?.unavailable)
+        conditionalTeammate = conditional?.turn?.teammateSlots?.isNotEmpty() == true,
+        conditionalUnavailable = conditional?.unavailable,
+        conditionalOwn = conditional?.turn?.ownSlot != null)
 }
 
 /**
@@ -540,6 +541,8 @@ internal class HudStyles(private val hud: FloatingHudView) {
             val own = columns.own
             val teammate = columns.teammates
             val unknown = columns.unknown
+            val ownLabel = if (own?.timing == AdviceTiming.NEXT || columns.conditionalOwn)
+                tx("Dein nächster Pick", "Your next pick") else tx("Dein Pick", "Your pick")
             val teammateLabel = if (teammate?.timing == AdviceTiming.NEXT || columns.conditionalTeammate)
                 tx("Nächster Team-Pick", "Next teammate pick") else tx("Mate-Pick", "Teammate pick")
             val fullRoom = FROST_WIDTH - 34f
@@ -548,14 +551,19 @@ internal class HudStyles(private val hud: FloatingHudView) {
                 own != null && teammate != null -> {
                     rule(FROST_WIDTH / 2f, frostAdvice.top + 4f, 64f)
                     val room = FROST_WIDTH / 2f - 25f
-                    adviceColumn(own, tx("Dein Pick", "Your pick"), 17f, room)
+                    adviceColumn(own, ownLabel, 17f, room)
                     adviceColumn(teammate, teammateLabel, FROST_WIDTH / 2f + 9f, room)
                 }
-                own != null -> adviceColumn(own, tx("Dein Pick", "Your pick"), 17f, fullRoom)
+                own != null -> adviceColumn(own, ownLabel, 17f, fullRoom)
                 teammate != null -> adviceColumn(teammate, teammateLabel, 17f, fullRoom)
                 unknown != null -> adviceColumn(unknown, tx("Dein Platz ist unbekannt", "Your slot is unknown"), 17f, fullRoom)
-                columns.conditionalTeammate && columns.conditionalUnavailable != null -> {
-                    text(teammateLabel, 17f, 34.5f, 10.5f, muted, room = fullRoom, face = bold)
+                (columns.conditionalOwn || columns.conditionalTeammate) && columns.conditionalUnavailable != null -> {
+                    val pendingLabel = when {
+                        columns.conditionalOwn && columns.conditionalTeammate -> tx("Nächste Team-Picks", "Next team picks")
+                        columns.conditionalOwn -> ownLabel
+                        else -> teammateLabel
+                    }
+                    text(pendingLabel, 17f, 34.5f, 10.5f, muted, room = fullRoom, face = bold)
                     val reason = columns.conditionalUnavailable
                     text(tx(reason.de, reason.en), 17f, 57f, 13f, muted, room = fullRoom, face = bold)
                 }
