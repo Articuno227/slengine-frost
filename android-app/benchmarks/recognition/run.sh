@@ -4,7 +4,7 @@ set -euo pipefail
 export LC_ALL=C
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 repo=$(git -C "$here" rev-parse --show-toplevel)
-base=${BASELINE_REV:-acedab60294e502facc99290fc85a2118a213f9f}
+base=${BASELINE_REV:-ddfe662616724793c9538f7d4b2d124cd8630bd2}
 relative=android-app/app/src/main/java/com/slesdrafts/slengine/vision/core/DraftFrameAnalyzer.kt
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

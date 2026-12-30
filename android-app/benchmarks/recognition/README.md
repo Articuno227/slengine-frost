@@ -1,7 +1,7 @@
 # Recognition fixture replay (desktop JVM)
 
 Run from a checkout containing the recognition improvement (commit
-`10892df8dbe085650c9775fab061505f042c6ba6` or a descendant):
+same analyzer changes as the [upstream-ready patch](https://github.com/Articuno227/slengine-frost/commit/749f743effa600f85782231e270aabaf8ffcfa84)):
 
 ```sh
 android-app/benchmarks/recognition/run.sh
@@ -10,8 +10,8 @@ KOTLIN_JARS_DIR=/path/to/jars android-app/benchmarks/recognition/run.sh 10
 ```
 
 Requires Git history containing the baseline
-`acedab60294e502facc99290fc85a2118a213f9f` (analyzer identical in
-`ddfe662`), Bash, JDK 17+, and curl/network unless exact compiler dependencies
+`ddfe662616724793c9538f7d4b2d124cd8630bd2` (analyzer identical in
+`acedab60294e502facc99290fc85a2118a213f9f` used for original measurement), Bash, JDK 17+, and curl/network unless exact compiler dependencies
 are cached. The script builds the baseline class from git history, with its
 class name changed and unchanged shared value-type definitions reused. It
 compiles both analyzers in the same JVM with Kotlin 2.0.21. No APK, Android
