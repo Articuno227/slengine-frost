@@ -12,7 +12,7 @@ An independent, unofficial Android fork of [Slengine](https://github.com/Slesta2
 
 ## Status
 
-**1.4:** private owner preview, no public APK yet. The 1.5 private candidate adds compact per-pick explanations, conditional own/teammate advice, confirmed swaps, local comfort editing from history, and a wallpaper-coloured launcher icon on Android 12+.
+**1.5:** private owner preview (full CI passed); no public release yet. Next-candidate work includes moving-card recognition, more readable advice portraits, 40% default tap-through transparency, lossless ranked-table compression, and parallel JVM tests. Optional personal result notes and aggregate timing measurements stay on the device, are off by default, and require explicit consent. No automatic match-result recording or telemetry.
 
 [Development notes](DEVELOPMENT.md) · [Ranked data](DATA.md) · [Upstream-ready recognition patch](https://github.com/Articuno227/slengine-frost/tree/upstream/vision-performance)
 
