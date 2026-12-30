@@ -52,7 +52,7 @@ internal fun LivePage(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlyphIcon(Glyph.Scan, 20.dp, MaterialTheme.colorScheme.primary)
                 Text("Brawl Stars", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                if (live || hasPermission) Text(if (live) t("LIVE", "LIVE") else t("Bereit", "Ready"),
+                if (live || hasPermission) Text(if (live) t("Live", "Live").uppercase() else t("Bereit", "Ready"),
                     color = if (live) SlesColors.Green else MaterialTheme.colorScheme.primary,
                     fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 else GlyphIcon(Glyph.Warn, 18.dp, SlesColors.Yellow)
