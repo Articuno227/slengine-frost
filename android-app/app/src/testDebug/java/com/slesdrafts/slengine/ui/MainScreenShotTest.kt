@@ -344,7 +344,7 @@ class MainScreenShotTest {
         var state by mutableStateOf(OverlayHudState(settings = settings))
         var allowed by mutableStateOf(false)
         val calls = mutableListOf<String>()
-        val actions = MainActions(onRequestOverlayPermission = { calls += "permission" }, onStartLive = { calls += "start" },
+        val actions = MainActions(onPermissionsSetup = { calls += "permission" }, onStartLive = { calls += "start" },
             onOpenGame = { calls += "game" }, onShowOverlay = { calls += "show" }, onStopLive = { calls += "stop" })
         rule.setContent { SlengineTheme(true, "en") { MainContent(state, allowed, null, actions) } }
         fun tap(label: String) = rule.onAllNodesWithText(label).onLast().performClick()

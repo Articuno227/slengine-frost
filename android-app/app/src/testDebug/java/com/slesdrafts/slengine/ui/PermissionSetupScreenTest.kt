@@ -71,6 +71,34 @@ class PermissionSetupScreenTest {
         assertEquals(1, skips)
     }
 
+    @Test fun missingOverlayRemainsActionableAfterSkipAndNoCaptureStartsFromSetupEntry() {
+        var opened = 0
+        var capture = 0
+        var overlay by mutableStateOf(false)
+        val state = OverlayHudState(settings = SlengineSettings(english = true, reduceMotion = true))
+        rule.setContent {
+            SlengineTheme(true, "en") {
+                MainContent(state, overlay, null, MainActions(
+                    onPermissionsSetup = { opened++ },
+                    onStartLive = { capture++ }),
+                    notificationPermissionPending = true)
+            }
+        }
+        rule.onNodeWithText("Permissions setup").assertIsDisplayed().performClick()
+        assertEquals(1, opened)
+        rule.onNodeWithText("Start live").performScrollTo().performClick()
+        assertEquals(2, opened)
+        assertEquals(0, capture)
+        rule.runOnIdle { overlay = true }
+        rule.onNodeWithText("Allowed").assertIsDisplayed()
+        rule.onNodeWithText("Start live").performScrollTo().performClick()
+        assertEquals(1, capture)
+        rule.runOnIdle { overlay = false }
+        rule.onNodeWithText("Not allowed").assertIsDisplayed()
+        rule.onNodeWithText("Permissions setup").performScrollTo().performClick()
+        assertEquals(3, opened)
+    }
+
     @Test fun permissionsSetupCanBeReopenedFromGeneralSettings() {
         var opened = 0
         val state = OverlayHudState(settings = SlengineSettings(english = true, reduceMotion = true))

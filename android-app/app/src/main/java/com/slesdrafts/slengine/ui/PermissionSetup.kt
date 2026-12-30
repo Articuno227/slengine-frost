@@ -108,10 +108,8 @@ private fun PermissionDetail(text: String) =
 @Composable
 internal fun PermissionSetupEntry(overlayAllowed: Boolean, notificationPermissionPending: Boolean, onSetup: () -> Unit) {
     Card(padding = 14.dp, gap = 9.dp) {
-        PermissionHeading(t("Berechtigungen einrichten", "Permissions setup"), Glyph.Lock,
-            if (overlayAllowed) null else t("Nicht erlaubt", "Not allowed"), overlayAllowed)
-        PermissionDetail(t("Über anderen Apps einblenden", "Display over other apps") + " · " +
-            if (overlayAllowed) t("Erlaubt", "Allowed") else t("Nicht erlaubt", "Not allowed"))
+        PermissionHeading(t("Über anderen Apps einblenden", "Display over other apps"), Glyph.Lock,
+            if (overlayAllowed) t("Erlaubt", "Allowed") else t("Nicht erlaubt", "Not allowed"), overlayAllowed)
         if (notificationPermissionPending) PermissionDetail(t("Benachrichtigungen", "Notifications") + " · " +
             t("Nicht erlaubt", "Not allowed"))
         ActionButton(t("Berechtigungen einrichten", "Permissions setup"), Modifier.fillMaxWidth(), Glyph.Sliders,
