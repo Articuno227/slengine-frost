@@ -21,7 +21,7 @@ Frost helps players make the most of the short window when a teammate is about t
 
 Requires **Android 8 or later**. The unchanged package ID, `io.github.articuno227.draftcue`, allows the original Slengine and the test fork to remain installed separately.
 
-1. The fork owner can download `SlengineFrost.apk` from the [draft release](https://github.com/Articuno227/slengine-ios/releases) while signed in to GitHub. There is no public Frost build.
+1. The fork owner can download `SlengineFrost.apk` from the [draft release](https://github.com/Articuno227/slengine-frost/releases) while signed in to GitHub. There is no public Frost build.
 2. Open Frost. The header should show **Slengine Frost** and the version number. On the Live tab, switch between **Ban**, **Your pick**, and **Team pick**. The latter shows an example of provisional team advice, not a live evaluation.
 3. Tap **Start live**, grant Android's overlay and screen-capture permissions, and open Brawl Stars.
 4. Enable **Mark in the game** to highlight recommended portraits in the draft grid. On a slower or hot device, leave it disabled if the game begins to stutter. The team card works without it.
@@ -44,7 +44,7 @@ If the game hides a provisional pick, advance advice may be unavailable. If a po
 The bundled table was built from **4,635,067 ranked series in Season 57**, spanning 24 maps and 109 brawlers; the local catalogue contains 111 brawlers. If local evidence is insufficient, the app waits for a server evaluation. This table version expires for local recommendations after January 8, 2027.
 
 - [Dataset, methodology, limitations, and validation](DATA.md)
-- [Android builds and GitHub Actions reports](https://github.com/Articuno227/slengine-ios/actions/workflows/build-android-apk.yml)
+- [Android builds and GitHub Actions reports](https://github.com/Articuno227/slengine-frost/actions/workflows/build-android-apk.yml)
 - [Android source code](android-app/)
 
 Automated tests cover recognition, drafting, local/server recommendations, and overlay rendering. They do not establish real-device FPS, latency, or accuracy. Testing on the Redmi Note 9 Pro is still needed.

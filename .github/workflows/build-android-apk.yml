@@ -126,7 +126,7 @@ jobs:
 
   # Maintainer builds are drafts only. They are never released by this job.
   owner-preview:
-    if: github.repository == 'Articuno227/slengine-ios' && github.ref == 'refs/heads/feat/instant-team-picks' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[owner-preview]'))
+    if: github.repository == 'Articuno227/slengine-frost' && github.ref == 'refs/heads/feat/instant-team-picks' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[owner-preview]'))
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -39,7 +39,7 @@ import java.util.concurrent.TimeUnit
  */
 @SuppressLint("StaticFieldLeak") // the application context
 object AppUpdater {
-    private const val RELEASES = "https://github.com/Articuno227/slengine-ios/releases"
+    private const val RELEASES = "https://github.com/Articuno227/slengine-frost/releases"
     const val PAGE = "$RELEASES/tag/android-latest"
     private const val BASE = "$RELEASES/download/android-latest"
     const val APK = "$BASE/Slengine.apk"
