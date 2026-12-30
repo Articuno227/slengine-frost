@@ -595,10 +595,15 @@ class HudStylesTest {
         for (style in OverlayStyle.entries.filter { it != OverlayStyle.SPIEL }) {
             val activity = Robolectric.setupActivity(ComponentActivity::class.java)
             val v = FloatingHudView(activity, { _, _ -> }, { _, _ -> }, {}, {}, {}, {})
-            // Test the suggestion transition alone. The own pick also gets a landing ring on confirmation (ownPickClicksIntoPlace).
-            fun set(i: Int) = v.updateState(states[i].second.let { s ->
-                s.copy(snapshot = s.snapshot?.copy(myBlueSlot = 0), settings = s.settings.copy(overlayStyle = style, pickMessage = false))
-            })
+            // Test the legacy suggestion transition alone, not the intentionally immediate Live team card.
+            // The own pick has its own landing-ring test (ownPickClicksIntoPlace).
+            fun set(i: Int) {
+                val s = states[i].second
+                val legacy = s.copy(isLiveActive = false, snapshot = s.snapshot?.copy(myBlueSlot = 0),
+                    settings = s.settings.copy(overlayStyle = style, pickMessage = false))
+                assertEquals(null, com.slesdrafts.slengine.service.teamTip(legacy))
+                v.updateState(legacy)
+            }
             set(0)
             activity.setContentView(v)
             assertTrue(v.isAttachedToWindow)
@@ -1046,6 +1051,24 @@ class HudStylesTest {
                 android.graphics.Color.alpha(p) > 180 && android.graphics.Color.red(p) > 140 &&
                     android.graphics.Color.green(p) > 190 && android.graphics.Color.blue(p) < 135 })
         }
+    }
+
+    @Test fun immediateTeamCardReplacesAndRestoresOrdinaryHud() {
+        val now = draft(1, 2).copy(myBlueSlot = 0)
+        val recommendation = com.slesdrafts.slengine.model.PickRecommendation("RICO", "Rico", .57, partnerKey = "LOU")
+        val ready = OverlayHudState(isLiveActive = true, snapshot = now,
+            evaluation = com.slesdrafts.slengine.model.SlengineEvaluation(now.mapKey, .5, .8, TeamColor.BLUE,
+                listOf(recommendation), emptyList()), settings = SlengineSettings(english = true, reduceMotion = true, overlayStyle = OverlayStyle.STRATEGE))
+        val pending = ready.copy(evaluation = null)
+        assertEquals(null, com.slesdrafts.slengine.service.teamTip(pending))
+        assertEquals("TEAM", com.slesdrafts.slengine.service.teamTip(ready)?.label)
+        val v = view(OverlayStyle.STRATEGE, pending)
+        val before = windows(v)
+        v.updateState(ready)
+        val shown = windows(v)
+        assertTrue("The team card must appear on the first render", !before.sameAs(shown))
+        v.updateState(pending)
+        assertTrue("The stale team card must disappear on the first render", !shown.sameAs(windows(v)))
     }
 
     /** Every brawler under every mark: one that is lost would make its mark flicker, and another one must never take its place. */

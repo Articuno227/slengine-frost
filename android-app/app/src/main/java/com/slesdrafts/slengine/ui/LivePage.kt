@@ -144,8 +144,8 @@ private fun LivePreview(state: OverlayHudState, onOverlay: () -> Unit, onBoard: 
     }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (live == null) Tabs(listOf(t("Ban", "Ban"), t("Dein Pick", "Your pick"), t("Team-Pick", "Team pick")),
-            moment, Modifier.weight(1f)) { moment = it }
+        if (live == null) Tabs(listOf(t("Ban-Phase", "Ban phase"), t("Dein Pick", "Your pick"), t("Team-Pick", "Team pick")),
+            moment, Modifier.weight(1f), equalWidth = true) { moment = it }
         else if (live.snapshot != null) Row(
             Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = t("Draft", "Draft"), onClick = onBoard).heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)

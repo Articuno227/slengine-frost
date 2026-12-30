@@ -57,8 +57,9 @@ internal class RankedTable private constructor(
         }
 
         fun quick(d: DraftSnapshot, settings: SlengineSettings): List<String> {
-            if (settings.model == "pro" || d.isMyOwnPickTurn ||
-                (d.myBlueSlot == null && (settings.onlyPower11 || settings.mustHave || settings.onlyFavorites))) return emptyList()
+            if (settings.model == "pro" || (d.isMyOwnPickTurn && !d.isDoublePickTurn)) return emptyList()
+            if ((d.myBlueSlot == null || d.isMyOwnPickTurn) &&
+                (settings.onlyPower11 || settings.mustHave || settings.onlyFavorites)) return emptyList()
             return table?.suggest(d, LocalDate.now(ZoneOffset.UTC)).orEmpty()
         }
 

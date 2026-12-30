@@ -119,7 +119,7 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
                     scene = scene, moving = moves, onCovered = if (s == style) ({ covered = it }) else null)
             }
             val phases = if (compact) listOf(t("Ban", "Ban"), t("Picks", "Picks"), t("Note", "Rating"), t("Team", "Team"))
-                else listOf(t("Ban", "Ban"), t("Dein Pick", "Your pick"), t("Bewertung", "Rating"), t("Team", "Team"))
+                else listOf(t("Ban-Phase", "Ban phase"), t("Dein Pick", "Your pick"), t("Bewertung", "Rating"), t("Team", "Team"))
             val selected = if (demo == null) moment else -1
             val choose = { i: Int -> moment = i; demo = null }
             if (compact) Tabs(phases, selected, Modifier.fillMaxWidth(), filled = true, onSelect = choose)
@@ -269,9 +269,9 @@ internal fun FadeRow(fade: Int, label: String, range: IntRange, showLabel: Boole
 }
 
 @Composable
-internal fun Tabs(names: List<String>, selected: Int, modifier: Modifier = Modifier.fillMaxWidth().padding(top = 6.dp), filled: Boolean = false, onSelect: (Int) -> Unit) = Box(modifier) {
+internal fun Tabs(names: List<String>, selected: Int, modifier: Modifier = Modifier.fillMaxWidth().padding(top = 6.dp), filled: Boolean = false, equalWidth: Boolean = false, onSelect: (Int) -> Unit) = Box(modifier) {
     if (!filled) Hairline(Modifier.align(Alignment.BottomCenter))
-    val equal = names.size == 2
+    val equal = equalWidth || names.size == 2
     val layout = if (equal) Modifier else Modifier.horizontalScroll(rememberScrollState())
     Row(Modifier.fillMaxWidth().then(layout).selectableGroup(),
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
