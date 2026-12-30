@@ -74,7 +74,7 @@ The private 1.3 preview passed [CI](https://github.com/Articuno227/slengine-fros
 ## 1.5 private candidate (awaiting CI and phone testing)
 
 - Active Frost overlay uses 326 × 168 dp (16% less area). Each of the three current ranked recommendations shows its own first positive server reason when supplied; no reason is invented, no extra API call is made, and a duo's reason belongs to the pair.
-- During an opponent turn, conditional advice for a known upcoming teammate uses the valid local table on the confirmed board, only if the candidate stays available. Observed forecast/server advice takes precedence.
+- During an opponent turn, conditional advice for a known upcoming own, teammate or mixed allied turn uses the valid local table on the confirmed board, only if the candidate stays available. Own predictions respect the locally verifiable eligible pool and are withheld if evidence is missing. Observed forecast/server advice takes precedence.
 - Physical ally assignments are tracked separately from chronological picks; verified swaps update the player's local build without reevaluating the unchanged roster.
 - Settings has a dedicated Overlay behavior destination; Tap through defaults on, explicit existing values are retained, and the window lock remains available. Permission setup keeps Continue reachable and offers optional installation access.
 - History portraits allow editing local comfort preferences without reevaluating previous drafts.
