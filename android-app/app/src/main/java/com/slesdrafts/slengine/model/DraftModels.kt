@@ -579,7 +579,9 @@ data class OverlayHudState(
     val update: com.slesdrafts.slengine.update.AppUpdate? = null,
     val savedDrafts: List<com.slesdrafts.slengine.engine.SavedDraft> = emptyList(),
     /** Real store states require provenance. Untagged legacy synthetic fixtures may retain their old rendering. */
-    val strictLiveAdvice: Boolean = false
+    val strictLiveAdvice: Boolean = false,
+    /** Optional, manually entered local results; only a bounded near-tie signal. */
+    val localMatchFamiliarity: Map<String, Double> = emptyMap()
 ) {
     /** How the set can still end. */
     val setEnds: List<SetEnd> get() = SetEnd.of(evaluation?.blueWinChance ?: .5, eloEstimate)

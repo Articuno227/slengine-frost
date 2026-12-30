@@ -77,6 +77,7 @@ object SlengineSessionStore {
 
     fun deleteSaved(timeMs: Long) {
         archive.delete(timeMs)
+        FrostMatchNotebook.archiveDeleted(timeMs)
         _state.update { it.copy(savedDrafts = archive.drafts) }
     }
 
@@ -167,6 +168,9 @@ object SlengineSessionStore {
 
         // Startup uses bundled/persisted recognition, maps and account data only.
         // No startup server refresh task or polling schedule.
+        FrostMatchNotebook.init(appContext) { scores ->
+            _state.update { it.copy(localMatchFamiliarity = scores) }
+        }
         com.slesdrafts.slengine.service.FrostTechnicalMetrics.init(appContext)
         scope.launch(Dispatchers.IO) {
             RankedTable.init(appContext)

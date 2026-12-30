@@ -578,6 +578,8 @@ private fun Suggestions(state: OverlayHudState, snap: DraftSnapshot, eval: Sleng
                                 t("Weniger vertraute Alternative vermieden.", "Avoids a less comfortable pick.")
                             com.slesdrafts.slengine.engine.PersonalPickReason.PROFILE_FAMILIARITY ->
                                 t("Schwaches Signal aus deinem Profil.", "Weak familiarity signal from your profile.")
+                            com.slesdrafts.slengine.engine.PersonalPickReason.LOCAL_MATCH_FAMILIARITY ->
+                                t("Schwaches Signal aus manuell gespeicherten Ergebnissen.", "Weak familiarity signal from your saved results.")
                         }
                         Text(reason, color = SlesColors.TextSecondary, fontSize = 13.sp)
                     }

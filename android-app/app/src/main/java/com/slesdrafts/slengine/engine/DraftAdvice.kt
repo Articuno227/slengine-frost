@@ -237,7 +237,8 @@ internal fun classifyDraftAdvice(
     val personal = if (target.turn == AdviceTurn.OWN && now.currentTurnTeam == TeamColor.BLUE &&
         current?.source == AdviceSource.SERVER && current.timing == AdviceTiming.CURRENT &&
         current.own != null && ranked != null) {
-        PersonalPickPolicy.choose(ranked.entries, settings.lessComfortableKeys) { key ->
+        PersonalPickPolicy.choose(ranked.entries, settings.lessComfortableKeys,
+            localFamiliarity = { key -> state.localMatchFamiliarity[BrawlerCatalog.canonicalKey(key)] ?: 0.0 }) { key ->
             if (settings.useAccountFamiliarity) state.account?.familiarity?.score(key) ?: 0.0 else 0.0
         }
     } else null

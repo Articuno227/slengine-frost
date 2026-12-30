@@ -33,6 +33,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -118,8 +119,10 @@ fun HistoryPage(
     }
     val en = LocalEnglish.current
     val lang = LocalLang.current
+    val notebook by com.slesdrafts.slengine.engine.FrostMatchNotebook.state.collectAsState()
     Page {
         item("title") { PageTitle(t("Letzte Drafts", "Recent drafts"), if (drafts.isEmpty()) t("Fertige Drafts landen hier.", "Finished drafts are saved here.") else null) }
+        if (!live) item("personal-notebook") { MatchNotebookCard(notebook) }
         if (!live) item("tools") {
             Section {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -170,6 +173,7 @@ fun HistoryPage(
                         }, corner = 11.dp, borderColor = SlesColors.Red)
                     }
                 }
+                if (!live && notebook.enabled) MatchNotebookResult(d, notebook.revision)
             }
         }
     }

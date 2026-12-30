@@ -32,6 +32,19 @@ class PersonalPickPolicyTest {
         assertNull(PersonalPickPolicy.choose(listOf(top, close.copy(recommendation = close.recommendation.copy(chanceAfter = .58))), listOf("CHUCK")))
     }
 
+    @Test fun localNotebookSignalHasSameStrictBoundAndExplicitProvenance() {
+        val top = ranked(1, "CHUCK", .61)
+        val close = ranked(2, "LOU", .607)
+        val result = PersonalPickPolicy.choose(listOf(top, close), emptyList(),
+            localFamiliarity = { if (it == "LOU") 1.0 else 0.0 })!!
+        assertSame(close, result.ranked)
+        assertEquals(PersonalPickReason.LOCAL_MATCH_FAMILIARITY, result.reason)
+        assertNull(PersonalPickPolicy.choose(listOf(top, ranked(2, "LOU", .60)), emptyList(),
+            localFamiliarity = { if (it == "LOU") 100.0 else 0.0 }))
+        assertNull(PersonalPickPolicy.choose(listOf(top, close), emptyList(),
+            localFamiliarity = { Double.NaN }))
+    }
+
     @Test fun pairsAndDeepRankedRowsAreNotPersonalized() {
         val top = ranked(1, "CHUCK", .61, partner = "LOU")
         assertNull(PersonalPickPolicy.choose(listOf(top, ranked(2, "RICO", .61)), listOf("CHUCK")))
