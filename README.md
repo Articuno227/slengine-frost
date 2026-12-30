@@ -10,7 +10,7 @@ Frost helps players make the most of the short window when a teammate is about t
 
 ## Development status
 
-Frost is developed on the [`feat/instant-team-picks` branch](https://github.com/Articuno227/slengine-frost/tree/feat/instant-team-picks). The default branch preserves upstream source; the 1.2 candidate described here is [under CI verification](https://github.com/Articuno227/slengine-frost/actions/runs/52729788068), not a public release. The separate [core branch](https://github.com/Articuno227/slengine-frost/tree/astra/v1.2-core) and [Frost UI branch](https://github.com/Articuno227/slengine-frost/tree/dot/frost-v1.2-ui) keep functional contributions and presentation distinct. Original app: [Slengine repository](https://github.com/Slesta21/slengine-ios).
+Frost is developed on the [`feat/instant-team-picks` branch](https://github.com/Articuno227/slengine-frost/tree/feat/instant-team-picks). The default branch preserves upstream source; the 1.2 candidate described here has [passed CI verification](https://github.com/Articuno227/slengine-frost/actions/runs/52729788068), not a public release. The separate [core branch](https://github.com/Articuno227/slengine-frost/tree/astra/v1.2-core) and [Frost UI branch](https://github.com/Articuno227/slengine-frost/tree/dot/frost-v1.2-ui) keep functional contributions and presentation distinct. Original app: [Slengine repository](https://github.com/Slesta21/slengine-ios).
 
 ## What's different in Frost
 
@@ -28,7 +28,7 @@ Frost is developed on the [`feat/instant-team-picks` branch](https://github.com/
 - **Frost overlay:** choose Frost under Overlay; its fixed, resizable panel reserves separate space for the actionable team/own-pick advice and up to three current ranked choices. It displays up to two actual server-provided reasons for the first ranked choice if available, never a fabricated reason for a local or forecast-only tip. The new layout is recommended for phones on fresh installs; prior style choices remain intact.
 - **Material You:** Settings → App → Wallpaper colors (Material You) uses a cached Android 12+ wallpaper accent for app chrome when contrast is sufficient, with an optional fixed Frost palette. Native HUD and team/grade colors remain unchanged.
 - **Draft Diagnostics:** Settings → Not working? → Copy error report includes a bounded session-only journal of sampled frame-analysis and accepted-lock-to-advice-state times, source and context counts, p50 and p95 with sample sizes. Advice availability in state is not the same as pixels drawn on screen. No pictures, names, automatic upload, or persisted diagnostic history.
-- **Stable private signing:** a private signing secret is configured for owner previews. The first APK signed with the new key requires reinstalling older one-time-key test builds; subsequent builds signed with the same key can update in place. The next CI must verify the certificate before release.
+- **Stable private signing:** a private signing secret is configured for owner previews. The first APK signed with the new key requires reinstalling older one-time-key test builds; subsequent builds signed with the same key can update in place. The combined 1.2 owner-preview CI verified the configured signing certificate.
 - **Separate verified advice:** dedicated own and teammate slots, plus a truthful unknown-slot state. Current and next advice are independently classified. Server rankings keep their supplied rank, scores and reasons; mismatched board/pool results, unavailable picks and unsupported pair assignments are not used. Choose the Frost overlay to see both roles and ranked alternatives side by side.
 - **Recognition optimization:** reduce repeated crop indexing and replace per-channel median sorting with exact histograms. [Reproducible JVM benchmark](https://github.com/Articuno227/slengine-frost/blob/feat/instant-team-picks/android-app/benchmarks/recognition/README.md) on 17 repository screenshots and changed-hover sequences found 6,800 identical crop vectors, 994 paired recognition fingerprints matching and 12/12 selected tests passing. This is analyzer-only on desktop JVM:
 
@@ -41,7 +41,7 @@ Frost is developed on the [`feat/instant-team-picks` branch](https://github.com/
   A 2× end-to-end improvement is a target, not a verified result. Compare the same real draft conditions, device, overlay style and sample sizes; report timing and recognition accuracy separately. The standalone [upstream-ready vision patch](https://github.com/Articuno227/slengine-frost/tree/upstream/vision-performance) contains only these recognition changes and tests, with no Frost UI or release settings.
 - Functional changes are developed separately from Frost branding, theme and release settings so they can be reviewed for a clean upstream contribution. No upstream pull request has been submitted.
 
-These 1.2 changes are under development until the combined build and tests succeed.
+The combined 1.2 build, package validation and JVM unit tests passed. A signed, unpublished owner preview is ready for real-device testing; public distribution remains subject to the original author's written permission.
 
 ## Quick start
 
