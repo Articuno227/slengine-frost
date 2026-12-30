@@ -1,60 +1,64 @@
 # Slengine Frost ❄️
 
-**Приватний експериментальний Android-форк Slengine для швидких командних підказок у рейтинговому драфті Brawl Stars.**
+English (primary) · [Українська](README.uk.md)
 
-Frost допомагає не пропустити коротке вікно, коли союзник уже має обирати бравлера. Він читає драфт з екрана, завчасно готує можливу командну пораду та показує підтверджений варіант, коли склад змінюється. Рішення й надсилання пропозиції залишаються за гравцем.
+**An experimental, private Android fork of Slengine focused on fast team recommendations during Brawl Stars ranked drafts.**
 
-> Це робоча назва приватного тестового форку [Slengine](https://github.com/Slesta21/slengine-ios), а не офіційний реліз або окремий комерційний продукт. Серверні оцінки надає [Slesdrafts](https://slesdrafts.com).
+Frost helps players make the most of the short window when a teammate is about to pick. It reads the draft from the screen, prepares a provisional team recommendation in advance, and updates the advice as the draft is confirmed. Players remain in control of their decisions and submit suggestions manually.
 
-## Що відрізняє Frost
+> Slengine Frost is the working name of a private test fork of [Slengine](https://github.com/Slesta21/slengine-ios), not an official release or a separate commercial product. Server-side evaluations are provided by [Slesdrafts](https://slesdrafts.com).
 
-- **Team Pick:** попередній варіант для наступного ходу команди та підказки для подвійного піку.
-- **Усі стилі оверлею:** попередні та підтверджені командні підказки мають власну картку; звичайний власний пік зберігає свій інтерфейс.
-- **Видиме демо:** стартовий екран одразу показує Team pick на прикладі, навіть без входу в гру.
-- **Live-статус:** видно, чи ще очікуємо драфт, карту, підтвердження піку або оцінку. Демонстраційні дані не видаються за реальний драфт.
-- **Локальна підказка:** за достатніх актуальних даних доступний попередній варіант до серверної відповіді. Без вигаданих відсотків перемоги.
-- **Frost UI:** темно-синя палітра, крижаний акцент, власна іконка, назва та номер встановленої версії.
+## What's different in Frost
 
-## Швидкий старт
+- **Team Pick:** provisional recommendations for the next team turn, including double picks.
+- **Overlay styles:** provisional team cards and confirmed TEAM/SUGGEST cards across all overlay styles; personal picks and YOU + MATE may use the regular recommendation layout.
+- **Built-in demonstration:** the Live screen shows a Team pick example without needing to open the game.
+- **Live status:** see whether Frost is waiting for a draft, map, confirmed pick, or evaluation. Demo data is clearly distinguished from live data.
+- **Local recommendations:** when sufficiently recent local data is available, Frost can provide provisional advice before the server responds, without inventing win rates.
+- **Frost UI:** a deep navy palette, icy accents, a custom snowflake icon, and visible app name and installed version.
 
-Потрібен **Android 8+**. Незмінний ідентифікатор пакета `io.github.articuno227.draftcue` дозволяє залишати оригінальний Slengine на телефоні окремо від тестового форку.
+## Quick start
 
-1. Власник форку може завантажити `SlengineFrost.apk` з [чернетки релізу](https://github.com/Articuno227/slengine-ios/releases) після входу у свій GitHub-акаунт. Публічної збірки Frost немає.
-2. Відкрий Frost. У заголовку має з'явитися **Slengine Frost** і номер версії. У вкладці Live перемкнися між **Ban**, **Your pick** та **Team pick**. Останній демонструє, як виглядає попередня командна порада; це приклад, не реальна оцінка.
-3. Натисни **Start live**, надай дозвіл Android на оверлей і захоплення екрана, відкрий Brawl Stars.
-4. Для підсвічування потрібних портретів у сітці увімкни **Mark in the game**. На слабкому або гарячому пристрої залиш цю функцію вимкненою, якщо гра починає гальмувати. Командна картка працює без неї.
-5. Під час рейтингового драфту звертай увагу на NEXT / LOCAL / TEAM / SUGGEST. Пропозицію в грі натискаєш вручну. Після гри вимкни Live.
+Requires **Android 8 or later**. The unchanged package ID, `io.github.articuno227.draftcue`, allows the original Slengine and the test fork to remain installed separately.
 
-## Як читати командну підказку
+1. The fork owner can download `SlengineFrost.apk` from the [draft release](https://github.com/Articuno227/slengine-ios/releases) while signed in to GitHub. There is no public Frost build.
+2. Open Frost. The header should show **Slengine Frost** and the version number. On the Live tab, switch between **Ban**, **Your pick**, and **Team pick**. The latter shows an example of provisional team advice, not a live evaluation.
+3. Tap **Start live**, grant Android's overlay and screen-capture permissions, and open Brawl Stars.
+4. Enable **Mark in the game** to highlight recommended portraits in the draft grid. On a slower or hot device, leave it disabled if the game begins to stutter. The team card works without it.
+5. During a ranked draft, look for NEXT / LOCAL / TEAM / SUGGEST. Submit any in-game suggestion manually. Stop Live after the game.
 
-| Мітка | Значення |
+## Understanding team recommendations
+
+| Label | Meaning |
 | --- | --- |
-| **NEXT** | Попередня порада на випадок підтвердження поточного вибору суперника або союзника. Може змінитися або зникнути. |
-| **LOCAL** | Попередня оцінка з локальної таблиці. Серверна відповідь для тієї самої позиції має пріоритет. |
-| **SUGGEST** | Підтверджений хід союзника; один варіант для пропозиції. |
-| **TEAM** | Командна порада; під час подвійного ходу може містити пару. |
-| **YOU + MATE** | Подвійний хід за участю власника акаунта. Перший бравлер для тебе, другий для союзника. |
+| **NEXT** | Provisional advice if the current opposing or allied pick is confirmed. It may change or disappear. |
+| **LOCAL** | Provisional evaluation from the local table. A server response for the same draft position takes precedence. |
+| **SUGGEST** | Confirmed teammate turn; one recommended brawler to suggest. |
+| **TEAM** | Team advice; may include a pair during a double pick. |
+| **YOU + MATE** | A double pick involving your own account. The first brawler is for you, the second for your teammate. |
 
-Якщо гра приховала попередній вибір, завчасної відповіді може не бути. Якщо портрет поза екраном або затемнений, орієнтуйся на ім'я у вікні. Склад і доступність бравлерів випадкового союзника невідомі. Frost не натискає кнопки гри та не гарантує перемогу.
+If the game hides a provisional pick, advance advice may be unavailable. If a portrait is off-screen or dimmed, use the name displayed in the card. A random teammate's roster and brawler availability are unknown. Frost does not press in-game buttons or guarantee wins.
 
-## Дані та актуальність
+## Data and freshness
 
-Вбудовану таблицю побудовано за **4 635 067 рейтинговими серіями сезону 57**: 24 карти, 109 бравлерів; локальний каталог містить 111 бравлерів. За браку даних застосунок чекає серверної оцінки. Після 8 січня 2027 року цю версію таблиці більше не використовують для локальних підказок.
+The bundled table was built from **4,635,067 ranked series in Season 57**, spanning 24 maps and 109 brawlers; the local catalogue contains 111 brawlers. If local evidence is insufficient, the app waits for a server evaluation. This table version expires for local recommendations after January 8, 2027.
 
-- [Опис вибірки, метод, обмеження й перевірки](DATA.md)
-- [Android-збірки та звіти GitHub Actions](https://github.com/Articuno227/slengine-ios/actions/workflows/build-android-apk.yml)
-- [Вихідний код Android](android-app/)
+- [Dataset, methodology, limitations, and validation](DATA.md)
+- [Android builds and GitHub Actions reports](https://github.com/Articuno227/slengine-ios/actions/workflows/build-android-apk.yml)
+- [Android source code](android-app/)
 
-Автоматичні перевірки покривають розпізнавання, драфт, локальні/серверні поради та відображення оверлею. Вони не є виміром FPS, затримки чи точності на конкретному телефоні. Реальна перевірка на Redmi Note 9 Pro ще потрібна.
+Automated tests cover recognition, drafting, local/server recommendations, and overlay rendering. They do not establish real-device FPS, latency, or accuracy. Testing on the Redmi Note 9 Pro is still needed.
 
-## Оновлення й підпис
+## Updates and signing
 
-Приватні тестові чернетки встановлюються вручну. Якщо APK підписано одноразовим тестовим ключем, версія з іншим підписом не встановиться поверх попередньої; перевстановлення може стерти локальні налаштування. Тип підпису вказаний у нотатках чернетки. Перевірка наявних публічних оновлень вказує на власний форк, а не на оригінальний репозиторій.
+Private test drafts are installed manually. If an APK uses a one-time test signing key, it cannot update an older installation signed with a different key; uninstalling before reinstalling may erase local settings. The signing method is listed in the draft release notes. The public-update check points to this fork rather than the original repository.
 
-## Авторство й ліцензія
+## Credits and license
 
-- Автор Slengine — **Slesta**, [оригінальний репозиторій](https://github.com/Slesta21/slengine-ios) та [iOS-версія](https://github.com/Slesta21/slengine-ios/tree/main/ios-app).
-- [Slesdrafts Source-Available License 1.0](LICENSE) дозволяє приватне тестування та зміни у форку для пропозиції автору. Публічне розповсюдження змінених збірок або використання назви як власного продукту вимагає письмового дозволу автора.
-- [Окрема ліцензія статистичної вибірки](android-app/app/src/main/assets/ranked-LICENSE.txt).
+- **Slesta** — original Slengine author. [Original repository](https://github.com/Slesta21/slengine-ios) · [iOS version](https://github.com/Slesta21/slengine-ios/tree/main/ios-app).
+- **Nance (Articuno227)** — fork owner and project direction.
+- **Dottie (ChatGPT, by OpenAI)** — AI-assisted development, UI redesign, documentation, and testing support for the Frost fork.
+- [Slesdrafts Source-Available License 1.0](LICENSE) permits private testing and fork modifications for proposing changes to the author. Public distribution of modified builds or using the original name as one's own product requires the author's written permission.
+- [Separate ranked dataset license](android-app/app/src/main/assets/ranked-LICENSE.txt).
 
-Неофіційний фан-проєкт; Supercell його не підтримує та не схвалює.
+An unofficial fan project; not affiliated with, endorsed by, or sponsored by Supercell.
