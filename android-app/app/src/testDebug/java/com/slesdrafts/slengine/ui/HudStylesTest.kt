@@ -872,13 +872,22 @@ class HudStylesTest {
                 // companion searches longer for the highest-ranked grid target.
                 if (style == OverlayStyle.PIP) run(PipGuide.SEARCH_MS)
             }
-            fun rest(): Bitmap { settle(); return windows(v) }
+            // Keep a private pixel copy of each stable reference. All transient terminal
+            // composites can use the existing cleared scratch bitmap: no frame is retained.
+            fun rest(): Bitmap { settle(); return windows(v, scratch) }
             fun restDiscarded() { settle(); drawIntermediate(v, scratch) }
             v.setAreas(areas)
             set(0)
             activity.setContentView(v)
             for (i in states.indices) { set(i); restDiscarded(); Thread.sleep(25) } // load the pictures
-            val still = states.indices.map { set(it); val b = rest(); v.motion.enter(); rest().let { again -> if (!pixels(again).contentEquals(pixels(b))) bad.add("$style ${states[it].first}: moving there ends differently from opening there") }; pixels(b) }
+            val still = states.indices.map {
+                set(it)
+                val reference = pixels(rest()) // copy before scratch can be cleared/reused
+                v.motion.enter()
+                if (!pixels(rest()).contentEquals(reference)) bad.add("$style ${states[it].first}: moving there ends differently from opening there")
+                reference
+            }
+            var end = IntArray(0)
             for (i in states.indices) for (j in states.indices) if (i != j) {
                 set(i); restDiscarded()
                 set(j)
@@ -886,9 +895,18 @@ class HudStylesTest {
                 set((j + 1) % states.size) // the next change comes while everything still moves
                 repeat(2) { drawIntermediate(v, scratch); run(40) }
                 set(j)
-                val end = pixels(rest())
-                if (end.size != still[j].size) bad.add("$style ${states[i].first} > ${states[j].first}: size")
-                else { val n = end.indices.count { end[it] != still[j][it] }; if (n > 0) bad.add("$style ${states[i].first} > ${states[j].first}: $n pixels left over") }
+                val terminal = rest()
+                val size = terminal.width * terminal.height
+                if (end.size != size) end = IntArray(size)
+                terminal.getPixels(end, 0, terminal.width, 0, 0, terminal.width, terminal.height)
+                val expected = still[j]
+                if (end.size != expected.size) bad.add("$style ${states[i].first} > ${states[j].first}: size")
+                else if (!end.contentEquals(expected)) {
+                    // The successful case uses the JVM's exact array comparison. Keep the
+                    // full original pixel-difference count for any failing assertion.
+                    val n = end.indices.count { end[it] != expected[it] }
+                    bad.add("$style ${states[i].first} > ${states[j].first}: $n pixels left over")
+                }
             }
             scratch.recycle()
         }
