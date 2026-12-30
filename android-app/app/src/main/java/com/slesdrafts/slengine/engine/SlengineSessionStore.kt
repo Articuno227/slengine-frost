@@ -63,6 +63,18 @@ object SlengineSessionStore {
         _state.update { it.copy(comfortKeys = archive.comfortKeys) }
     }
 
+    /** History preferences are local; do not reevaluate the current or archived draft. */
+    fun chooseHistoryComfort(key: String, choice: ComfortChoice) {
+        val current = _state.value
+        val before = ComfortLists(archive.comfortKeys, current.settings.lessComfortableKeys.toSet())
+        val after = before.choose(key, choice)
+        if (after == before) return
+        archive.setComfortKeys(after.comfortable)
+        val settings = current.settings.copy(lessComfortableKeys = after.lessComfortable.sorted())
+        if (settings != current.settings) saveSettings(settings)
+        _state.update { it.copy(comfortKeys = after.comfortable, settings = settings) }
+    }
+
     fun deleteSaved(timeMs: Long) {
         archive.delete(timeMs)
         _state.update { it.copy(savedDrafts = archive.drafts) }

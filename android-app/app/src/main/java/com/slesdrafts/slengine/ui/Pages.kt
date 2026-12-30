@@ -29,6 +29,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.slesdrafts.slengine.engine.AccountEloService
+import com.slesdrafts.slengine.engine.ComfortChoice
 import com.slesdrafts.slengine.engine.BuildPart
 import com.slesdrafts.slengine.engine.DraftDataSource
 import com.slesdrafts.slengine.engine.PickPool
@@ -60,6 +63,7 @@ import com.slesdrafts.slengine.engine.SavedDraft
 import com.slesdrafts.slengine.engine.SlesdraftsApp
 import com.slesdrafts.slengine.update.AppUpdater
 import com.slesdrafts.slengine.model.ConnectedAccount
+import com.slesdrafts.slengine.model.BrawlerCatalog
 import com.slesdrafts.slengine.model.L
 import com.slesdrafts.slengine.model.MapCatalog
 import com.slesdrafts.slengine.model.OverlayHudState
@@ -89,8 +93,29 @@ internal fun PageTitle(text: String, sub: String? = null) {
 @Composable
 fun HistoryPage(
     drafts: List<SavedDraft>, live: Boolean, feedback: String?, onManual: () -> Unit, onScreenshot: () -> Unit,
-    onOpen: (SavedDraft) -> Unit, onDelete: (Long) -> Unit
+    onOpen: (SavedDraft) -> Unit, onDelete: (Long) -> Unit,
+    onComfortChoice: (String, ComfortChoice) -> Unit = { _, _ -> }
 ) {
+    var selectedBrawler by rememberSaveable { mutableStateOf<String?>(null) }
+    selectedBrawler?.let { key ->
+        AlertDialog(
+            onDismissRequest = { selectedBrawler = null },
+            title = { Text(BrawlerCatalog.displayName(key)) },
+            text = {
+                Column {
+                    listOf(
+                        ComfortChoice.COMFORTABLE to t("Komfort-Brawler", "Comfort brawler"),
+                        ComfortChoice.LESS_COMFORTABLE to t("Weniger vertrauter Brawler", "Less comfortable brawler"),
+                        ComfortChoice.CLEAR to t("Komfort-Einstellung löschen", "Clear comfort preference")
+                    ).forEach { (choice, label) ->
+                        TextButton(onClick = { selectedBrawler = null; onComfortChoice(key, choice) },
+                            modifier = Modifier.fillMaxWidth()) { Text(label) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { selectedBrawler = null }) { Text(t("Abbrechen", "Cancel")) } }
+        )
+    }
     val en = LocalEnglish.current
     val lang = LocalLang.current
     Page {
@@ -133,9 +158,17 @@ fun HistoryPage(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val roomy = LocalConfiguration.current.screenWidthDp >= 600
                     val cell = if (roomy) Modifier.size(64.dp) else Modifier.weight(1f)
-                    d.blue.forEach { BrawlerPortrait(it, cell, corner = 11.dp, borderColor = SlesColors.Blue) }
+                    d.blue.forEach { key ->
+                        BrawlerPortrait(key, cell.clickable(enabled = !live && BrawlerCatalog.info(key) != null, role = Role.Button) {
+                            selectedBrawler = key
+                        }, corner = 11.dp, borderColor = SlesColors.Blue)
+                    }
                     Spacer(if (roomy) Modifier.weight(1f) else Modifier.width(8.dp))
-                    d.red.forEach { BrawlerPortrait(it, cell, corner = 11.dp, borderColor = SlesColors.Red) }
+                    d.red.forEach { key ->
+                        BrawlerPortrait(key, cell.clickable(enabled = !live && BrawlerCatalog.info(key) != null, role = Role.Button) {
+                            selectedBrawler = key
+                        }, corner = 11.dp, borderColor = SlesColors.Red)
+                    }
                 }
             }
         }

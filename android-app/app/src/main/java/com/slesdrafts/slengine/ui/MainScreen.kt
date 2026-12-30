@@ -175,7 +175,8 @@ fun MainContent(
                     Tab.History -> HistoryPage(state.savedDrafts, state.isLiveActive, screenshotFeedback,
                         onManual = { store.resetDraft(DraftPhase.BAN); tab = Tab.Draft },
                         onScreenshot = actions.onPickScreenshot,
-                        onOpen = { store.openSaved(it); tab = Tab.Draft }, onDelete = store::deleteSaved)
+                        onOpen = { store.openSaved(it); tab = Tab.Draft }, onDelete = store::deleteSaved,
+                        onComfortChoice = store::chooseHistoryComfort)
                     Tab.Me -> MePage(state, store::connectAccount, { store.refreshAccount(onlyIfOld = false) },
                         store::disconnectAccount, store::updateSettings, { panel = Panel.Favorites },
                         { panel = Panel.Comfort }, { panel = Panel.LessComfortable })
