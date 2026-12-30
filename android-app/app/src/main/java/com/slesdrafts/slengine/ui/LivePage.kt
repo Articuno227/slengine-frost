@@ -2,7 +2,6 @@ package com.slesdrafts.slengine.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,7 +13,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -41,25 +39,6 @@ internal fun LivePage(
     val wide = isWide()
     val space = barSpace()
     val preview = @Composable {
-        if (!hasPermission || notificationPermissionPending) {
-            PermissionSetupEntry(hasPermission, notificationPermissionPending, actions.onPermissionsSetup)
-            Spacer(Modifier.height(12.dp))
-        }
-        val frostShape = RoundedCornerShape(22.dp)
-        Column(Modifier.fillMaxWidth().clip(frostShape)
-            .background(Brush.verticalGradient(listOf(SlesColors.FrostDeep, SlesColors.Surface)))
-            .border(1.dp, SlesColors.HairlineStrong, frostShape).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween) {
-                Caps(t("TEAM-ASSIST", "TEAM ASSIST"), MaterialTheme.colorScheme.primary)
-                Text(if (live) t("LIVE", "LIVE") else t("VORSCHAU", "PREVIEW"),
-                    color = if (live) SlesColors.Green else MaterialTheme.colorScheme.primary,
-                    fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            }
-            LivePreview(state, onOverlay, onBoard)
-        }
-        Spacer(Modifier.height(16.dp))
         val start = t("Live starten", "Start live")
         val open = t("Brawl Stars öffnen", "Open Brawl Stars")
         val action = when {
@@ -67,20 +46,40 @@ internal fun LivePage(
             live -> actions.onOpenGame
             else -> actions.onStartLive
         }
-        ActionButton(if (live && hasPermission) open else start, Modifier.fillMaxWidth(), Glyph.Play,
-            primary = true, height = 56.dp, onClick = action)
-        if (live && hasPermission) {
-            ActionButton(t("Overlay zeigen", "Show overlay"), Modifier.fillMaxWidth().padding(top = 8.dp),
-                Glyph.Eye, onClick = actions.onShowOverlay)
+        // Put the useful action before the demo. This is a control centre, not a landing-page preview.
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(SlesColors.FrostDeep)
+            .padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlyphIcon(Glyph.Scan, 20.dp, MaterialTheme.colorScheme.primary)
+                Text("Brawl Stars", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                if (live || hasPermission) Text(if (live) t("LIVE", "LIVE") else t("Bereit", "Ready"),
+                    color = if (live) SlesColors.Green else MaterialTheme.colorScheme.primary,
+                    fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                else GlyphIcon(Glyph.Warn, 18.dp, SlesColors.Yellow)
+            }
+            ActionButton(if (live && hasPermission) open else start, Modifier.fillMaxWidth(), Glyph.Play,
+                primary = true, height = 52.dp, onClick = action)
+            if (live && hasPermission) {
+                ActionButton(t("Overlay zeigen", "Show overlay"), Modifier.fillMaxWidth(),
+                    Glyph.Eye, onClick = actions.onShowOverlay)
+            }
+        }
+        if (!hasPermission || notificationPermissionPending) {
+            Spacer(Modifier.height(10.dp))
+            PermissionSetupEntry(hasPermission, notificationPermissionPending, actions.onPermissionsSetup)
+        }
+        Spacer(Modifier.height(12.dp))
+        Card(padding = 12.dp, gap = 8.dp) {
+            LivePreview(state, onOverlay, onBoard)
         }
         val hint = when {
-            !hasPermission -> t("Beim ersten Mal fragt Android nach „Über anderen Apps einblenden“.", "The first time, Android asks for “Display over other apps”.")
+            !hasPermission -> null // Required setup is already visible above.
             state.captureProblem == CaptureWatch.Problem.BLACK -> t("Live neu starten und den ganzen Bildschirm freigeben", "Restart Live and share the whole screen")
             state.captureProblem != CaptureWatch.Problem.NONE -> t("Andere Aufnahme beenden, dann Live neu starten", "Stop other recordings, then restart Live")
             snap == null || state.mapUnreadable -> t("Stell Brawl Stars auf Englisch, sonst erkennt Slengine Frost manche Maps nicht.", "Set Brawl Stars to English, otherwise Slengine Frost misses some maps.")
             else -> null
         }
-        if (hint != null) Text(hint, Modifier.padding(top = 12.dp), color = SlesColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+        if (hint != null) Text(hint, Modifier.padding(top = 10.dp), color = SlesColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
         if (live) {
             TeamLiveStatus(state)
             Feedback(state, feedback)
@@ -141,12 +140,12 @@ private fun LivePreview(state: OverlayHudState, onOverlay: () -> Unit, onBoard: 
     val previewLabel = t("Overlay-Vorschau", "Overlay preview")
     val styleName = t(style.labelDe, style.labelEn)
     val compactTitle = LocalDensity.current.fontScale > 1.2f
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOverlay).padding(bottom = 12.dp),
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOverlay).padding(bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             if (live == null) Text(previewLabel, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = SlesColors.TextSecondary)
-            Text(styleName, fontSize = if (compactTitle) 26.sp else 36.sp, lineHeight = if (compactTitle) 30.sp else 40.sp,
-                letterSpacing = (-1).sp, fontWeight = FontWeight.ExtraBold)
+            Text(styleName, fontSize = if (compactTitle) 20.sp else 24.sp, lineHeight = if (compactTitle) 24.sp else 28.sp,
+                letterSpacing = (-.4).sp, fontWeight = FontWeight.Bold)
         }
         Text(t("Stil", "Style"), fontSize = 15.sp, fontWeight = FontWeight.Bold)
         GlyphIcon(Glyph.Next)

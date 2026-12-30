@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,12 +75,12 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun Page(gap: Dp = 26.dp, content: LazyListScope.() -> Unit) =
-    LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize(), contentPadding = PaddingValues(12.dp, 22.dp, 12.dp, barSpace()), verticalArrangement = Arrangement.spacedBy(gap), content = content)
+    LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, barSpace()), verticalArrangement = Arrangement.spacedBy(gap), content = content)
 
 @Composable
 internal fun PageTitle(text: String, sub: String? = null) {
     Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(text, fontSize = 42.sp, lineHeight = 44.sp, letterSpacing = (-2).sp, fontWeight = FontWeight.Bold)
+        Text(text, fontSize = 32.sp, lineHeight = 38.sp, letterSpacing = (-.8).sp, fontWeight = FontWeight.Bold)
         if (sub != null) Text(sub, color = SlesColors.TextSecondary, fontSize = 15.sp, lineHeight = 21.sp)
     }
 }
@@ -380,35 +381,36 @@ fun SettingsPage(
     overlayPermissionAllowed: Boolean = true, notificationPermissionPending: Boolean = false
 ) {
     val settings = state.settings
-    Page(gap = 0.dp) {
-        item("title") { Box(Modifier.padding(bottom = 14.dp)) { PageTitle(t("Einstellungen", "Settings")) } }
+    Page(gap = 12.dp) {
+        item("title") { PageTitle(t("Einstellungen", "Settings")) }
+        // Navigation destinations first: no long unstructured list, no duplicate links.
         item("permissions") {
-            PermissionSetupEntry(overlayPermissionAllowed, notificationPermissionPending, onPermissionsSetup)
-            Spacer(Modifier.height(12.dp))
+            if (!overlayPermissionAllowed || notificationPermissionPending) {
+                PermissionSetupEntry(overlayPermissionAllowed, notificationPermissionPending, onPermissionsSetup)
+            } else Card(padding = 12.dp, gap = 0.dp) {
+                LinkRow(t("Berechtigungen einrichten", "Permissions setup"), t("Erlaubt", "Allowed"), Glyph.Lock, onPermissionsSetup)
+            }
         }
         item("overlay") {
-            Card(padding = 14.dp, gap = 8.dp) {
-                Text(t("Overlay", "Overlay"), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Card(padding = 12.dp, gap = 0.dp) {
+                LinkRow(t("Overlay-Einstellungen", "Overlay settings"), t(settings.overlayStyle.labelDe, settings.overlayStyle.labelEn), Glyph.Layers, onOverlay)
                 Text(t("Stil, Größe, Markierungen und Bedienung an einem Ort.", "Style, size, grid marks and in-game controls in one place."),
-                    color = SlesColors.TextSecondary, lineHeight = 19.sp, fontSize = 13.5.sp)
-                Text(t("Stil", "Style") + ": " + t(settings.overlayStyle.labelDe, settings.overlayStyle.labelEn),
-                    fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                ActionButton(t("Overlay-Einstellungen", "Overlay settings"), Modifier.fillMaxWidth(), Glyph.Layers, onClick = onOverlay)
+                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
+                    color = SlesColors.TextSecondary, lineHeight = 18.sp, fontSize = 13.sp)
             }
         }
-        item("account-title") { SectionTitle(t("Konto und Sprache", "Account and language"), Modifier.padding(start = 4.dp, top = 24.dp, bottom = 4.dp)) }
         item("you") {
-            Section(gap = 0.dp) {
-                LinkRow(t("Profil und Favoriten", "Profile and favorites"), state.account?.name, onProfile)
+            SettingsGroupTitle(t("Konto und Sprache", "Account and language"))
+            Card(padding = 12.dp, gap = 0.dp) {
+                LinkRow(t("Profil und Favoriten", "Profile and favorites"), state.account?.name, Glyph.Person, onProfile)
                 Hairline()
-                LinkRow(t("Sprache", "Language"), SlesLang.all.firstOrNull { it.first == settings.language }?.second ?: "English", onLanguage)
-                Hairline()
+                LinkRow(t("Sprache", "Language"), SlesLang.all.firstOrNull { it.first == settings.language }?.second ?: "English", Glyph.Globe, onLanguage)
             }
         }
-        item("live") { SectionTitle("Live", Modifier.padding(start = 4.dp, top = 30.dp, bottom = 4.dp)) }
         item("reminder") {
+            SettingsGroupTitle("Live")
             val on = settings.liveReminder && reminderAllowed
-            Section(gap = 0.dp) {
+            Card(padding = 12.dp, gap = 0.dp) {
                 Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onReminder).padding(vertical = 17.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         GroupTitle(t("An Live erinnern", "Remind me about Live"))
@@ -420,13 +422,12 @@ fun SettingsPage(
                     }
                     Toggle(on)
                 }
-                Hairline()
             }
         }
         item("relay") { RelayCard() }
-        item("app") { SectionTitle("App", Modifier.padding(start = 4.dp, top = 30.dp, bottom = 4.dp)) }
         item("about") {
-            Section(gap = 0.dp) {
+            SettingsGroupTitle("App")
+            Card(padding = 12.dp, gap = 0.dp) {
                 Row(Modifier.fillMaxWidth().toggleable(settings.autoUpdate, role = Role.Switch, onValueChange = { v -> onUpdate { it.copy(autoUpdate = v) } }).padding(vertical = 17.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         GroupTitle(t("Automatisch aktualisieren", "Update automatically"))
@@ -442,9 +443,9 @@ fun SettingsPage(
                 WallpaperAccentSetting()
                 // The button for it is on the start page.
                 val new = state.update != null && !state.isLiveActive
-                LinkRow("Version ${SlesdraftsApp.versionName}", if (new) t("Neue Version da", "New version available") else "GitHub") { if (new) onStart() else onOpenUrl(AppUpdater.PAGE) }
+                LinkRow("Version ${SlesdraftsApp.versionName}", if (new) t("Neue Version da", "New version available") else "GitHub", Glyph.Download) { if (new) onStart() else onOpenUrl(AppUpdater.PAGE) }
                 Hairline()
-                LinkRow("slesdrafts.com", null) { onOpenUrl("https://slesdrafts.com") }
+                LinkRow("slesdrafts.com", null, Glyph.Link) { onOpenUrl("https://slesdrafts.com") }
                 Hairline()
             }
         }
@@ -452,7 +453,7 @@ fun SettingsPage(
             var open by rememberSaveable { mutableStateOf(false) }
             val context = androidx.compose.ui.platform.LocalContext.current
             val phone = remember { PhoneFamily.of(android.os.Build.MANUFACTURER, android.os.Build.BRAND) }
-            Section(gap = 0.dp) {
+            Card(padding = 12.dp, gap = 0.dp) {
                 Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         GroupTitle(t("Klappt nicht?", "Not working?"))
@@ -503,11 +504,21 @@ private fun HelpItem(title: String, text: String) = Column(Modifier.fillMaxWidth
 }
 
 @Composable
-private fun LinkRow(title: String, value: String?, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.weight(1f)) { GroupTitle(title) }
-        if (value != null) Text(value, color = SlesColors.TextSecondary, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
-        GlyphIcon(Glyph.Down, 14.dp, SlesColors.TextMuted, Modifier.rotate(-90f))
+private fun SettingsGroupTitle(title: String) = Text(title, Modifier.padding(start = 8.dp, top = 5.dp, bottom = 8.dp),
+    color = MaterialTheme.colorScheme.primary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+
+@Composable
+private fun LinkRow(title: String, value: String?, icon: Glyph, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp))
+        .clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(SlesColors.FrostDeep),
+            contentAlignment = Alignment.Center) { GlyphIcon(icon, 20.dp, MaterialTheme.colorScheme.primary) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            if (value != null) Text(value, color = SlesColors.TextSecondary, fontSize = 13.sp)
+        }
+        GlyphIcon(Glyph.Next, 18.dp, SlesColors.TextMuted)
     }
 }
 

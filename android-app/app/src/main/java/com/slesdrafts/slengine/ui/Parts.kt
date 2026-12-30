@@ -70,9 +70,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.layout
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.asPaddingValues
 import coil.compose.AsyncImage
 import com.slesdrafts.slengine.model.BrawlerCatalog
 import com.slesdrafts.slengine.model.PickGrade
@@ -235,8 +233,8 @@ fun Modifier.dashedBorder(color: Color, corner: Dp): Modifier = drawBehind {
 @Composable
 fun Card(modifier: Modifier = Modifier, padding: Dp = 16.dp, gap: Dp = 12.dp, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(SlesColors.Surface)
-            .border(1.dp, SlesColors.Hairline, RoundedCornerShape(22.dp)).padding(padding),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(SlesColors.Surface)
+            .padding(padding),
         verticalArrangement = Arrangement.spacedBy(gap), content = content
     )
 }
@@ -378,9 +376,11 @@ fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
 @Composable
 fun Toggle(checked: Boolean, modifier: Modifier = Modifier) {
     Box(
-        modifier.size(44.dp, 26.dp).clip(CircleShape).background(if (checked) SlesColors.TextPrimary else Color(0xFF2A2A2A)).padding(3.dp),
+        modifier.size(46.dp, 28.dp).clip(CircleShape)
+            .background(if (checked) MaterialTheme.colorScheme.primary else SlesColors.SurfaceElevated)
+            .then(if (checked) Modifier else Modifier.border(1.dp, SlesColors.HairlineStrong, CircleShape)).padding(3.dp),
         contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
-    ) { Box(Modifier.size(20.dp).clip(CircleShape).background(if (checked) Color.Black else SlesColors.TextSecondary)) }
+    ) { Box(Modifier.size(22.dp).clip(CircleShape).background(if (checked) MaterialTheme.colorScheme.onPrimary else SlesColors.TextSecondary)) }
 }
 
 /** Bottom sheet inside the same window. [scrolls] = the content scrolls on its own. */

@@ -71,6 +71,8 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
     val wide = isWide()
     val columns = if (!wide && LocalConfiguration.current.screenWidthDp >= 600) 3 else 2
     val compact = LocalDensity.current.fontScale > 1.2f || LocalConfiguration.current.screenWidthDp < 360
+    val recommended = recommendedStyle()
+    val looks = remember(recommended) { listOf(recommended) + OverlayStyle.entries.filter { it != recommended } }
     var section by rememberSaveable { mutableIntStateOf(0) }
     var moment by rememberSaveable { mutableIntStateOf(1) }
     var demo by remember { mutableStateOf<PreviewScene?>(null) }
@@ -96,8 +98,8 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(t("Overlay-Vorschau", "Overlay preview"), color = SlesColors.TextSecondary,
                     fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                Text(label, Modifier.semantics { heading() }, fontSize = if (compact) 22.sp else 27.sp,
-                    fontWeight = FontWeight.ExtraBold, letterSpacing = (-.5).sp)
+                Text(label, Modifier.semantics { heading() }, fontSize = if (compact) 20.sp else 24.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp)
                 if (covered > 0) Text(t("Verdeckt", "Covers") + " $covered %",
                     color = SlesColors.TextSecondary, fontSize = 13.sp)
             }
@@ -124,21 +126,21 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
             SquareButton(Glyph.Grow, t("Volle Größe", "Full size"), size = 48.dp) { large = true }
         }
         // The section selector remains on screen while the settings underneath scroll.
-        OverlayTabs(listOf(t("Stil", "Style"), t("Anzeige", "Display"), t("Markieren", "Marks"), t("Verhalten", "Behavior")),
+        OverlaySections(listOf(t("Stil", "Style"), t("Anzeige", "Display"), t("Markieren", "Marks"), t("Verhalten", "Behavior")),
             section, compact, ::selectSection)
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            if (wide) Column(Modifier.weight(1.15f).fillMaxHeight().verticalScroll(rememberScrollState())
+            if (wide && section <= 1) Column(Modifier.weight(1.15f).fillMaxHeight().verticalScroll(rememberScrollState())
                 .padding(top = 12.dp, bottom = barSpace())) { preview() }
             LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = list, contentPadding = PaddingValues(top = 12.dp, bottom = barSpace()),
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (!wide) item("preview") { preview() }
                 when (section) {
                     0 -> {
+                        if (!wide) item("preview") { preview() }
                         item("style-intro") {
                             SettingsGroupIntro(t("Fenster wählen", "Choose a window"),
                                 t("Tippe auf ein Design. Oben siehst du die echte Vorschau.", "Choose a style to see the real preview. Your selection is saved."))
                         }
-                        items(OverlayStyle.entries.chunked(columns), { it[0].id }) { row ->
+                        items(looks.chunked(columns), { it[0].id }) { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 row.forEach { look -> LookCard(look, look == style, Modifier.weight(1f)) {
                                     if (look != style) onUpdate { it.copy(overlayStyle = look) }
@@ -151,9 +153,19 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
                     1 -> {
                         item("size") {
                             Group(t("Größe und Position", "Size and position")) {
-                                SettingsBox { SizeCard(style, scale, covered, { scale = it }, { resize(it) }) }
+                                SettingsBox { SizeCard(style, scale, 0, { scale = it }, { resize(it) }) }
                             }
                         }
+                        item("background") {
+                            Group(t("Durchsichtiger Hintergrund", "See-through background")) {
+                                SettingsBox {
+                                    FadeRow(settings.glass, t("Hintergrund", "Background"), 0..SlengineSettings.MAX_GLASS) { v ->
+                                        onUpdate { it.copy(glass = v) }; demo = null
+                                    }
+                                }
+                            }
+                        }
+                        if (!wide) item("preview") { preview() }
                         if (style != OverlayStyle.PIP) item("pictures") {
                             Group(t("Vorschläge", "Suggestions")) {
                                 SettingsBox {
@@ -198,7 +210,12 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
                             }
                         }
                     }
-                    2 -> item("marks") { MarkSettings(settings, onUpdate) }
+                    2 -> {
+                        item("marks") { MarkSettings(settings, onUpdate) }
+                        item("preview-action") {
+                            ActionButton(t("Overlay-Vorschau", "Overlay preview"), Modifier.fillMaxWidth(), Glyph.Grow) { large = true }
+                        }
+                    }
                     else -> {
                         item("interaction") {
                             Group(t("Bedienung im Spiel", "In-game controls")) {
@@ -208,11 +225,6 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
                                     }
                                     if (settings.tapThrough) FadeRow(settings.tapFade, t("Transparenz", "Transparency"), SlengineSettings.MIN_FADE..SlengineSettings.MAX_FADE) { v ->
                                         onUpdate { it.copy(tapFade = v) }; demo = PreviewScene.Tap
-                                    }
-                                    Hairline()
-                                    Text(t("Durchsichtiger Hintergrund", "See-through background"), fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
-                                    FadeRow(settings.glass, t("Hintergrund", "Background"), 0..SlengineSettings.MAX_GLASS) { v ->
-                                        onUpdate { it.copy(glass = v) }; demo = null
                                     }
                                 }
                             }
@@ -240,6 +252,9 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
                                 }
                             }
                         }
+                        item("preview-action") {
+                            ActionButton(t("Overlay-Vorschau", "Overlay preview"), Modifier.fillMaxWidth(), Glyph.Grow) { large = true }
+                        }
                         item("reset") {
                             Group(t("Standardeinstellungen", "Restore defaults")) {
                                 var sure by rememberSaveable { mutableStateOf(false) }
@@ -257,6 +272,33 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Four explicit settings destinations. Never stack the real preview over marks/behavior controls. */
+@Composable
+private fun OverlaySections(labels: List<String>, selected: Int, compact: Boolean, onSelect: (Int) -> Unit) {
+    val icons = listOf(Glyph.Layers, Glyph.Monitor, Glyph.Star, Glyph.Sliders)
+    val columns = if (compact) 2 else labels.size
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (row in labels.indices.chunked(columns)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (i in row) {
+                    val active = selected == i
+                    val ink = if (active) colors.onPrimary else SlesColors.TextSecondary
+                    Column(Modifier.weight(1f).heightIn(min = 62.dp).clip(RoundedCornerShape(16.dp))
+                        .background(if (active) colors.primary else SlesColors.Surface)
+                        .selectable(active, role = Role.Tab) { onSelect(i) }
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)) {
+                        GlyphIcon(icons[i], 21.dp, ink)
+                        Text(labels[i], color = ink, fontSize = 13.sp, lineHeight = 16.sp,
+                            fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     }
                 }
             }
@@ -299,7 +341,7 @@ private fun SettingsGroupIntro(title: String, detail: String) = Column(verticalA
 private fun SettingsBox(content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(SlesColors.Surface)
-        .border(1.dp, SlesColors.Hairline, shape).padding(horizontal = 12.dp, vertical = 4.dp), content = content)
+        .padding(horizontal = 14.dp, vertical = 4.dp), content = content)
 }
 
 @Composable
@@ -339,7 +381,7 @@ private fun SizeCard(style: OverlayStyle, scale: Float, covered: Int, onMove: (F
                 }, Modifier.semantics { contentDescription = label },
                 valueRange = OverlayStyle.MIN_SCALE..OverlayStyle.MAX_SCALE,
                 onValueChangeFinished = { onSet(scale) },
-                colors = SliderDefaults.colors(thumbColor = SlesColors.TextPrimary, activeTrackColor = SlesColors.TextPrimary, inactiveTrackColor = SlesColors.Hairline),
+                colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.primary, activeTrackColor = MaterialTheme.colorScheme.primary, inactiveTrackColor = SlesColors.Hairline),
             )
         }
         Text("$percent %", color = if (percent == 100) SlesColors.TextPrimary else SlesColors.TextSecondary, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, maxLines = 1,
@@ -359,7 +401,7 @@ internal fun FadeRow(fade: Int, label: String, range: IntRange, showLabel: Boole
     Slider(
         at.toFloat(), { v -> val n = Math.round(v / 5) * 5; if (n != at) { at = n; onSet(n) } }, Modifier.weight(1f).semantics { contentDescription = label },
         valueRange = range.first.toFloat()..range.last.toFloat(),
-        colors = SliderDefaults.colors(thumbColor = SlesColors.TextPrimary, activeTrackColor = SlesColors.TextPrimary, inactiveTrackColor = SlesColors.Hairline),
+        colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.primary, activeTrackColor = MaterialTheme.colorScheme.primary, inactiveTrackColor = SlesColors.Hairline),
     )
     Text("$at %", fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.widthIn(min = 46.dp))
 }
@@ -399,8 +441,8 @@ private fun TagLabel(tag: Tag) {
     val strong = tag == Tag.Recommended
     Text(
         if (strong) t("Empfohlen", "Recommended") else t("Im Test", "In testing"),
-        color = if (strong) Color.Black else SlesColors.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-        modifier = Modifier.clip(shape).background(if (strong) SlesColors.TextPrimary else Color.Transparent)
+        color = if (strong) MaterialTheme.colorScheme.onPrimary else SlesColors.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        modifier = Modifier.clip(shape).background(if (strong) MaterialTheme.colorScheme.primary else Color.Transparent)
             .then(if (strong) Modifier else Modifier.border(1.dp, SlesColors.HairlineStrong, shape)).padding(horizontal = 7.dp, vertical = 3.dp),
     )
 }
@@ -408,9 +450,9 @@ private fun TagLabel(tag: Tag) {
 /** The mark of the chosen card; an empty ring on the others. */
 @Composable
 private fun Chosen(on: Boolean) = Box(
-    Modifier.size(20.dp).clip(CircleShape).background(if (on) SlesColors.TextPrimary else Color.Transparent).border(1.5.dp, if (on) SlesColors.TextPrimary else SlesColors.HairlineStrong, CircleShape),
+    Modifier.size(20.dp).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent).border(1.5.dp, if (on) MaterialTheme.colorScheme.primary else SlesColors.HairlineStrong, CircleShape),
     contentAlignment = Alignment.Center,
-) { if (on) GlyphIcon(Glyph.Check, 13.dp, Color.Black) }
+) { if (on) GlyphIcon(Glyph.Check, 13.dp, MaterialTheme.colorScheme.onPrimary) }
 
 /** Recommend the independent advice/ranking panel on phones; keep Classic on tablets. */
 @Composable
@@ -424,8 +466,8 @@ private fun LookCard(s: OverlayStyle, selected: Boolean, modifier: Modifier, onC
     val surface = SlesColors.Surface
     val tile = SlesColors.SurfaceElevated
     val line = SlesColors.HairlineStrong
-    Column(modifier.clip(shape).background(surface)
-        .border(1.dp, if (selected) accent else line, shape)
+    Column(modifier.clip(shape).background(if (selected) SlesColors.FrostDeep else surface)
+        .then(if (selected) Modifier.border(2.dp, accent, shape) else Modifier)
         .selectable(selected, role = Role.RadioButton, onClick = onClick)
         .padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Canvas(Modifier.fillMaxWidth().height(54.dp)) {

@@ -169,8 +169,10 @@ class MainScreenShotTest {
         val state = OverlayHudState(settings = SlengineSettings(overlayStyle = OverlayStyle.FROST, reduceMotion = true).withLanguage("en"))
         rule.setContent { SlengineTheme(true, "en") { MainContent(state, true, null, MainActions(), initialTab = Tab.Overlay) } }
         rule.onNodeWithText("Behavior").performClick()
-        rule.onAllNodes(hasScrollToIndexAction())[0].performScrollToNode(hasText("See-through background"))
-        rule.onNodeWithText("See-through background").assertIsDisplayed()
+        rule.onNodeWithText("Tap through").assertIsDisplayed()
+        rule.onNodeWithText("Read through the window").assertIsDisplayed()
+        rule.onNodeWithText("See-through background").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Overlay preview: Frost").assertDoesNotExist()
         readmePicture("settings")
     } }
 
@@ -192,6 +194,9 @@ class MainScreenShotTest {
         var state by mutableStateOf(OverlayHudState(settings = SlengineSettings(english = true)))
         rule.setContent { SlengineTheme(true, "en") { MainContent(state, true, null, MainActions()) } }
         rule.onNodeWithText("Slengine Frost").assertIsDisplayed()
+        val start = rule.onNodeWithText("Start live").fetchSemanticsNode()
+        val demo = rule.onNodeWithContentDescription("Overlay preview: " + state.settings.overlayStyle.labelEn).fetchSemanticsNode()
+        assertTrue("Live action should be above the example", start.boundsInRoot.bottom < demo.boundsInRoot.top)
         rule.onNodeWithText("Team pick").assertIsSelected()
         rule.onNodeWithText("Team pick example · not live data").assertIsDisplayed()
         rule.onNodeWithText("Your pick").performClick().assertIsSelected()
@@ -230,7 +235,7 @@ class MainScreenShotTest {
             else {
                 val s = SlengineSettings().withLanguage("it")
                 rule.setContent { SlengineTheme(s.english, s.language) { MainContent(OverlayHudState(settings = s), true, null, MainActions(), initialTab = Tab.Overlay) } }
-                rule.onAllNodes(hasScrollToIndexAction())[0].performScrollToIndex(6)
+                rule.onAllNodes(hasScrollToIndexAction())[0].performScrollToNode(hasText("Consigliato", substring = true))
                 rule.waitForIdle()
                 picture(name)
             }
@@ -262,7 +267,7 @@ class MainScreenShotTest {
         var s by mutableStateOf(SlengineSettings().withLanguage("it"))
         rule.setContent { SlengineTheme(s.english, s.language) { OverlayPage(s) { s = it(s) } } }
         rule.onNodeWithText("Fase ban").performClick()
-        rule.onAllNodes(hasScrollToIndexAction())[0].performScrollToIndex(5)
+        rule.onAllNodes(hasScrollToIndexAction())[0].performScrollToNode(hasText("Stratega"))
         rule.onNodeWithText("Stratega").performClick()
         rule.waitForIdle()
         assertEquals(OverlayStyle.STRATEGE, s.overlayStyle)
@@ -655,6 +660,15 @@ class MainScreenShotTest {
         rule.onNodeWithText("Style").assertIsDisplayed()
         rule.onNodeWithContentDescription("Full size").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         rule.onNodeWithText("Hide during the match").assertDoesNotExist()
+        rule.onNodeWithText("Tap through").assertIsDisplayed()
+        rule.onNodeWithText("See-through background").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Overlay preview: Frost").assertDoesNotExist()
+        rule.onNodeWithText("Display").performClick().assertIsSelected()
+        rule.onNodeWithText("See-through background").assertIsDisplayed()
+        rule.onNodeWithText("Tap through").assertDoesNotExist()
+        rule.onNodeWithText("Marks").performClick().assertIsSelected()
+        rule.onNodeWithText("Mark in the game").assertIsDisplayed()
+        rule.onNodeWithText("See-through background").assertDoesNotExist()
     }
 
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun overlayBroadcast() = overlay(OverlayStyle.UEBERTRAGUNG)
