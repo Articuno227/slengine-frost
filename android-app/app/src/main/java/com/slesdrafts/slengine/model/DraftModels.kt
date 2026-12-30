@@ -433,7 +433,7 @@ data class SlengineSettings(
     /** Floating window: short message with the rating after every pick. */
     val pickMessage: Boolean = true,
     /** Floating window: taps go through it into the game, only its small lock can be touched. */
-    val tapThrough: Boolean = false,
+    val tapThrough: Boolean = true,
     /** Retired Frost option; retained in the model for source compatibility. */
     val hideInMatch: Boolean = false,
     /** How much of the game shines through the window while taps go through it, in per cent. */

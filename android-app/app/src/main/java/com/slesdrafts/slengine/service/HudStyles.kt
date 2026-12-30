@@ -914,6 +914,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
         if (s.account?.ownedP11Keys?.isNotEmpty() == true) list.add(Button(null, s.settings.onlyPower11, keepMenu(hud.actions.p11)))
         if (s.settings.favoriteBrawlerKeys.isNotEmpty()) list.add(Button(Glyph.Star, s.settings.onlyFavorites, keepMenu(hud.actions.favorites)))
         list.add(Button(Glyph.Grow, false, keepMenu { sizing = true; hud.invalidate() }))
+        list.add(Button(Glyph.Lock, false) { setMenu(false); hud.actions.tapThrough() })
         list.add(Button(Glyph.Minus, false) { setMenu(false); hud.setMinimized(true) })
         list.add(Button(Glyph.Close, hud.closeArmed, keepMenu { hud.pressClose() }))
         if (hud.closeArmed) {

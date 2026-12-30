@@ -102,7 +102,7 @@ class HudStylesTest {
         SlengineApiClient.parseGetResponse(JSONObject(javaClass.getResource("/ui/$file.json")!!.readText()), d, d.currentTurnTeam, SlengineSettings(english = english))
 
     private fun base(d: DraftSnapshot, file: String, english: Boolean = false) =
-        OverlayHudState(isLiveActive = true, statusText = "Liest den Draft", snapshot = d, evaluation = eval(file, d, english), pickHistory = history.take(d.totalPicks), settings = SlengineSettings(english = english))
+        OverlayHudState(isLiveActive = true, statusText = "Liest den Draft", snapshot = d, evaluation = eval(file, d, english), pickHistory = history.take(d.totalPicks), settings = SlengineSettings(english = english, tapThrough = false))
 
     private val states: List<Triple<String, OverlayHudState, OverlayHudState?>> by lazy {
         val b = listOf("THUNDERFROGS", "VINCE", "EDGAR", "BROCK").map { BanRecommendation(it, BrawlerCatalog.displayName(it), "stark auf dieser Map", 0.2) }
@@ -118,7 +118,10 @@ class HudStylesTest {
             Triple("auswahl", solo.copy(snapshot = draft(2, 2).copy(hoveringBlue = "EDGAR")), null),
             Triple("meldung", before.copy(pickHistory = history.take(2)), before.copy(pickHistory = history.take(1))),
             Triple("verdeckt", solo.copy(notice = HudNotice(HudNotice.Kind.PICK)), null),
-        )
+        ).map { (name, current, before) ->
+            Triple(name, current.copy(settings = current.settings.copy(tapThrough = false)),
+                before?.let { it.copy(settings = it.settings.copy(tapThrough = false)) })
+        }
     }
 
     private val areas by lazy {
@@ -861,18 +864,23 @@ class HudStylesTest {
         assertEquals(1f, v.scale)
     }
 
-    @Test fun floatingMenuKeepsStyleAndUsesSecondButtonForMinimizeWithoutTogglingTapThrough() {
+    @Test fun floatingMenuRestoresLockAndKeepsStyleAndMinimize() {
         var locks = 0
         val v = FloatingHudView(Robolectric.setupActivity(ComponentActivity::class.java), { _, _ -> }, { _, _ -> }, {}, {}, {}, {},
             onToggleTapThrough = { locks++ })
-        val original = states[0].second.copy(account = null, settings = SlengineSettings(overlayStyle = OverlayStyle.KARTEN))
+        val original = states[0].second.copy(account = null, settings = SlengineSettings(overlayStyle = OverlayStyle.KARTEN, tapThrough = false))
         v.updateState(original)
         tapAt(v, 100f, 60f)
         assertTrue(v.styles.menuOpen)
-        // With no account/favourites the menu now has size, minimize, stop.
-        // Tap-through remains in app settings, not the menu.
-        tapAt(v, 150f, 172f)
-        assertEquals(0, locks)
+        // Four controls: size, lock, minimize, close.
+        tapAt(v, 112.5f, 172f)
+        assertEquals(1, locks)
+        assertTrue(!v.isMinimized)
+        assertTrue(!v.styles.menuOpen)
+        tapAt(v, 100f, 60f)
+        assertTrue(v.styles.menuOpen)
+        tapAt(v, 187.5f, 172f)
+        assertEquals(1, locks)
         assertTrue(v.isMinimized)
         assertEquals(OverlayStyle.KARTEN, v.state.settings.overlayStyle)
         assertTrue(!v.styles.menuOpen)

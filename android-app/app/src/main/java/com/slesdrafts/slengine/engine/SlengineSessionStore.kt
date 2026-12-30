@@ -754,7 +754,7 @@ object SlengineSessionStore {
                 overlayColors = o.optBoolean("overlayColors", false),
                 overlayNames = o.optBoolean("overlayNames", true),
                 pickMessage = o.optBoolean("pickMessage", true),
-                tapThrough = o.optBoolean("tapThrough", false),
+                tapThrough = o.optBoolean("tapThrough", true),
                 tapFade = o.optInt("tapFade", SlengineSettings.MIN_FADE).coerceIn(SlengineSettings.MIN_FADE, SlengineSettings.MAX_FADE),
                 glass = o.optInt("glass", SlengineSettings.MAX_GLASS).coerceIn(0, SlengineSettings.MAX_GLASS),
                 seeThrough = o.optBoolean("seeThrough", true),

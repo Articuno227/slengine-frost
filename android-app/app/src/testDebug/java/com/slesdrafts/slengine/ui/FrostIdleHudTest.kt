@@ -45,7 +45,7 @@ import kotlin.math.abs
 @Config(sdk = [34], application = Application::class, qualifiers = "w865dp-h399dp-land-xhdpi")
 class FrostIdleHudTest {
     private val idle = OverlayHudState(isLiveActive = true,
-        settings = SlengineSettings(overlayStyle = OverlayStyle.FROST, english = true, reduceMotion = true))
+        settings = SlengineSettings(overlayStyle = OverlayStyle.FROST, english = true, reduceMotion = true, tapThrough = false))
     private val board = DraftSnapshot("BELLESROCK", "Belle's Rock", "KNOCKOUT", DraftPhase.BAN,
         TeamColor.BLUE, emptyList(), emptyList(), emptyList())
     private val requests = mutableListOf<Pair<Int, Int>>()
@@ -59,9 +59,9 @@ class FrostIdleHudTest {
             }.build())
     }
 
-    private fun hud(s: OverlayHudState = idle): FloatingHudView =
+    private fun hud(s: OverlayHudState = idle, onTapThrough: () -> Unit = {}): FloatingHudView =
         FloatingHudView(Robolectric.setupActivity(ComponentActivity::class.java),
-            { _, _ -> }, { w, h -> requests.add(w to h) }, {}, {}, {}, {}).also {
+            { _, _ -> }, { w, h -> requests.add(w to h) }, {}, {}, {}, {}, onToggleTapThrough = onTapThrough).also {
             it.previewScreen = Point(1730, 798)
             it.updateState(s)
         }
@@ -173,7 +173,9 @@ class FrostIdleHudTest {
     }
 
     @Test fun tapThroughLockRemainsInCompactWindow() {
-        val v = hud(idle.copy(settings = idle.settings.copy(tapThrough = true)))
+        val fresh = SlengineSettings(overlayStyle = OverlayStyle.FROST, english = true, reduceMotion = true)
+        assertTrue(fresh.tapThrough)
+        val v = hud(idle.copy(settings = fresh))
         assertTrue(v.locked)
         draw(v)
         assertTrue(v.parts().single().contains(v.lockSpot))
@@ -181,6 +183,23 @@ class FrostIdleHudTest {
         draw(v)
         assertTrue(v.parts().single().contains(v.lockSpot))
         v.updateState(idle.copy(settings = idle.settings.copy(tapThrough = true)))
+        draw(v)
+        assertTrue(v.parts().single().contains(v.lockSpot))
+    }
+
+    @Test fun restoredMenuLockRemainsActionableInCompactFrost() {
+        var toggles = 0
+        val active = idle.copy(snapshot = board)
+        val v = hud(active) { toggles++ }
+        v.styles.setMenu(true)
+        val menu = draw(v)
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(0, 0, action, menu.width * 1.5f / 4f, menu.height / 2f, 0)
+            try { assertTrue(v.dispatchTouchEvent(event)) } finally { event.recycle() }
+        }
+        assertEquals(1, toggles)
+        assertFalse(v.styles.menuOpen)
+        v.updateState(active.copy(settings = active.settings.copy(tapThrough = true)))
         draw(v)
         assertTrue(v.parts().single().contains(v.lockSpot))
     }
