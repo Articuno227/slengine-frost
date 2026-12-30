@@ -1,5 +1,7 @@
 package com.slesdrafts.slengine.engine
 
+import com.slesdrafts.slengine.model.ConnectedAccount
+import com.slesdrafts.slengine.model.OverlayHudState
 import com.slesdrafts.slengine.model.DraftPhase
 import com.slesdrafts.slengine.model.DraftSnapshot
 import com.slesdrafts.slengine.model.OverlayStyle
@@ -50,6 +52,25 @@ class DraftEngineTest {
         assertNotEquals(key(), key(draft = empty.copy(phase = DraftPhase.BAN)))
         val enemy = empty.copy(firstPick = TeamColor.RED)
         assertEquals(key(draft = enemy), key(draft = enemy, favorites = setOf("COLT")))
+    }
+
+    @Test fun onlyAnApplicableOwnerFilterBuildsRequestInputs() {
+        val account = ConnectedAccount("#TEST", "test", 1, null, null, mapOf("PIPER" to 11), emptySet())
+        val settings = SlengineSettings(favoriteBrawlerKeys = listOf("Piper"))
+        val state = OverlayHudState(account = account, settings = settings)
+        val noFilter = AdviceRequestKeys(state).inputsFor(empty)
+        assertEquals(null, noFilter.ready)
+        assertTrue(noFilter.favorites.isEmpty())
+        val filtered = state.copy(settings = settings.copy(onlyPower11 = true, onlyFavorites = true))
+        val opponent = AdviceRequestKeys(filtered).inputsFor(empty.copy(firstPick = TeamColor.RED))
+        assertEquals(null, opponent.ready)
+        assertTrue(opponent.favorites.isEmpty())
+        val teammate = AdviceRequestKeys(filtered).inputsFor(empty.copy(myBlueSlot = 1))
+        assertEquals(null, teammate.ready)
+        assertTrue(teammate.favorites.isEmpty())
+        val own = AdviceRequestKeys(state.copy(settings = settings.copy(onlyFavorites = true))).inputsFor(empty)
+        assertEquals(null, own.ready)
+        assertEquals(setOf("PIPER"), own.favorites)
     }
 
     @Test fun aGradeAndALiveRequestShareOneSuccessfulResponse() = runBlocking {

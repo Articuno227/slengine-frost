@@ -74,8 +74,7 @@ internal class LiveTeamFlow(
         val before = s.snapshot?.changeSignature
         val promoted = if (s.isLiveActive && !paused() && now.currentTurnTeam == TeamColor.BLUE &&
             now.phase == DraftPhase.PICK && now.fitsOrder) {
-            val key = EvaluationKey.of(now, s.settings, s.account?.readyKeys(s.settings),
-                s.settings.favoriteBrawlerKeys.map(BrawlerCatalog::canonicalKey).toSet())
+            val key = AdviceRequestKeys(s).forBoard(now)
             val hit = ahead.confirmed(before, key)?.takeIf { !s.strictLiveAdvice || it.requestKey == key }
             Promotion(hit, if (hit == null) quickFor(s, now, now) else null, pending.remove(key))
         } else Promotion()
@@ -105,8 +104,9 @@ internal class LiveTeamFlow(
             return
         }
         val team = now.leadsToTeam(draft)
-        val ready = s.account?.readyKeys(s.settings)
-        val fav = s.settings.favoriteBrawlerKeys.map(BrawlerCatalog::canonicalKey).toSet()
+        val inputs = AdviceRequestKeys(s).inputsFor(draft)
+        val ready = inputs.ready
+        val fav = inputs.favorites
         val key = if (team) EvaluationKey.of(draft, s.settings, ready, fav) else null
         val hit = ahead.aim(before, key)?.takeIf { !s.strictLiveAdvice || it.result.requestKey == key }
         val quick = when {

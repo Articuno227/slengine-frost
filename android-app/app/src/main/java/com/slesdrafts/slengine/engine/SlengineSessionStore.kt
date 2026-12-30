@@ -635,9 +635,11 @@ object SlengineSessionStore {
 
     private fun triggerEvaluate(snapshot: DraftSnapshot, force: Boolean, attempt: Int = 0,
                                 promotion: LiveTeamFlow.Promotion? = null) {
-        val curSettings = _state.value.settings
-        val ready = _state.value.account?.readyKeys(curSettings)
-        val favKeys = curSettings.favoriteBrawlerKeys.map { BrawlerCatalog.canonicalKey(it) }.toSet()
+        val s = _state.value
+        val curSettings = s.settings
+        val inputs = AdviceRequestKeys(s).inputsFor(snapshot)
+        val ready = inputs.ready
+        val favKeys = inputs.favorites
         val key = EvaluationKey.of(snapshot, curSettings, ready, favKeys)
         // Same draft: skip, unless the last request failed more than 3 s ago (retry without hammering).
         val retryFailed = _state.value.evaluationError != null && System.currentTimeMillis() - lastEvalFailMs > EVAL_RETRY_MS

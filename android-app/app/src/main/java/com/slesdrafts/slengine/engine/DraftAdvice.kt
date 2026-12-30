@@ -44,9 +44,14 @@ internal class AdviceRequestKeys(private val state: OverlayHudState) {
     private val settings = state.settings
     private val ready by lazy { if (settings.onlyPower11 || settings.mustHave) state.account?.readyKeys(settings) else null }
     private val favorites by lazy { if (settings.onlyFavorites) settings.favoriteBrawlerKeys.map(BrawlerCatalog::canonicalKey).toSet() else emptySet() }
+    data class Inputs(val ready: Set<String>? = null, val favorites: Set<String> = emptySet())
+
+    fun inputsFor(board: DraftSnapshot): Inputs =
+        if (PickPool.appliesTo(board, board.currentTurnTeam)) Inputs(ready, favorites) else Inputs()
+
     fun forBoard(board: DraftSnapshot): EvaluationKey {
-        val applies = PickPool.appliesTo(board, board.currentTurnTeam)
-        return EvaluationKey.of(board, settings, if (applies) ready else null, if (applies) favorites else emptySet())
+        val inputs = inputsFor(board)
+        return EvaluationKey.of(board, settings, inputs.ready, inputs.favorites)
     }
 }
 
