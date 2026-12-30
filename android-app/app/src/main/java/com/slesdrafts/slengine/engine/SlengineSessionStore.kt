@@ -424,7 +424,7 @@ object SlengineSessionStore {
 
     fun updateSettings(transform: (SlengineSettings) -> SlengineSettings) {
         val previous = state.value.settings
-        val updated = transform(previous)
+        val updated = transform(previous).withoutRetiredOverlayOptions()
         if (updated == previous) return
         saveSettings(updated)
         SlesLang.set(updated.language)
@@ -701,7 +701,6 @@ object SlengineSessionStore {
             put("compactOverlay", s.compactOverlay)
             put("overlayFigures", s.overlayFigures)
             put("overlayMix", s.overlayMix)
-            put("hideInMatch", s.hideInMatch)
             put("overlayColors", s.overlayColors)
             put("overlayNames", s.overlayNames)
             put("pickMessage", s.pickMessage)
@@ -711,7 +710,6 @@ object SlengineSessionStore {
             put("seeThrough", s.seeThrough)
             put("markGrid", s.markGrid)
             put("markStyle", s.markStyle.id)
-            put("markDim", s.markDim)
             put("liveReminder", s.liveReminder)
             put("reduceMotion", s.reduceMotion)
             put("autoUpdate", s.autoUpdate)
@@ -747,17 +745,15 @@ object SlengineSessionStore {
                 compactOverlay = o.optBoolean("compactOverlay", false),
                 overlayFigures = o.optBoolean("overlayFigures", false),
                 overlayMix = o.optBoolean("overlayMix", false),
-                hideInMatch = o.optBoolean("hideInMatch", true),
                 overlayColors = o.optBoolean("overlayColors", false),
                 overlayNames = o.optBoolean("overlayNames", true),
                 pickMessage = o.optBoolean("pickMessage", true),
                 tapThrough = o.optBoolean("tapThrough", false),
                 tapFade = o.optInt("tapFade", SlengineSettings.MIN_FADE).coerceIn(SlengineSettings.MIN_FADE, SlengineSettings.MAX_FADE),
-                glass = o.optInt("glass", 0).coerceIn(0, SlengineSettings.MAX_GLASS),
-                seeThrough = o.optBoolean("seeThrough", false),
-                markGrid = o.optBoolean("markGrid", false),
+                glass = o.optInt("glass", SlengineSettings.MAX_GLASS).coerceIn(0, SlengineSettings.MAX_GLASS),
+                seeThrough = o.optBoolean("seeThrough", true),
+                markGrid = o.optBoolean("markGrid", true),
                 markStyle = com.slesdrafts.slengine.model.MarkStyle.of(o.optString("markStyle", "")),
-                markDim = o.optBoolean("markDim", false),
                 liveReminder = o.optBoolean("liveReminder", false),
                 reduceMotion = o.optBoolean("reduceMotion", false),
                 autoUpdate = o.optBoolean("autoUpdate", true),

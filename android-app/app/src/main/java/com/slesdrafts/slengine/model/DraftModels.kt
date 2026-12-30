@@ -407,18 +407,18 @@ data class SlengineSettings(
     val pickMessage: Boolean = true,
     /** Floating window: taps go through it into the game, only its small lock can be touched. */
     val tapThrough: Boolean = false,
-    /** Floating window: gone while the match plays, back with the next draft. */
-    val hideInMatch: Boolean = true,
+    /** Retired Frost option; retained in the model for source compatibility. */
+    val hideInMatch: Boolean = false,
     /** How much of the game shines through the window while taps go through it, in per cent. */
     val tapFade: Int = MIN_FADE,
     /** How much of the game shines through the dark areas of the window, in per cent. Texts and pictures stay. */
-    val glass: Int = 0,
+    val glass: Int = MAX_GLASS,
     /** Android 14+: Live may record a single app; then our window is not in the picture and hides nothing. */
-    val seeThrough: Boolean = false,
+    val seeThrough: Boolean = true,
     /** Marks around the suggested brawlers in the grid of the game (`service/GridMarks`). */
-    val markGrid: Boolean = false,
+    val markGrid: Boolean = true,
     val markStyle: MarkStyle = MarkStyle.BANNER,
-    /** The grid gets darker around the marked brawlers. */
+    /** Retired Frost option; retained in the model for source compatibility. */
     val markDim: Boolean = false,
     /** A notice over Brawl Stars when Live is off (`service/LiveReminderService`). */
     val liveReminder: Boolean = false,
@@ -438,6 +438,9 @@ data class SlengineSettings(
         const val MAX_FADE = 70
         const val MAX_GLASS = 40
     }
+
+    /** Retired controls cannot be restored by old preferences or a settings transform. */
+    fun withoutRetiredOverlayOptions() = if (hideInMatch || markDim) copy(hideInMatch = false, markDim = false) else this
 
     /** Everything on the overlay page as on the first day; the chosen look stays. */
     fun withDefaultOverlay() = SlengineSettings().let { d ->
