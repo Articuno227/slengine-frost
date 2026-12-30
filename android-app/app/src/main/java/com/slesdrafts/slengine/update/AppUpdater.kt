@@ -42,7 +42,7 @@ object AppUpdater {
     private const val RELEASES = "https://github.com/Articuno227/slengine-frost/releases"
     const val PAGE = "$RELEASES/tag/android-latest"
     private const val BASE = "$RELEASES/download/android-latest"
-    const val APK = "$BASE/Slengine.apk"
+    const val APK = "$BASE/SlengineFrost.apk"
     private const val TAG = "SlengineUpdate"
     private const val JOB_REGULAR = 4711
     private const val JOB_SOON = 4712
@@ -365,7 +365,7 @@ object AppUpdater {
         session = id
         try {
             pi.openSession(id).use { s ->
-                s.openWrite("Slengine.apk", 0, f.length()).use { to ->
+                s.openWrite("SlengineFrost.apk", 0, f.length()).use { to ->
                     f.inputStream().use { it.copyTo(to) }
                     s.fsync(to)
                 }

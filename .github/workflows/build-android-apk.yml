@@ -162,18 +162,25 @@ jobs:
           signer="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
           key="$RUNNER_TEMP/preview.p12"
           trap 'rm -f "$key"' EXIT
-          if [ -n "$ANDROID_KEY" ]; then
-            export KEY_PASS="${ANDROID_KEY%%:*}"
-            printf %s "${ANDROID_KEY#*:}" | base64 -d > "$key"
-            echo 'Signed with the configured Android key.' > notes.txt
-          else
-            export KEY_PASS="$(openssl rand -hex 24)"
-            keytool -genkeypair -keystore "$key" -alias preview -storetype PKCS12 -storepass:env KEY_PASS -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=Slengine Frost Test"
-            echo 'One-time private test key. A subsequent build signed with another key requires reinstalling this preview.' > notes.txt
-          fi
+          # Only this owner's existing stable key may sign a release candidate.
+          if [ -z "$ANDROID_KEY" ]; then echo 'Stable Frost signing secret missing.' >&2; exit 1; fi
+          export KEY_PASS="${ANDROID_KEY%%:*}"
+          printf %s "${ANDROID_KEY#*:}" | base64 -d > "$key"
+          echo 'Signed with the configured Android key.' > notes.txt
           "$signer" sign --ks "$key" --ks-pass env:KEY_PASS --out SlengineFrost.apk android-app/app/build/outputs/apk/release/app-release.apk
           "$signer" verify --verbose --print-certs SlengineFrost.apk
           sha256sum SlengineFrost.apk | tee -a notes.txt
+          python3 - <<'PYJSON'
+          import hashlib,json,os,pathlib,time
+          apk=pathlib.Path('SlengineFrost.apk')
+          metadata=json.loads(pathlib.Path('android-app/app/build/outputs/apk/release/output-metadata.json').read_text())
+          element=metadata['elements'][0]
+          assert metadata['applicationId']=='io.github.articuno227.draftcue'
+          version=pathlib.Path('android-app/version-name.txt').read_text().strip()
+          assert element['versionName']==version
+          payload={'code':element['versionCode'],'name':version,'sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'size':apk.stat().st_size,'time':int(time.time()),'news':{}}
+          pathlib.Path('android.json').write_text(json.dumps(payload)+'\n')
+          PYJSON
       - name: Check verification jobs before saving the owner draft
         env:
           GH_TOKEN: ${{ github.token }}
@@ -191,7 +198,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version_name=$(tr -d "\r\n" < android-app/version-name.txt)
-          gh release create "draftcue-check-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" SlengineFrost.apk --draft --target "$GITHUB_SHA" --title "Slengine Frost $version_name · test $GITHUB_RUN_NUMBER" --notes-file notes.txt
+          gh release create "draftcue-check-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" SlengineFrost.apk android.json --draft --target "$GITHUB_SHA" --title "Slengine Frost $version_name · test $GITHUB_RUN_NUMBER" --notes-file notes.txt
 
   build-apk:
     if: "!github.event.repository.fork || vars.ALLOW_ANDROID_DISTRIBUTION == 'true'"
@@ -356,7 +363,7 @@ jobs:
   publish:
     name: Publish to all users
     needs: [unit-tests, build-apk, emulator]
-    if: github.ref == 'refs/heads/main' && (!github.event.repository.fork || vars.ALLOW_ANDROID_DISTRIBUTION == 'true')
+    if: github.repository != 'Articuno227/slengine-frost' && github.ref == 'refs/heads/main' && (!github.event.repository.fork || vars.ALLOW_ANDROID_DISTRIBUTION == 'true')
     runs-on: ubuntu-latest
     permissions:
       contents: write
