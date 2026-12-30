@@ -56,7 +56,7 @@ Private test drafts are installed manually. If an APK uses a one-time test signi
 ## Credits and license
 
 - **Slesta** — original Slengine author. [Original repository](https://github.com/Slesta21/slengine-ios) · [iOS version](https://github.com/Slesta21/slengine-ios/tree/main/ios-app).
-- **Nance (Articuno227)** — fork owner and project direction.
+- **Articuno227** — fork owner and project direction.
 - **Dottie (ChatGPT, by OpenAI)** — AI-assisted development, UI redesign, documentation, and testing support for the Frost fork.
 - [Slesdrafts Source-Available License 1.0](LICENSE) permits private testing and fork modifications for proposing changes to the author. Public distribution of modified builds or using the original name as one's own product requires the author's written permission.
 - [Separate ranked dataset license](android-app/app/src/main/assets/ranked-LICENSE.txt).
