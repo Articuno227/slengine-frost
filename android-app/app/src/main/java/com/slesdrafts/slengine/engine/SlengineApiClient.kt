@@ -225,9 +225,9 @@ object SlengineApiClient {
         return url.toString()
     }
 
-    private suspend fun fetchGet(url: String) = JSONObject(responses.get(url) { loadResponse(url) })
+    private suspend fun fetchGet(url: String) = JSONObject(responses.getWithDemand(url) { loadResponse(url, it) })
 
-    private suspend fun loadResponse(url: String): String {
+    private suspend fun loadResponse(url: String, hasDemand: () -> Boolean): String {
         var lastError: Exception = IllegalStateException("Slengine request failed")
         for (attempt in 0 until 2) {
             try {
@@ -248,7 +248,13 @@ object SlengineApiClient {
                 // Ten seconds without an answer are long enough: say so and ask again a little later.
                 if (e is java.net.SocketTimeoutException) break
                 if (e.message == "HTTP 429" || e.message == "HTTP 403" || SlesdraftsApp.isPaused) break
-                if (attempt == 0) delay(250L)
+                if (attempt == 0) {
+                    // The exact GET may have outlived its first waiter. Do not retry after
+                    // every forecast/evaluation/grade that needed it has been canceled.
+                    if (!hasDemand()) break
+                    delay(250L)
+                    if (!hasDemand()) break
+                }
             }
         }
         throw lastError
