@@ -300,10 +300,10 @@ private fun Header(state: OverlayHudState, actions: MainActions, openMe: () -> U
                 contentAlignment = Alignment.Center) {
                 Text(t("Stoppen", "Stop"), color = SlesColors.Red, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
-        } else Text(
-            buildAnnotatedString { append("Sles"); withStyle(SpanStyle(color = SlesColors.TextSecondary)) { append("drafts") } },
-            fontSize = 19.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, maxLines = 1, modifier = Modifier.weight(1f)
-        )
+        } else Column(Modifier.weight(1f)) {
+            Text("DraftCue", fontSize = 19.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, maxLines = 1)
+            Text("v${com.slesdrafts.slengine.engine.SlesdraftsApp.versionName}", color = SlesColors.TextSecondary, fontSize = 11.sp, maxLines = 1)
+        }
         val a = state.account
         val rank = RankedRank.of(a?.rankedElo)
         if (compact) {

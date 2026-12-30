@@ -133,6 +133,19 @@ class MainScreenShotTest {
         rule.onNodeWithText("Neue Version da").assertDoesNotExist()
     }
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun startPhone() = shot("start-handy", OverlayHudState(), "Live starten", tab = Tab.Live)
+    @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun teamPreviewFrontDoor() = language("en") {
+        var state by mutableStateOf(OverlayHudState(settings = SlengineSettings(english = true)))
+        rule.setContent { SlengineTheme(true, "en") { MainContent(state, true, null, MainActions()) } }
+        rule.onNodeWithText("DraftCue").assertIsDisplayed()
+        rule.onNodeWithText("Team pick").assertIsSelected()
+        rule.onNodeWithText("Team pick example · not live data").assertIsDisplayed()
+        rule.onNodeWithText("Your pick").performClick().assertIsSelected()
+        rule.onNodeWithText("Team pick example · not live data").assertDoesNotExist()
+        state = state.copy(isLiveActive = true)
+        rule.onNodeWithText("Team pick").assertDoesNotExist()
+        rule.onNodeWithText("Team pick live").assertIsDisplayed()
+        rule.onNodeWithText("Waiting for a draft").assertIsDisplayed()
+    }
     private fun update(name: String, u: com.slesdrafts.slengine.update.AppUpdate, expect: String) = shot("update-$name", OverlayHudState(update = u), expect, tab = Tab.Live)
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun updateOffer() = update("da", com.slesdrafts.slengine.update.AppUpdate("1.1.140", 18), "Aktualisieren")
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun popupOffer() = update("popup", com.slesdrafts.slengine.update.AppUpdate("1.1.140", 18, popup = true), "Jetzt aktualisieren")
@@ -146,7 +159,7 @@ class MainScreenShotTest {
         update("popup-draft", OverlayHudState(snapshot = draft(2, 2), update = u))
         assertTrue(rule.onAllNodesWithText("Jetzt aktualisieren").fetchSemanticsNodes().isEmpty())
     }
-    private fun update(name: String, s: OverlayHudState) = shot(name, s, "Slesdrafts")
+    private fun update(name: String, s: OverlayHudState) = shot(name, s, "DraftCue")
     @Test @Config(qualifiers = "w320dp-h700dp-xhdpi") fun updateRight() = update("recht", com.slesdrafts.slengine.update.AppUpdate("1.1.140", 18, com.slesdrafts.slengine.update.AppUpdate.Step.RIGHT), "Weiter")
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun updateLoads() = update("laden", com.slesdrafts.slengine.update.AppUpdate("1.1.140", 18, com.slesdrafts.slengine.update.AppUpdate.Step.LOADING, 43), "43 %")
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun updateFails() = update("fehler", com.slesdrafts.slengine.update.AppUpdate("1.1.140", 18, problem = com.slesdrafts.slengine.update.AppUpdate.Problem.BLOCKED), "Nochmal")

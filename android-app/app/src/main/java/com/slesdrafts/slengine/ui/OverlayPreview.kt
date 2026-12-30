@@ -22,7 +22,7 @@ import com.slesdrafts.slengine.vision.core.NormRect
 import kotlin.math.roundToInt
 
 /** What a preview shows. The moments of a draft follow each other like in the game. */
-enum class PreviewScene { Ban, Next, Rated, Tap, Scan }
+enum class PreviewScene { Ban, Next, Rated, Tap, Scan, Team }
 
 /**
  * The floating window as it lies over the game, drawn by the very same view, on a sketched draft in landscape.
@@ -421,7 +421,16 @@ internal class PreviewView(context: Context, private val turned: Boolean, privat
         /** Without animations: the moment in which the picture explains itself. */
         private const val STILL = .5f
 
-        private fun example(s: SlengineSettings, scene: PreviewScene): OverlayHudState {
+        internal fun example(s: SlengineSettings, scene: PreviewScene): OverlayHudState {
+            if (scene == PreviewScene.Team) {
+                // Deliberately synthetic: one enemy pick remains before our two teammate slots.
+                // Feed the actual live HUD path, with no server answer or fake odds.
+                val before = DraftSnapshot("BELLESROCK", "Belle's Rock", "KNOCKOUT", DraftPhase.PICK,
+                    TeamColor.BLUE, listOf("MANDY"), listOf("NAJIA"), emptyList(), myBlueSlot = 0)
+                val after = before.copy(redPicks = listOf("NAJIA", "BERRY"))
+                return OverlayHudState(isLiveActive = true, snapshot = before, settings = s,
+                    quickTeam = com.slesdrafts.slengine.engine.QuickTeam(before.changeSignature, after, listOf("MAX", "COLT")))
+            }
             val ban = scene == PreviewScene.Ban
             val blue = if (ban) emptyList() else if (scene == PreviewScene.Next) BLUE.take(1) else BLUE
             val red = if (ban) emptyList() else RED
