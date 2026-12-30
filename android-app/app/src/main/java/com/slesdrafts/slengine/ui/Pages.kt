@@ -444,9 +444,20 @@ fun SettingsPage(
                 // The button for it is on the start page.
                 val new = state.update != null && !state.isLiveActive
                 LinkRow("Version ${SlesdraftsApp.versionName}", if (new) t("Neue Version da", "New version available") else "GitHub", Glyph.Download) { if (new) onStart() else onOpenUrl(AppUpdater.PAGE) }
+            }
+        }
+        item("project") {
+            Card(padding = 12.dp, gap = 6.dp) {
+                Text(t("Slengine Frost wird von Articuno227 entwickelt.", "Slengine Frost is made by Articuno227."),
+                    Modifier.padding(horizontal = 4.dp, vertical = 4.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                LinkRow(t("Melde Fehler dieser App hier, nicht bei Slengine.", "Report bugs of this app here, not to Slengine."),
+                    null, Glyph.Help) { onOpenUrl(FrostProjectLinks.ISSUES) }
                 Hairline()
-                LinkRow("slesdrafts.com", null, Glyph.Link) { onOpenUrl("https://slesdrafts.com") }
+                LinkRow(t("Inoffizieller Fork von Slengine von Slesta.", "Unofficial fork of Slengine by Slesta."),
+                    null, Glyph.Link) { onOpenUrl(FrostProjectLinks.ORIGINAL) }
                 Hairline()
+                LinkRow(t("Slengine-API von slesdrafts.com.", "Slengine API by slesdrafts.com."),
+                    null, Glyph.Globe) { onOpenUrl(FrostProjectLinks.API) }
             }
         }
         item("help") {
@@ -464,13 +475,17 @@ fun SettingsPage(
                     HelpItem(t("Erlaubnis ist grau", "Permission is greyed out"), t("Wenn Android eine Berechtigung sperrt, öffne die App-Info, tippe auf die drei Punkte und erlaube eingeschränkte Einstellungen nur, wenn du dieser App vertraust. Fehlt die Option, überspringe diesen Schritt.", "If Android greys out a permission, open App info, tap the three dots and allow restricted settings only if you trust this app. If the option is missing, skip this step."))
                     HelpItem(t("Fenster verschwindet im Spiel", "Window disappears in the game"), t("Dein Handy beendet die App zum Stromsparen.", "Your phone stops the app to save power.") + " " + phone.let { t(it.de, it.en) })
                     HelpItem(t("Draft wird nicht erkannt", "Draft is not detected"), t("Beim Start den ganzen Bildschirm freigeben, nicht nur eine App. Das Fenster darf Picks kurz verdecken, aber nicht dauerhaft.", "Share the whole screen when starting, not a single app. The window may cover picks briefly, but not all the time."))
-                    HelpItem(t("Es klappt immer noch nicht", "Still not working"), t("Live starten, einen Draft öffnen, dann hier den Fehlerbericht kopieren und schicken. Darin stehen nur Gerät und Messwerte, keine Bilder und keine Namen.", "Start Live, open a draft, then copy the error report here and send it. It only contains your device and measurements, no pictures and no names."))
+                    HelpItem(t("Es klappt immer noch nicht", "Still not working"),
+                        t("Starte Live und öffne einen Draft. Kopiere den Fehlerbericht nur, wenn du möchtest, und prüfe ihn, bevor du ihn selbst in einem Frost-Issue veröffentlichst. Er enthält Geräteinformationen, Overlay-Einstellungen und Messwerte, keine Bildschirmbilder oder Spielernamen.",
+                            "Start Live and open a draft. If you wish, copy the error report and review it before posting it yourself in a Frost issue. It contains device details, overlay settings and measurements, not screen images or player names."))
                     var copied by remember { mutableStateOf(false) }
                     Text(if (copied) t("Kopiert", "Copied") else t("Fehlerbericht kopieren", "Copy error report"), fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().clickable {
                         val clip = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                         clip.setPrimaryClip(android.content.ClipData.newPlainText("Slengine Frost", com.slesdrafts.slengine.service.LiveReport.text(state)))
                         copied = true
                     }.padding(vertical = 12.dp))
+                    Hairline()
+                    LinkRow(t("Frost-Fehler melden", "Report a Frost bug"), null, Glyph.Help) { onOpenUrl(FrostProjectLinks.ISSUES) }
                     Hairline()
                     Text(t("App-Info öffnen", "Open app info"), fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().clickable {
                         runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -492,6 +507,13 @@ fun SettingsPage(
             }
         }
     }
+}
+
+/** Frost's users report Frost-specific bugs to the fork, not to the upstream maintainer. */
+internal object FrostProjectLinks {
+    const val ISSUES = "https://github.com/Articuno227/slengine-frost/issues"
+    const val ORIGINAL = "https://github.com/Slesta21/slengine-ios"
+    const val API = "https://slesdrafts.com"
 }
 
 @Composable
