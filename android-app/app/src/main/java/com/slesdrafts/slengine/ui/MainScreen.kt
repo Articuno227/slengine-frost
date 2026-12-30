@@ -120,7 +120,8 @@ fun MainContent(
     state: OverlayHudState, hasOverlayPermission: Boolean, screenshotFeedback: String?, actions: MainActions,
     initialPanel: Panel = Panel.None, initialTab: Tab = Tab.Live,
     /** Android tells us which app is open: needed for the reminder. */
-    canSeeGame: Boolean = false, screenshotId: Int = 0
+    canSeeGame: Boolean = false, screenshotId: Int = 0,
+    notificationPermissionPending: Boolean = false
 ) {
     val store = SlengineSessionStore
     var tab by rememberSaveable { mutableStateOf(initialTab) }
@@ -154,7 +155,8 @@ fun MainContent(
             Box(Modifier.weight(1f).widthIn(max = if (wide && (tab == Tab.Live || tab == Tab.Draft || tab == Tab.Overlay)) 1180.dp else 720.dp).fillMaxWidth()) {
                 when (tab) {
                     Tab.Live -> LivePage(state, hasOverlayPermission, screenshotFeedback, actions,
-                        onOverlay = { tab = Tab.Overlay }, onBoard = { tab = Tab.Draft })
+                        onOverlay = { tab = Tab.Overlay }, onBoard = { tab = Tab.Draft },
+                        notificationPermissionPending = notificationPermissionPending)
                     Tab.Draft -> if (snap != null) DraftPage(state, snap, screenshotFeedback,
                         onClose = { tab = Tab.Live }, onMap = { panel = Panel.Map }, onSlot = { slot = it })
                     else LaunchedEffect(Unit) { tab = Tab.Live }
@@ -168,7 +170,8 @@ fun MainContent(
                         { panel = Panel.Comfort }, { panel = Panel.LessComfortable })
                     Tab.Settings -> SettingsPage(state, store::updateSettings, actions.onOpenUrl, actions.onShowUpdate,
                         hasOverlayPermission && canSeeGame, actions.onReminder, { tab = Tab.Me }, { tab = Tab.Overlay },
-                        onPermissionsSetup = actions.onPermissionsSetup, onLanguage = { panel = Panel.Language })
+                        onPermissionsSetup = actions.onPermissionsSetup, onLanguage = { panel = Panel.Language },
+                        overlayPermissionAllowed = hasOverlayPermission, notificationPermissionPending = notificationPermissionPending)
                 }
             }
         }

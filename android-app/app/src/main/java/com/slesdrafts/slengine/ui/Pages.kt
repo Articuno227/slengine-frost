@@ -376,11 +376,16 @@ internal fun WallpaperAccentSetting() {
 fun SettingsPage(
     state: OverlayHudState, onUpdate: ((SlengineSettings) -> SlengineSettings) -> Unit, onOpenUrl: (String) -> Unit, onStart: () -> Unit,
     reminderAllowed: Boolean, onReminder: (Boolean) -> Unit,
-    onProfile: () -> Unit, onOverlay: () -> Unit, onLanguage: () -> Unit, onPermissionsSetup: () -> Unit = {}
+    onProfile: () -> Unit, onOverlay: () -> Unit, onLanguage: () -> Unit, onPermissionsSetup: () -> Unit = {},
+    overlayPermissionAllowed: Boolean = true, notificationPermissionPending: Boolean = false
 ) {
     val settings = state.settings
     Page(gap = 0.dp) {
         item("title") { Box(Modifier.padding(bottom = 14.dp)) { PageTitle(t("Einstellungen", "Settings")) } }
+        item("permissions") {
+            PermissionSetupEntry(overlayPermissionAllowed, notificationPermissionPending, onPermissionsSetup)
+            Spacer(Modifier.height(12.dp))
+        }
         item("overlay") {
             Card(padding = 14.dp, gap = 8.dp) {
                 Text(t("Overlay", "Overlay"), fontSize = 19.sp, fontWeight = FontWeight.Bold)
@@ -404,8 +409,6 @@ fun SettingsPage(
         item("reminder") {
             val on = settings.liveReminder && reminderAllowed
             Section(gap = 0.dp) {
-                LinkRow(t("Berechtigungen einrichten", "Permissions setup"), null, onPermissionsSetup)
-                Hairline()
                 Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onReminder).padding(vertical = 17.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         GroupTitle(t("An Live erinnern", "Remind me about Live"))

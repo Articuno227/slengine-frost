@@ -33,7 +33,7 @@ import com.slesdrafts.slengine.update.AppUpdate
 @Composable
 internal fun LivePage(
     state: OverlayHudState, hasPermission: Boolean, feedback: String?, actions: MainActions,
-    onOverlay: () -> Unit, onBoard: () -> Unit
+    onOverlay: () -> Unit, onBoard: () -> Unit, notificationPermissionPending: Boolean = false
 ) {
     val settings = state.settings
     val live = state.isLiveActive
@@ -41,6 +41,10 @@ internal fun LivePage(
     val wide = isWide()
     val space = barSpace()
     val preview = @Composable {
+        if (!hasPermission || notificationPermissionPending) {
+            PermissionSetupEntry(hasPermission, notificationPermissionPending, actions.onPermissionsSetup)
+            Spacer(Modifier.height(12.dp))
+        }
         val frostShape = RoundedCornerShape(22.dp)
         Column(Modifier.fillMaxWidth().clip(frostShape)
             .background(Brush.verticalGradient(listOf(SlesColors.FrostDeep, SlesColors.Surface)))
@@ -59,7 +63,7 @@ internal fun LivePage(
         val start = t("Live starten", "Start live")
         val open = t("Brawl Stars öffnen", "Open Brawl Stars")
         val action = when {
-            !hasPermission -> actions.onRequestOverlayPermission
+            !hasPermission -> actions.onPermissionsSetup
             live -> actions.onOpenGame
             else -> actions.onStartLive
         }
@@ -105,6 +109,10 @@ internal fun LivePage(
             if (!settings.markGrid) Text(t("Team-Hinweise im Overlay bleiben sichtbar.", "Team tips in the overlay stay visible."),
                 color = SlesColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
             ActionButton(t("Overlay-Einstellungen", "Overlay settings"), Modifier.fillMaxWidth(), Glyph.Layers, onClick = onOverlay)
+        }
+        if (hasPermission && !notificationPermissionPending) {
+            ActionButton(t("Berechtigungen einrichten", "Permissions setup"),
+                Modifier.fillMaxWidth().padding(top = 12.dp), Glyph.Lock, onClick = actions.onPermissionsSetup)
         }
         if (!live && snap != null) ActionButton(t("Draft", "Draft") + " · " + MapCatalog.shownName(snap.mapKey, snap.mapName), Modifier.fillMaxWidth().padding(top = 8.dp), Glyph.Swords, onClick = onBoard)
     }

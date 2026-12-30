@@ -170,7 +170,8 @@ class MainActivity : ComponentActivity() {
                         onUpdateSeen = { AppUpdater.welcomed() },
                         onPermissionsSetup = { showPermissionsSetup() }
                     ),
-                    screenshotId = screenshotId, canSeeGame = canSeeGame
+                    screenshotId = screenshotId, canSeeGame = canSeeGame,
+                    notificationPermissionPending = setupStatus.needsNotificationPermission
                 )
                 if (!riskAccepted) OwnRiskNotice(onLeave = { finish() }, onAccepted = {
                     riskAccepted = true
@@ -254,7 +255,9 @@ class MainActivity : ComponentActivity() {
 
     private fun finishPermissionsSetup() {
         notifyAfterAppInfo = false
-        val edit = getPreferences(MODE_PRIVATE).edit().putBoolean(SETUP_COMPLETED, true)
+        // Closing the screen is not proof that the required permission has been granted.
+        refreshSetupPermissions()
+        val edit = getPreferences(MODE_PRIVATE).edit().putBoolean(SETUP_COMPLETED, setupStatus.overlayAllowed)
         if (setupStatus.needsNotificationPermission && !setupStatus.notificationsAsked) {
             // Skipping is an explicit choice, not permission denial and not a reason to prompt again at Start Live.
             edit.putBoolean(NOTICE_DEFERRED, true)
@@ -306,6 +309,10 @@ class MainActivity : ComponentActivity() {
         try {
             setupNotificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } catch (_: RuntimeException) {
+            // If Android could not show the dialog, no permission decision has actually occurred.
+            val edit = getPreferences(MODE_PRIVATE).edit().putBoolean(NOTICE_ASKED, setupStatus.notificationsAsked)
+            if (setupStatus.notificationsDeferred) edit.putBoolean(NOTICE_DEFERRED, true) else edit.remove(NOTICE_DEFERRED)
+            edit.apply()
             refreshSetupPermissions()
             setupPageUnavailable()
         }

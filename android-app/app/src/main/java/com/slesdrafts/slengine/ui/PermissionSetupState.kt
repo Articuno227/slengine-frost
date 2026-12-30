@@ -17,7 +17,10 @@ internal data class PermissionSetupState(
     val startupSatisfied: Boolean get() = overlayAllowed && (!needsNotificationPermission || notificationsAsked || notificationsDeferred)
 
     fun shouldOfferStartup(completed: Boolean, termsAccepted: Boolean, directLaunch: Boolean, alreadyLive: Boolean): Boolean =
-        !completed && termsAccepted && !directLaunch && !alreadyLive && !startupSatisfied
+        termsAccepted && !directLaunch && !alreadyLive &&
+            // The legacy completed preference meant "dismissed", not "permissions granted".
+            // A missing/revoked required overlay permission must always be recoverable on cold launch.
+            (!overlayAllowed || (!completed && !startupSatisfied))
 
     fun requestAfterAppInfo(explicitChain: Boolean, setupVisible: Boolean): Boolean =
         explicitChain && setupVisible && canChainNotification

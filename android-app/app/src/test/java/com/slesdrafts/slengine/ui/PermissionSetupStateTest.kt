@@ -9,7 +9,7 @@ class PermissionSetupStateTest {
     @Test fun freshSetupIsOfferedOnlyAfterTermsOnNormalFirstLaunch() {
         assertTrue(fresh.shouldOfferStartup(completed = false, termsAccepted = true, directLaunch = false, alreadyLive = false))
         assertFalse(fresh.shouldOfferStartup(completed = false, termsAccepted = false, directLaunch = false, alreadyLive = false))
-        assertFalse(fresh.shouldOfferStartup(completed = true, termsAccepted = true, directLaunch = false, alreadyLive = false))
+        assertTrue(fresh.shouldOfferStartup(completed = true, termsAccepted = true, directLaunch = false, alreadyLive = false))
         assertFalse(fresh.shouldOfferStartup(completed = false, termsAccepted = true, directLaunch = true, alreadyLive = false))
         assertFalse(fresh.shouldOfferStartup(completed = false, termsAccepted = true, directLaunch = false, alreadyLive = true))
     }
@@ -25,6 +25,17 @@ class PermissionSetupStateTest {
             assertFalse(s.shouldOfferStartup(false, true, false, false))
         }
         assertTrue(fresh.copy(notificationsAllowed = true).shouldOfferStartup(false, true, false, false))
+    }
+
+    @Test fun legacyDismissalAndRevokedRequiredPermissionCanRecoverButOptionalNotificationsDoNotBlock() {
+        val deferred = fresh.copy(overlayAllowed = true, notificationsDeferred = true)
+        assertFalse(deferred.shouldOfferStartup(true, true, false, false))
+        assertTrue(deferred.copy(overlayAllowed = false).shouldOfferStartup(true, true, false, false))
+        assertTrue(deferred.copy(overlayAllowed = false).shouldOfferStartup(false, true, false, false))
+        assertFalse(deferred.copy(overlayAllowed = false).shouldOfferStartup(true, true, true, false))
+        assertFalse(deferred.copy(overlayAllowed = false).shouldOfferStartup(true, true, false, true))
+        // Existing users who already completed overlay setup don't get trapped by notifications.
+        assertFalse(fresh.copy(overlayAllowed = true).shouldOfferStartup(true, true, false, false))
     }
 
     @Test fun explicitCombinedPathIsOneShotAndNotAResumeTrigger() {
