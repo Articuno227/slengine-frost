@@ -31,6 +31,12 @@ smoke=(
   "$pkg.ui.MainScreenShotTest.teamPreviewFrontDoor"
   "$pkg.ui.MainScreenShotTest.frostPreviewShowsSelectableStyle"
   "$pkg.ui.MainScreenShotTest.lessComfortablePickerShowsSelectedCount"
+  "$pkg.ui.MainScreenShotTest.liveControlsFollowCapture"
+  "$pkg.ui.MainScreenShotTest.overlaySettingsAreSeparateAndReachableFromGeneralSettings"
+  "$pkg.ui.MainScreenShotTest.recommendedPhone"
+  "$pkg.ui.MainScreenShotTest.recommendedTablet"
+  "$pkg.ui.MainScreenShotTest.compareLooks"
+  "$pkg.ui.MainScreenShotTest.readmeOverlayBehavior"
   "$pkg.vision.FeatureVectorParityTest"
   "$pkg.vision.FrameCropTest"
 )
