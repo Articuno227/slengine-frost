@@ -265,6 +265,6 @@ internal fun classifyDraftAdviceUsing(
         }
     } else null
     val primary = if (target.turn == AdviceTurn.OPPONENT) next else current
-    val plan = table?.lineups?.localPlan(state, now, day, target, primary, personal, conditional)
+    val plan = table?.lineups?.localPlan(state, now, day, target, primary, personal, conditional, ranked?.evaluation)
     return DraftAdvice(target.turn, ranked?.evaluation, current, next, ranked?.entries.orEmpty(), personal, conditional, plan)
 }

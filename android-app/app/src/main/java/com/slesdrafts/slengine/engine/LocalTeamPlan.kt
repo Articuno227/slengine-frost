@@ -5,6 +5,14 @@ import java.time.LocalDate
 
 internal enum class LocalPlanStage { BAN, CURRENT, CONDITIONAL }
 
+/** Relative evidence for two displayed keys. Neither is guaranteed safe. */
+internal data class PickTradeoff(
+    val lowerCounterCostKey: String,
+    val higherImmediateKey: String,
+    /** A still available response to higherImmediateKey, not a predicted enemy lock. */
+    val openCounterKey: String
+)
+
 /**
  * Separate HUD data. All alternatives are provisional local substitutions, even when the
  * primary is from the server. No row is a confirmed lock, server rank, grade or win rate.
@@ -14,13 +22,15 @@ internal data class LocalTeamPlan(
     val stage: LocalPlanStage,
     val slots: List<LocalPlanSlot>,
     val primarySource: AdviceSource = AdviceSource.LOCAL,
-    val pendingEnemyPicks: Int = 0
+    val pendingEnemyPicks: Int = 0,
+    val tradeoff: PickTradeoff? = null
 )
 
 /** Called only after the live/capture guards and server/forecast provenance checks. */
 internal fun RankedLineups.localPlan(
     state: OverlayHudState, board: DraftSnapshot, today: LocalDate, targets: AdviceTargets,
-    primary: AdviceGroup? = null, personal: PersonalPick? = null, conditional: ConditionalNextAdvice? = null
+    primary: AdviceGroup? = null, personal: PersonalPick? = null, conditional: ConditionalNextAdvice? = null,
+    ranked: SlengineEvaluation? = null
 ): LocalTeamPlan? {
     if (state.settings.model == "pro") return null
     val stage: LocalPlanStage
@@ -90,5 +100,36 @@ internal fun RankedLineups.localPlan(
         else ConditionalOwnPool.from(state.settings, state.account)
     val request = LineupRequest(board.mapKey, blue, red, excluded, positions, owner)
     val slots = plan(request, today) ?: return null
-    return LocalTeamPlan(stage, slots, source, pending)
+    val tradeoff = if (stage == LocalPlanStage.CURRENT && source == AdviceSource.SERVER &&
+        !board.isDoublePickTurn && red.size < 3 && ranked != null)
+        ranked.tradeoff(slots.single(), excluded, blue, red) else null
+    return LocalTeamPlan(stage, slots, source, pending, tradeoff)
+}
+
+/** Compare only verified single rows for this board. A missing warning is not zero cost.
+ * Never attribute the team-wide dangerWarning or a duo's score to one brawler. */
+private fun SlengineEvaluation.tradeoff(
+    slot: LocalPlanSlot, excluded: Set<String>, blue: List<String>, red: List<String>
+): PickTradeoff? {
+    data class Evidence(val key: String, val immediate: Double, val cost: Double, val counter: String)
+    fun evidence(key: String): Evidence? {
+        val row = picks.singleOrNull { BrawlerCatalog.canonicalKey(it.key) == key } ?: return null
+        if (row.partnerKey != null) return null
+        val immediate = row.chanceAfter?.takeIf { it in 0.0..1.0 } ?: return null
+        val danger = row.lastPickDanger ?: return null
+        if (danger.ownKey != null && BrawlerCatalog.canonicalKey(danger.ownKey) != key) return null
+        val cost = danger.costPoints.takeIf { it > 0.0 && it <= 100.0 } ?: return null
+        val counter = BrawlerCatalog.info(danger.counterKey)?.key ?: return null
+        if (counter == key || counter in excluded || counter in blue || counter in red) return null
+        return Evidence(key, immediate, cost, counter)
+    }
+    val main = evidence(slot.primary.key) ?: return null
+    for (other in slot.alternatives) {
+        val alt = evidence(other.key) ?: continue
+        if (main.immediate > alt.immediate && main.cost > alt.cost)
+            return PickTradeoff(alt.key, main.key, main.counter)
+        if (alt.immediate > main.immediate && alt.cost > main.cost)
+            return PickTradeoff(main.key, alt.key, alt.counter)
+    }
+    return null
 }

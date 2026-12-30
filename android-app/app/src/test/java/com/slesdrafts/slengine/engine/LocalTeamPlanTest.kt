@@ -162,6 +162,43 @@ class LocalTeamPlanTest {
         assertNull(plan(red.copy(myBlueSlot = null)))
     }
 
+    @Test fun tradeoffNeedsTwoComparableSingleRowsWithRealOpenCounters() {
+        val s = live.copy(snapshot = pick)
+        val a = PickRecommendation("RICO", "Rico", .61, chanceAfter = .58,
+            lastPickDanger = DangerWarning("DYNA", "Dynamike", 1.2))
+        val b = PickRecommendation("COLT", "Colt", .60, chanceAfter = .63,
+            lastPickDanger = DangerWarning("PIPER", "Piper", 2.5))
+        val raw = answer(s, a, b)
+        val view = advice(s.copy(evaluation = raw))
+        assertSame(raw, view.currentRanked)
+        assertEquals(PickTradeoff("RICO", "COLT", "PIPER"), view.localPlan!!.tradeoff)
+        for (bad in listOf(b.copy(lastPickDanger = null), b.copy(chanceAfter = null),
+            b.copy(chanceAfter = .58), b.copy(chanceAfter = 1.1),
+            b.copy(lastPickDanger = DangerWarning("PIPER", "", 0.0)),
+            b.copy(lastPickDanger = DangerWarning("PIPER", "", Double.NaN)),
+            b.copy(lastPickDanger = DangerWarning("PIPER", "", 2.5, "LOU")),
+            b.copy(lastPickDanger = DangerWarning("PIPER", "", 1.2)))) {
+            val e = answer(s, a, bad).copy(dangerWarning = b.lastPickDanger)
+            val local = advice(s.copy(evaluation = e)).localPlan!!
+            assertNull(local.tradeoff)
+            assertSame(view.localPlan.slots, local.slots) // Evidence changes don't rerun lineup search.
+        }
+        val reversed = advice(s.copy(evaluation = answer(s, b, a)))
+        assertEquals(view.localPlan.tradeoff, reversed.localPlan!!.tradeoff)
+        assertNotSame(view.localPlan.slots, reversed.localPlan.slots)
+        val duplicate = answer(s, a, b, b)
+        assertNull(advice(s.copy(evaluation = duplicate)).localPlan!!.tradeoff)
+        val banned = s.copy(snapshot = pick.copy(redBans = listOf("PIPER")))
+        assertNull(advice(banned.copy(evaluation = answer(banned, a, b))).localPlan!!.tradeoff)
+        val last = s.copy(snapshot = pick.copy(firstPick = TeamColor.RED, bluePicks = listOf("MAX", "GUS"),
+            redPicks = listOf("BO", "SHELLY", "FRANK")))
+        assertNull(advice(last.copy(evaluation = answer(last, a, b))).localPlan!!.tradeoff)
+        val duo = s.copy(snapshot = pick.copy(firstPick = TeamColor.RED, redPicks = listOf("GUS")))
+        assertNull(advice(duo.copy(evaluation = answer(duo, a.copy(partnerKey = "MAX"), b))).localPlan!!.tradeoff)
+        assertNull(plan(ban)!!.tradeoff)
+        assertNull(plan(pick.copy(bluePicks = listOf("SHELLY")))!!.tradeoff)
+    }
+
     @Test fun cacheUsesOnlyRelevantFactsAndDoesNotHoldAnOldTable() {
         val d = ban.copy(bans = listOf("DYNA", "GUS"))
         val first = plan(d)!!.slots
