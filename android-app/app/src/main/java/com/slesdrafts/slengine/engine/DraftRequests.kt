@@ -6,7 +6,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** The board and the preferences that actually change the answer, not the overlay's appearance. */
-internal data class EvaluationKey(
+data class EvaluationKey(
     val board: String, val pool: PickPool?, val rankBlue: Int, val rankRed: Int,
     val model: String, val factors: String, val language: String
 ) {

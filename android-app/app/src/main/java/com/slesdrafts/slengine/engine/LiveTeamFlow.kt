@@ -42,12 +42,19 @@ internal class LiveTeamFlow(
     private fun quickFor(s: OverlayHudState, now: DraftSnapshot, board: DraftSnapshot): QuickTeam? {
         if (board.currentTurnTeam != TeamColor.BLUE || board.phase != DraftPhase.PICK || !board.fitsOrder) return null
         val before = now.changeSignature
-        s.quickTeam?.takeIf { it.before == before && it.board.changeSignature == board.changeSignature }?.let { return it }
+        val requests = AdviceRequestKeys(s)
+        val request = requests.forBoard(board)
+        s.quickTeam?.takeIf { it.before == before && it.board.changeSignature == board.changeSignature &&
+            it.requestKey == request }?.let { return it }
         // A server duo is specific to this draft. If one of that exact pair has just
         // locked, retain the other for the ally even on a map without ranked data.
         val partner = s.snapshot?.let { previous ->
             if (!previous.isDoublePickTurn || previous.currentTurnTeam != TeamColor.BLUE ||
                 board.isMyOwnPickTurn || board.myBlueSlot == null || !previous.leadsToTeam(board)) return@let null
+            val previousRequest = requests.forBoard(previous)
+            // Untagged legacy fixtures still exercise the old adapter; they cannot become
+            // verified retained advice in the stricter classifier.
+            if (s.evaluation?.requestKey?.let { it != previousRequest } == true) return@let null
             val best = s.evaluation.teamAnswer(previous)?.picks?.firstOrNull() ?: return@let null
             val duo = listOfNotNull(best.key, best.partnerKey).map(BrawlerCatalog::canonicalKey).distinct()
             if (duo.size != 2 || duo.any { it.isBlank() }) return@let null
@@ -55,7 +62,9 @@ internal class LiveTeamFlow(
             duo.singleOrNull { it !in taken }
         }
         val picks = partner?.let { listOf(it) } ?: local(board, s.settings)
-        return if (picks.isEmpty()) null else QuickTeam(before, board, picks)
+        val source = if (partner == null) AdviceSource.LOCAL else AdviceSource.RETAINED_SERVER_PAIR
+        val verified = if (partner == null || s.evaluation?.requestKey != null) request else null
+        return if (picks.isEmpty()) null else QuickTeam(before, board, picks, source, verified)
     }
 
     /** Called before publishing the new snapshot. No intermediate empty state on a confirmed lock. */

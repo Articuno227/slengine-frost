@@ -3,7 +3,14 @@ package com.slesdrafts.slengine.engine
 import com.slesdrafts.slengine.model.*
 
 /** A forecast is kept separate from the real evaluation: no grades, history or win rates use it. */
-data class QuickTeam(val before: String, val board: DraftSnapshot, val keys: List<String>)
+/** A retained server pair is not a new local statistical calculation. */
+enum class AdviceSource { SERVER, LOCAL, RETAINED_SERVER_PAIR }
+
+data class QuickTeam(
+    val before: String, val board: DraftSnapshot, val keys: List<String>,
+    val source: AdviceSource = AdviceSource.LOCAL,
+    val requestKey: EvaluationKey? = null
+)
 
 data class TeamForecast(val before: String, val after: DraftSnapshot, val result: SlengineEvaluation)
 

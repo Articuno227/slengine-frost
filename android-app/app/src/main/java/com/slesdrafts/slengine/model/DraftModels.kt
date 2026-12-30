@@ -257,7 +257,9 @@ data class SlengineEvaluation(
     /** The filter these picks were made with, null on other turns. */
     val pool: com.slesdrafts.slengine.engine.PickPool? = null,
     /** Nobody from the pool is left: [picks] are the best of all, and the screen says so. */
-    val poolMissed: Boolean = false
+    val poolMissed: Boolean = false,
+    /** Exact originating board, pool and evaluation settings, supplied at the API boundary. */
+    val requestKey: com.slesdrafts.slengine.engine.EvaluationKey? = null
 ) {
     /**
      * The strongest counter the other team can still take after [p]: against this very pick (last pick), else
