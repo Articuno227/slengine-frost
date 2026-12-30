@@ -15,6 +15,8 @@ internal class RankedTable private constructor(
 ) {
     private val ids = keys.withIndex().associate { it.value to it.index }
 
+    internal val lineups = RankedLineups(first, expiry, keys, maps, base, pairs)
+
     /** Quick, provisional suggestion only. Never used for displayed odds or grading. */
     fun suggest(d: DraftSnapshot, today: LocalDate): List<String> {
         if (today < first || today >= expiry || d.phase != DraftPhase.PICK ||
