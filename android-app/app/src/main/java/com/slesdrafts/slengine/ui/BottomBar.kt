@@ -38,7 +38,7 @@ private val destinations = Tab.entries.filter { it.inBar }
  */
 @Composable
 internal fun BottomBar(tab: Tab, modifier: Modifier = Modifier, onSelect: (Tab) -> Unit) {
-    val active = when (tab) { Tab.Me -> Tab.Settings; Tab.Draft -> Tab.History; else -> tab }
+    val active = when (tab) { Tab.Me, Tab.OverlayBehavior -> Tab.Settings; Tab.Draft -> Tab.History; else -> tab }
     Column(modifier.fillMaxWidth().background(SlesColors.Surface), horizontalAlignment = Alignment.CenterHorizontally) {
         Hairline()
         Row(Modifier.navigationBarsPadding().widthIn(max = 640.dp).fillMaxWidth()
@@ -61,7 +61,7 @@ private fun TabSlot(tab: Tab, active: Boolean, modifier: Modifier, onClick: () -
         Tab.Overlay -> Glyph.Layers to t("Overlay", "Overlay")
         Tab.History -> Glyph.History to if (compact) t("Zuletzt", "Recent") else t("Verlauf", "History")
         Tab.Me -> Glyph.Person to t("Ich", "Me")
-        Tab.Settings -> Glyph.Sliders to if (compact) t("Optionen", "Options") else t("Einstellungen", "Settings")
+        Tab.Settings, Tab.OverlayBehavior -> Glyph.Sliders to if (compact) t("Optionen", "Options") else t("Einstellungen", "Settings")
     }
     val colors = MaterialTheme.colorScheme
     Column(modifier.heightIn(min = 62.dp).clip(RoundedCornerShape(16.dp))

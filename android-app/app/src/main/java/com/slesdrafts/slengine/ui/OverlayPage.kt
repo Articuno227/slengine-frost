@@ -73,7 +73,8 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
     val compact = LocalDensity.current.fontScale > 1.2f || LocalConfiguration.current.screenWidthDp < 360
     val recommended = recommendedStyle()
     val looks = remember(recommended) { listOf(recommended) + OverlayStyle.entries.filter { it != recommended } }
-    var section by rememberSaveable { mutableIntStateOf(0) }
+    var storedSection by rememberSaveable { mutableIntStateOf(0) }
+    val section = storedSection.coerceIn(0, 2) // An older instance may restore the former Behavior tab.
     var moment by rememberSaveable { mutableIntStateOf(1) }
     var demo by remember { mutableStateOf<PreviewScene?>(null) }
     var covered by remember(style) { mutableIntStateOf(0) }
@@ -83,7 +84,7 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
     if (large) FullSize(shown, scale, scene) { large = false }
     fun selectSection(i: Int) {
         if (section == i) return
-        section = i
+        storedSection = i
         demo = null
         if (i == 2) moment = MOMENTS.indexOf(PreviewScene.Team)
         scope.launch { list.scrollToItem(0) }
@@ -126,7 +127,7 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
             SquareButton(Glyph.Grow, t("Volle Größe", "Full size"), size = 48.dp) { large = true }
         }
         // The section selector remains on screen while the settings underneath scroll.
-        OverlaySections(listOf(t("Stil", "Style"), t("Anzeige", "Display"), t("Markieren", "Marks"), t("Verhalten", "Behavior")),
+        OverlaySections(listOf(t("Stil", "Style"), t("Anzeige", "Display"), t("Markieren", "Marks")),
             section, compact, ::selectSection)
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             if (wide && section <= 1) Column(Modifier.weight(1.15f).fillMaxHeight().verticalScroll(rememberScrollState())
@@ -216,60 +217,85 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
                             ActionButton(t("Overlay-Vorschau", "Overlay preview"), Modifier.fillMaxWidth(), Glyph.Grow) { large = true }
                         }
                     }
-                    else -> {
-                        item("interaction") {
-                            Group(t("Bedienung im Spiel", "In-game controls")) {
-                                SettingsBox {
-                                    SwitchRow(t("Durchtippen", "Tap through"), t("Tipper gehen durch das Fenster ins Spiel. Zum Bedienen auf das Schloss am Fenster tippen.", "Taps go through the window into the game. To use the window, tap its lock."), settings.tapThrough, Tag.Recommended) { v ->
-                                        onUpdate { it.copy(tapThrough = v) }; demo = if (v) PreviewScene.Tap else null
-                                    }
-                                    if (settings.tapThrough) FadeRow(settings.tapFade, t("Transparenz", "Transparency"), SlengineSettings.MIN_FADE..SlengineSettings.MAX_FADE) { v ->
-                                        onUpdate { it.copy(tapFade = v) }; demo = PreviewScene.Tap
-                                    }
-                                }
-                            }
+                }
+            }
+        }
+    }
+}
+
+/** Behaviour belongs to Settings: the overlay tab stays focused on its appearance and marks. */
+@Composable
+internal fun OverlayBehaviorPage(
+    settings: SlengineSettings, onUpdate: ((SlengineSettings) -> SlengineSettings) -> Unit, onBack: () -> Unit
+) {
+    val style = settings.overlayStyle
+    val prefs = LocalContext.current.getSharedPreferences("slengine_hud", Context.MODE_PRIVATE)
+    var scale by remember(style) { mutableFloatStateOf(prefs.getFloat(style.scaleKey, style.defaultScale)) }
+    fun resize(v: Float) { scale = v; prefs.edit().putFloat(style.scaleKey, v).apply() }
+    var moment by rememberSaveable { mutableIntStateOf(1) }
+    var demo by remember { mutableStateOf<PreviewScene?>(null) }
+    var large by rememberSaveable { mutableStateOf(false) }
+    val scene = demo ?: MOMENTS.getOrElse(moment) { PreviewScene.Next }
+    if (large) FullSize(if (scene == PreviewScene.Scan) settings.copy(tapThrough = false) else settings, scale, scene) { large = false }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SquareButton(Glyph.Undo, t("Zurück", "Back"), size = 48.dp, onClick = onBack)
+            Text(t("Overlay-Verhalten", "Overlay behavior"), Modifier.weight(1f).semantics { heading() },
+                fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(top = 4.dp, bottom = barSpace()),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            item("interaction") {
+                Group(t("Bedienung im Spiel", "In-game controls")) {
+                    SettingsBox {
+                        SwitchRow(t("Durchtippen", "Tap through"), t("Tipper gehen durch das Fenster ins Spiel. Zum Bedienen auf das Schloss am Fenster tippen.", "Taps go through the window into the game. To use the window, tap its lock."), settings.tapThrough, Tag.Recommended) { v ->
+                            onUpdate { it.copy(tapThrough = v) }; demo = if (v) PreviewScene.Tap else null
                         }
-                        if (Build.VERSION.SDK_INT >= 34) item("capture") {
-                            Group(t("Bildschirmaufnahme", "Screen capture")) {
-                                SettingsBox {
-                                    SwitchRow(t("Durch das Fenster lesen", "Read through the window"),
-                                        if (settings.seeThrough) t("Beim nächsten Live-Start in Android „Eine App“ und dann Brawl Stars wählen. So verdeckt das Fenster nichts mehr.", "At the next Live start, choose “A single app” in Android, then Brawl Stars. The window then hides nothing.")
-                                        else t("Liest den Draft auch unter dem Fenster.", "Also reads the draft underneath the window."),
-                                        settings.seeThrough, Tag.Trial) { v -> onUpdate { it.copy(seeThrough = v) }; demo = if (v) PreviewScene.Scan else null }
-                                }
-                            }
+                        if (settings.tapThrough) FadeRow(settings.tapFade, t("Transparenz", "Transparency"), SlengineSettings.MIN_FADE..SlengineSettings.MAX_FADE) { v ->
+                            onUpdate { it.copy(tapFade = v) }; demo = PreviewScene.Tap
                         }
-                        item("feedback") {
-                            Group(t("Feedback und Leistung", "Feedback and performance")) {
-                                SettingsBox {
-                                    SwitchRow(t("Meldung nach jedem Pick", "Message after each pick"), t("Sagt sofort, wie gut der Pick war.", "Says at once how good the pick was."), settings.pickMessage, Tag.Recommended) { v ->
-                                        onUpdate { it.copy(pickMessage = v) }; demo = null; moment = MOMENTS.indexOf(PreviewScene.Rated)
-                                    }
-                                    Hairline()
-                                    SwitchRow(t("Reduzierte Animationen", "Reduced animations"), t("Für langsame Geräte: Das Fenster wechselt sofort, ohne Übergänge.", "For slow devices: the window changes at once, without transitions."), settings.reduceMotion) { v ->
-                                        onUpdate { it.copy(reduceMotion = v) }
-                                    }
-                                }
-                            }
+                    }
+                }
+            }
+            if (Build.VERSION.SDK_INT >= 34) item("capture") {
+                Group(t("Bildschirmaufnahme", "Screen capture")) {
+                    SettingsBox {
+                        SwitchRow(t("Durch das Fenster lesen", "Read through the window"),
+                            if (settings.seeThrough) t("Beim nächsten Live-Start in Android „Eine App“ und dann Brawl Stars wählen. So verdeckt das Fenster nichts mehr.", "At the next Live start, choose “A single app” in Android, then Brawl Stars. The window then hides nothing.")
+                            else t("Liest den Draft auch unter dem Fenster.", "Also reads the draft underneath the window."),
+                            settings.seeThrough, Tag.Trial) { v -> onUpdate { it.copy(seeThrough = v) }; demo = if (v) PreviewScene.Scan else null }
+                    }
+                }
+            }
+            item("feedback") {
+                Group(t("Feedback und Leistung", "Feedback and performance")) {
+                    SettingsBox {
+                        SwitchRow(t("Meldung nach jedem Pick", "Message after each pick"), t("Sagt sofort, wie gut der Pick war.", "Says at once how good the pick was."), settings.pickMessage, Tag.Recommended) { v ->
+                            onUpdate { it.copy(pickMessage = v) }; demo = null; moment = MOMENTS.indexOf(PreviewScene.Rated)
                         }
-                        item("preview-action") {
-                            ActionButton(t("Overlay-Vorschau", "Overlay preview"), Modifier.fillMaxWidth(), Glyph.Grow) { large = true }
+                        Hairline()
+                        SwitchRow(t("Reduzierte Animationen", "Reduced animations"), t("Für langsame Geräte: Das Fenster wechselt sofort, ohne Übergänge.", "For slow devices: the window changes at once, without transitions."), settings.reduceMotion) { v ->
+                            onUpdate { it.copy(reduceMotion = v) }
                         }
-                        item("reset") {
-                            Group(t("Standardeinstellungen", "Restore defaults")) {
-                                var sure by rememberSaveable { mutableStateOf(false) }
-                                Text(t("Setzt die Anzeige und Bedienung zurück. Dein gewählter Fensterstil bleibt erhalten.", "Restores overlay display and behavior. Your chosen style stays selected."),
-                                    color = SlesColors.TextSecondary, fontSize = 13.5.sp, lineHeight = 19.sp)
-                                ActionButton(t("Overlay zurücksetzen", "Reset overlay"), Modifier.fillMaxWidth()) { sure = true }
-                                if (sure) Dialog({ sure = false }) {
-                                    Card(padding = 20.dp, gap = 14.dp) {
-                                        Text(t("Wirklich zurücksetzen?", "Really reset?"), fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                                        ActionButton(t("Abbrechen", "Cancel"), Modifier.fillMaxWidth()) { sure = false }
-                                        ActionButton(t("Zurücksetzen", "Reset"), Modifier.fillMaxWidth(), primary = true) {
-                                            onUpdate { it.withDefaultOverlay() }; resize(style.defaultScale); demo = null; sure = false
-                                        }
-                                    }
-                                }
+                    }
+                }
+            }
+            item("preview-action") {
+                ActionButton(t("Overlay-Vorschau", "Overlay preview"), Modifier.fillMaxWidth(), Glyph.Grow) { large = true }
+            }
+            item("reset") {
+                Group(t("Standardeinstellungen", "Restore defaults")) {
+                    var sure by rememberSaveable { mutableStateOf(false) }
+                    Text(t("Setzt die Anzeige und Bedienung zurück. Dein gewählter Fensterstil bleibt erhalten.", "Restores overlay display and behavior. Your chosen style stays selected."),
+                        color = SlesColors.TextSecondary, fontSize = 13.5.sp, lineHeight = 19.sp)
+                    ActionButton(t("Overlay zurücksetzen", "Reset overlay"), Modifier.fillMaxWidth()) { sure = true }
+                    if (sure) Dialog({ sure = false }) {
+                        Card(padding = 20.dp, gap = 14.dp) {
+                            Text(t("Wirklich zurücksetzen?", "Really reset?"), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            ActionButton(t("Abbrechen", "Cancel"), Modifier.fillMaxWidth()) { sure = false }
+                            ActionButton(t("Zurücksetzen", "Reset"), Modifier.fillMaxWidth(), primary = true) {
+                                onUpdate { it.withDefaultOverlay() }; resize(style.defaultScale); demo = null; sure = false
                             }
                         }
                     }
@@ -279,10 +305,10 @@ fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> Sle
     }
 }
 
-/** Four explicit settings destinations. Never stack the real preview over marks/behavior controls. */
+/** Three explicit appearance destinations. Never stack the real preview over marks/behavior controls. */
 @Composable
 private fun OverlaySections(labels: List<String>, selected: Int, compact: Boolean, onSelect: (Int) -> Unit) {
-    val icons = listOf(Glyph.Layers, Glyph.Monitor, Glyph.Star, Glyph.Sliders)
+    val icons = listOf(Glyph.Layers, Glyph.Monitor, Glyph.Star)
     val columns = if (compact) 2 else labels.size
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {

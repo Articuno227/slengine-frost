@@ -413,7 +413,8 @@ fun SettingsPage(
     reminderAllowed: Boolean, onReminder: (Boolean) -> Unit,
     onProfile: () -> Unit, onOverlay: () -> Unit, onLanguage: () -> Unit, onPermissionsSetup: () -> Unit = {},
     overlayPermissionAllowed: Boolean = true, notificationPermissionPending: Boolean = false,
-    onRefreshData: suspend (DraftDataSource) -> Boolean = { false }
+    onRefreshData: suspend (DraftDataSource) -> Boolean = { false },
+    onOverlayBehavior: () -> Unit = {}
 ) {
     val settings = state.settings
     Page(gap = 12.dp) {
@@ -429,9 +430,11 @@ fun SettingsPage(
         item("overlay") {
             Card(padding = 12.dp, gap = 0.dp) {
                 LinkRow(t("Overlay-Einstellungen", "Overlay settings"), t(settings.overlayStyle.labelDe, settings.overlayStyle.labelEn), Glyph.Layers, onOverlay)
-                Text(t("Stil, Größe, Markierungen und Bedienung an einem Ort.", "Style, size, grid marks and in-game controls in one place."),
+                Text(t("Stil, Größe und Markierungen.", "Style, size and grid marks."),
                     modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
                     color = SlesColors.TextSecondary, lineHeight = 18.sp, fontSize = 13.sp)
+                Hairline()
+                LinkRow(t("Overlay-Verhalten", "Overlay behavior"), null, Glyph.Sliders, onOverlayBehavior)
             }
         }
         item("you") {
