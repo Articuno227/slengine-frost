@@ -206,6 +206,7 @@ class DraftFrameAnalyzer(private val matcher: ReferenceEngine = ReferenceMatcher
         forceRescanRect: Boolean = false,
         lockedPicksBySlot: Map<Int, String> = emptyMap(),
         lockedBanKeys: Set<String> = emptySet(),
+        allowBlueReassignment: Boolean = false,
     ): FrameAnalysisResult {
         val w = frame.width
         val h = frame.height
@@ -281,10 +282,10 @@ class DraftFrameAnalyzer(private val matcher: ReferenceEngine = ReferenceMatcher
             }
         }
         var r = gameRect
-        var result = r?.let { readDraft(normalizeColors(frame, it), it, lockedPicksBySlot, lockedBanKeys) } ?: EMPTY_RESULT
+        var result = r?.let { readDraft(normalizeColors(frame, it), it, lockedPicksBySlot, lockedBanKeys, allowBlueReassignment) } ?: EMPTY_RESULT
         // With our window over the red boxes the search finds nothing or a wrong place.
         if (!result.isDraftScreen) {
-            fun read(at: GameRect) = readDraft(normalizeColors(frame, at), at, lockedPicksBySlot, lockedBanKeys)
+            fun read(at: GameRect) = readDraft(normalizeColors(frame, at), at, lockedPicksBySlot, lockedBanKeys, allowBlueReassignment)
             // A place kept from a draft that lay half under our window can fit the points but not the boxes of the next one.
             val known = (if (kept) findGameRect(frame) else null)?.let { at -> read(at).takeIf { it.isDraftScreen }?.let { at to it } }
                 ?: rememberedRects(frame).firstNotNullOfOrNull { at -> read(at).takeIf { it.isDraftScreen }?.let { at to it } }
@@ -916,6 +917,7 @@ class DraftFrameAnalyzer(private val matcher: ReferenceEngine = ReferenceMatcher
         r: GameRect,
         lockedPicksBySlot: Map<Int, String>,
         lockedBanKeys: Set<String>,
+        allowBlueReassignment: Boolean,
     ): FrameAnalysisResult {
         val w = frame.width
         val h = frame.height
@@ -1068,9 +1070,14 @@ class DraftFrameAnalyzer(private val matcher: ReferenceEngine = ReferenceMatcher
             var matchScore = 0f
             if (!leer && hasRealPortrait) {
                 val excludedForSlot = HashSet(lockedBanKeys)
-                for ((slotIdx, lockedKey) in lockedPicksBySlot) if (slotIdx != i) excludedForSlot.add(lockedKey)
+                // After the last pick, an ally may stand in any blue row: the tracker separately
+                // verifies a same-roster permutation. Still exclude the enemy (and bans).
+                val canReassign = allowBlueReassignment && isBlue
+                for ((slotIdx, lockedKey) in lockedPicksBySlot)
+                    if (slotIdx != i && (!canReassign || slotIdx >= 3)) excludedForSlot.add(lockedKey)
 
-                val cacheKey = "p$i"
+                // A match made under old, stricter exclusions must not masquerade as a fresh read.
+                val cacheKey = if (canReassign) "prep$i" else "p$i"
                 val cached = slotMatchCache[cacheKey]
                 if (cached != null && cached.version == curCatalogVer && cached.score >= 0.78f &&
                     cached.key !in excludedForSlot && ReferenceEngine.dotProduct(cached.vector, centerVec) > 0.985f
@@ -1102,7 +1109,8 @@ class DraftFrameAnalyzer(private val matcher: ReferenceEngine = ReferenceMatcher
                     // clearly strong hit; the tracker's uniqueness rule then drops the weaker, wrong ban.
                     if (fest && (matchedKey == null || matchScore < 0.66f) && lockedBanKeys.isNotEmpty()) {
                         val pickOnly = HashSet<String>()
-                        for ((slotIdx, lockedKey) in lockedPicksBySlot) if (slotIdx != i) pickOnly.add(lockedKey)
+                        for ((slotIdx, lockedKey) in lockedPicksBySlot)
+                            if (slotIdx != i && (!canReassign || slotIdx >= 3)) pickOnly.add(lockedKey)
                         val m3 = matcher.matchPick(shifts, isBlue, pickOnly)
                         if (m3 != null && m3.key in lockedBanKeys && m3.score >= 0.85f && m3.score - m3.secondScore >= 0.12f) {
                             matchedKey = m3.key
@@ -1251,7 +1259,8 @@ class DraftFrameAnalyzer(private val matcher: ReferenceEngine = ReferenceMatcher
             val banMatched = banReadings.count { it.matchedKey != null }
             return FrameAnalysisResult(
                 gameRect = r, isDraftScreen = true, isBanPhase = true, isPickPhase = false,
-                picks = emptyList(), bans = banReadings, detectedFirstPick = erstB, detectedTurnTeam = null,
+                picks = if (allowBlueReassignment && !banKopf) pickReadings else emptyList(), bans = banReadings,
+                detectedFirstPick = erstB, detectedTurnTeam = null,
                 modeColorHint = modeHint, mapHeaderNormalizedRect = mapCrop,
                 blueNameNormalizedRects = blueNameRects, mapTextVectors = mapTextVectors, mapNameText = mapNameText, areas = areas, hasBanHeader = banKopf,
                 diagnosticSummary = "$layoutTag $w×$h · Ban-Phase · Bans:$banMatched/6 · R:$rotN B:$blauN",

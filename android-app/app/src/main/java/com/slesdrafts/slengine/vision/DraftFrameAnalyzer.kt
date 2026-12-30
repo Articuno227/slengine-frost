@@ -127,13 +127,15 @@ class DraftFrameAnalyzer {
     fun analyze(
         frame: ArgbFrameBuffer,
         lockedPicksBySlot: Map<Int, String> = emptyMap(),
-        lockedBanKeys: Set<String> = emptySet()
+        lockedBanKeys: Set<String> = emptySet(),
+        allowBlueReassignment: Boolean = false
     ): FrameAnalysisResult {
         if (frame.width < 120 || frame.height < 80 || frame.pixels.size < frame.width * frame.height) {
             return FrameAnalysisResult.EMPTY
         }
         rgba.copyFromArgb(frame.pixels, frame.width, frame.height)
-        val r = core.analyze(rgba, lockedPicksBySlot = lockedPicksBySlot, lockedBanKeys = lockedBanKeys)
+        val r = core.analyze(rgba, lockedPicksBySlot = lockedPicksBySlot, lockedBanKeys = lockedBanKeys,
+            allowBlueReassignment = allowBlueReassignment)
         fun norm(n: com.slesdrafts.slengine.vision.core.NormRect) =
             RectF(n.x.toFloat(), n.y.toFloat(), (n.x + n.width).toFloat(), (n.y + n.height).toFloat())
         return FrameAnalysisResult(
