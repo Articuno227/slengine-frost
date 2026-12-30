@@ -41,6 +41,7 @@ smoke=(
   "$pkg.ui.MainScreenShotTest.compareLooks"
   "$pkg.ui.MainScreenShotTest.readmeOverlayBehavior"
   "$pkg.vision.FeatureVectorParityTest"
+  "$pkg.vision.MapTextTest"
   "$pkg.vision.FrameCropTest"
 )
 case "$profile" in

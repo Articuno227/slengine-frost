@@ -166,6 +166,10 @@ class MapOcrRecognizer {
                 for (name in localTargets[m.key] ?: continue) {
                     // A short name ("Ponte") counts only letter by letter, and only in its own mode.
                     val alike = if (name.length < 6 || read.length < 6) (if (read == name && modeHint != null) 0.98 else 0.0)
+                        // Exact full localized names outrank contained shorter aliases. Otherwise
+                        // sorted/refreshed catalogs can make "Refugio (casi) seguro" become
+                        // "Refugio" merely because SAFEZONE appears earlier than SAFERZONE.
+                        else if (read == name) 1.0
                         else if (read.contains(name)) 0.98
                         else 1.0 - levenshtein(read, name).toDouble() / maxOf(read.length, name.length)
                     if (alike < MIN_ALIKE_LOCAL) continue
