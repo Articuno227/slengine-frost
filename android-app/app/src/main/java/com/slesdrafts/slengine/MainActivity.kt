@@ -146,7 +146,8 @@ class MainActivity : ComponentActivity() {
         SlengineSessionStore.init(this)
         riskAccepted = hasAcceptedOwnRisk(this)
         refreshSetupPermissions()
-        if (!setupVisible) offerStartupSetup()
+        // A skipped screen stays dismissed on rotation/activity recreation, not on the next cold launch.
+        if (!setupVisible && savedInstanceState == null) offerStartupSetup()
 
         setContent {
             val st by SlengineSessionStore.state.collectAsStateWithLifecycle()

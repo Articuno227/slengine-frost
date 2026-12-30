@@ -82,7 +82,7 @@ internal fun PermissionSetupContent(
                 PermissionDetail(t("Die Bildschirmaufnahme wird erst angefragt, wenn du Live startest.",
                     "Screen capture is requested only when you start Live."))
             }
-            ActionButton(if (state.startupSatisfied) t("Weiter", "Continue") else t("Vorerst überspringen", "Skip for now"),
+            ActionButton(if (state.overlayAllowed) t("Weiter", "Continue") else t("Vorerst überspringen", "Skip for now"),
                 Modifier.fillMaxWidth(), primary = true, height = 52.dp, onClick = onFinish)
         }
     }

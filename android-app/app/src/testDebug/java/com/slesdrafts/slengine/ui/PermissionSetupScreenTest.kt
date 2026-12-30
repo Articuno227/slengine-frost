@@ -99,6 +99,18 @@ class PermissionSetupScreenTest {
         assertEquals(3, opened)
     }
 
+    @Test fun optionalNotificationsDoNotBlockContinueWhenOverlayGranted() {
+        var completed = 0
+        rule.setContent {
+            SlengineTheme(true, "en") {
+                PermissionSetupContent(PermissionSetupState(overlayAllowed = true, runtimeNotifications = true), null,
+                    {}, {}, {}, { completed++ })
+            }
+        }
+        rule.onNodeWithText("Continue").assertIsDisplayed().performClick()
+        assertEquals(1, completed)
+    }
+
     @Test fun permissionsSetupCanBeReopenedFromGeneralSettings() {
         var opened = 0
         val state = OverlayHudState(settings = SlengineSettings(english = true, reduceMotion = true))
