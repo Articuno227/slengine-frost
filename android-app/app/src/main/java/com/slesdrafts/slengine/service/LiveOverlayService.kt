@@ -1695,6 +1695,7 @@ class LiveOverlayService : Service() {
         diagnosticCollectJob?.cancel()
         diagnosticCollectJob = null
         DraftDiagnostics.live.stop(diagnosticRun, SystemClock.elapsedRealtime())
+        FrostTechnicalMetrics.onLiveStopped()
         dismissDeparture()
         watchHeat(false)
         stateCollectJob?.cancel()

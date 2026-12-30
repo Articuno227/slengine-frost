@@ -465,6 +465,7 @@ fun SettingsPage(
         item("draft-data") {
             ManualDraftDataCard(state.isLiveActive, onRefreshData)
         }
+        item("local-performance") { LocalPerformanceCard(state.isLiveActive) }
         item("relay") { RelayCard() }
         item("about") {
             SettingsGroupTitle("App")
