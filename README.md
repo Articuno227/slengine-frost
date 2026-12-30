@@ -12,7 +12,7 @@ An unofficial, experimental Android fork of [Slengine](https://github.com/Slesta
 
 ## Status
 
-**1.2:** [CI passed](https://github.com/Articuno227/slengine-frost/actions/runs/52729788068); private phone testing. No public releases yet.
+**1.3:** private build candidate. Previous 1.2 [CI passed](https://github.com/Articuno227/slengine-frost/actions/runs/52729788068). No public releases.
 
 [Development notes](DEVELOPMENT.md) · [Ranked data](DATA.md) · [Upstream-ready recognition patch](https://github.com/Articuno227/slengine-frost/tree/upstream/vision-performance)
 

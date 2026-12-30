@@ -12,7 +12,7 @@
 
 ## Статус
 
-**1.2:** [CI пройдено](https://github.com/Articuno227/slengine-frost/actions/runs/52729788068); приватне тестування на телефоні. Публічних релізів поки немає.
+**1.3:** кандидат приватної збірки. Попередня 1.2 [пройшла CI](https://github.com/Articuno227/slengine-frost/actions/runs/52729788068). Публічних релізів немає.
 
 [Нотатки розробки](DEVELOPMENT.uk.md) · [Рейтингові дані](DATA.md) · [Чиста оптимізація для upstream](https://github.com/Articuno227/slengine-frost/tree/upstream/vision-performance)
 

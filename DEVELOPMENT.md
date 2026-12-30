@@ -39,7 +39,7 @@ Frost helps players make the most of the short window when a teammate is about t
 
 The [combined 1.2 CI](https://github.com/Articuno227/slengine-frost/actions/runs/52729788068) passed package validation, JVM unit tests and owner-preview signing. The unpublished APK is undergoing phone testing.
 
-## Next update (unbuilt development changes)
+## 1.3 private build candidate
 
 - **In-app settings redesign:** Overlay now has fixed Style, Display, Marks and Behavior sections, with readable controls, a single real selected preview, light static style silhouettes, explicit selection, and an always-available full-size preview. Live and general Settings link to it instead of duplicating controls. Previously saved style and sizing remain; the app's 12 translated locale dictionaries retain identical keys.
 
@@ -55,7 +55,12 @@ The [combined 1.2 CI](https://github.com/Articuno227/slengine-frost/actions/runs
 
 - **Permission setup:** first guided launch after accepting the terms opens app information through an explicit action, explains restricted settings, offers overlay access and requests optional notifications once on Android 13+. Android grants remain under user control; permission setup never starts screen capture. Skip is remembered and Settings can reopen the setup.
 
-These changes have not been compiled, tested on Android or packaged; performance and APK size will be reported only after a subsequent authorized build.
+- **Team plan and idle feedback:** the plan keeps verified current/next roles, known locked roster and candidate role facts separate from ranked alternatives. No role is claimed mandatory for a map; finished tactical advice is shown only when it belongs to the confirmed draft. Frost collapses to 192×48dp while waiting outside a recognized draft and expands for a draft, notice or menu. It does not hide the finished match view.
+- **Opacity:** Frost shell and internal cards share the selected background alpha (40% transparency = 60% opacity) without double layering; text and portraits stay opaque. The menu lock shortcut is removed, but Tap through remains available in Settings and the active unlock control remains.
+- **Documentation screenshots:** three synthetic app UI views collected by the existing CI test report, to be inspected before inclusion in the repository README.
+- **Verified 1.2 APK baseline:** 18,459,915 bytes, configured stable certificate; the three bundled native OCR ABIs total 12,402,527 compressed bytes. Universal architecture support and offline OCR are preserved. A device-specific ARM64 distribution could save about 8 MB of archive members, but is not substituted for the universal APK. Installed size and runtime speed need separate device measurement.
+
+These changes have not yet passed CI or phone testing; performance and APK size will be reported only after a subsequent authorized build.
 
 ## Quick start
 

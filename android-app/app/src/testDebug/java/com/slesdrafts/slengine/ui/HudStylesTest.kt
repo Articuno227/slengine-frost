@@ -422,7 +422,7 @@ class HudStylesTest {
     @Test fun glass() {
         for (style in OverlayStyle.entries) for (i in listOf(0, 3)) shot("${style.id}-glas-${states[i].first}", view(style, states[i].second.copy(settings = states[i].second.settings.copy(glass = SlengineSettings.MAX_GLASS))))
     }
-    @Test fun frostGlassUsesOneLayerForShellAndBothWaitingCards() {
+    @Test fun frostGlassUsesOneLayerForShellAndBothExpandedCards() {
         val shell = 0xff07111d.toInt()
         val panel = 0xff102637.toInt()
         val accent = 0xff81e5f7.toInt()
@@ -433,7 +433,7 @@ class HudStylesTest {
         assertEquals(shell, com.slesdrafts.slengine.service.frostGlassFill(shell, -5))
         assertEquals(0x99102637.toInt(), com.slesdrafts.slengine.service.frostGlassFill(panel, 99))
 
-        val waiting = OverlayHudState(isLiveActive = true, settings = SlengineSettings(
+        val waiting = OverlayHudState(isLiveActive = true, readingMap = true, settings = SlengineSettings(
             english = true, reduceMotion = true, overlayStyle = OverlayStyle.FROST, glass = 0))
         val v = view(OverlayStyle.FROST, waiting)
         val opaque = windows(v)

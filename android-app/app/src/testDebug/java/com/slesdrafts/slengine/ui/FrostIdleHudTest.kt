@@ -164,6 +164,30 @@ class FrostIdleHudTest {
         assertTrue(v.parts().single().contains(v.lockSpot))
     }
 
+    @Test fun compactIdleUsesTheSameTransparencyWithoutFadingText() {
+        val v = hud(idle.copy(settings = idle.settings.copy(glass = 0)))
+        val opaque = draw(v)
+        v.updateState(idle.copy(settings = idle.settings.copy(glass = SlengineSettings.MAX_GLASS)))
+        val transparent = draw(v)
+        assertEquals(opaque.width to opaque.height, transparent.width to transparent.height)
+        val ink = 0xff07111d.toInt()
+        val accent = 0xff81e5f7.toInt()
+        var background = 0
+        var caption = 0
+        for (y in 4 until opaque.height - 4) for (x in 4 until opaque.width - 4) {
+            val original = opaque.getPixel(x, y)
+            if (original == ink) {
+                assertTrue(kotlin.math.abs((transparent.getPixel(x, y) ushr 24) - 153) <= 1)
+                background++
+            } else if (original == accent) {
+                assertEquals(accent, transparent.getPixel(x, y))
+                caption++
+            }
+        }
+        assertTrue(background > 100)
+        assertTrue(caption > 5)
+    }
+
     @Test fun normalizedResizeDoesNotChooseOppositeEdge() {
         val screen = 1000
         val small = 192
