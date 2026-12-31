@@ -680,8 +680,8 @@ object SlengineSessionStore {
 
     private fun triggerEvaluate(snapshot: DraftSnapshot, force: Boolean,
                                 promotion: LiveTeamFlow.Promotion? = null) {
-        if (snapshot.unresolvedLockedPick) {
-            // The game has advanced, but an identity is missing. Cancel obsolete advice;
+        if (snapshot.unresolvedLockedPick || !snapshot.fitsOrder) {
+            // Unknown locked identity or unsupported order: cancel obsolete advice;
             // this frame must never trigger a GET against a fictitious partial board.
             promotion?.request?.cancel()
             if (lastEvalKey != null || _state.value.isEvaluating || _state.value.evaluation != null) {

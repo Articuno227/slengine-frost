@@ -43,7 +43,9 @@ internal data class DraftAdvice(
      * observed-next and confirmed results; never used as a server rank or promoted on lock. */
     val conditionalNext: ConditionalNextAdvice? = null,
     /** Optional ban trio or replacements for the next blue action. Never enters currentRanked. */
-    val localPlan: LocalTeamPlan? = null
+    val localPlan: LocalTeamPlan? = null,
+    /** Opponents are unknown; map/team baseline only, never a server ranking or win chance. */
+    val knownAlliesOnly: Boolean = false
 )
 
 /** Compute account/favorites only if a request really applies the owner's filters. Reuse within one state. */
@@ -222,7 +224,8 @@ internal fun classifyDraftAdviceUsing(
     val now = state.snapshot ?: return DraftAdvice(AdviceTurn.UNKNOWN)
     val target = targets(now)
     if (state.readingMap || state.mapUnreadable || state.captureProblem != CaptureWatch.Problem.NONE ||
-        state.notice?.blocking == true || !now.fitsOrder) return DraftAdvice(AdviceTurn.UNKNOWN)
+        state.notice?.blocking == true || now.unresolvedLockedPick) return DraftAdvice(AdviceTurn.UNKNOWN)
+    if (!now.fitsOrder) return unseenOpponentsAdvice(state, now, table, day) ?: DraftAdvice(AdviceTurn.UNKNOWN)
 
     val settings = state.settings
     val requests = AdviceRequestKeys(state)
@@ -267,5 +270,8 @@ internal fun classifyDraftAdviceUsing(
     } else null
     val primary = if (target.turn == AdviceTurn.OPPONENT) next else current
     val plan = table?.lineups?.localPlan(state, now, day, target, primary, personal, conditional, ranked?.evaluation)
+    if (plan == null && ranked == null && current == null && next == null && conditional == null) {
+        unseenOpponentsAdvice(state, now, table, day)?.let { return it.copy(turn = target.turn) }
+    }
     return DraftAdvice(target.turn, ranked?.evaluation, current, next, ranked?.entries.orEmpty(), personal, conditional, plan)
 }
