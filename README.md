@@ -13,6 +13,8 @@ An independent, unofficial Android fork of [Slengine](https://github.com/Slesta2
 ## Status
 **[1.7 — First public release](https://github.com/Articuno227/slengine-frost/releases/tag/android-latest).** 1,011 automated tests passed (4 existing skips); installation/update, overlay and a full draft verified by the maintainer on a real phone.
 
+**1.8 development preview (not released):** correct overlay placement and tap-through transparency, optional automatic tap-through for each draft, one-time match minimization, and final team matchup guidance for all three allies. Frost defaults to 90% size.
+
 [Source for 1.7](https://github.com/Articuno227/slengine-frost/tree/android-latest)
 
 ## Preview
