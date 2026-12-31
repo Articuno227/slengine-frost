@@ -588,7 +588,7 @@ class FloatingHudView(
             removeCallbacks(dropFreshGrade)
             removeCallbacks(redraw)
         }
-        if (showGrade && new.size == 1) {
+        if (showGrade && new.size == 1 && !(changedAssignment && state.snapshot?.phase == DraftPhase.FINISHED)) {
             freshGrade = new.first()
             freshSince = android.os.SystemClock.uptimeMillis()
             removeCallbacks(dropFreshGrade)

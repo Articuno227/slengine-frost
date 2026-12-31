@@ -27,8 +27,11 @@ internal data class FrostTeamRow(
  */
 internal fun frostTeamRows(board: DraftSnapshot, advice: DraftAdvice): List<FrostTeamRow> {
     val locked = board.shownBluePicks.map(BrawlerCatalog::canonicalKey).distinct()
-    if (locked.size >= 3 || board.phase == DraftPhase.FINISHED)
-        return locked.take(3).map { FrostTeamRow(it, null, FrostTeamStage.LOCKED) }
+    if (locked.size >= 3 || board.phase == DraftPhase.FINISHED) {
+        val own = board.ownLockedBrawler?.let(BrawlerCatalog::canonicalKey)
+            ?.takeIf { board.phase == DraftPhase.FINISHED && board.finalBlueSlots != null }
+        return locked.take(3).map { FrostTeamRow(it, if (it == own) AdviceRole.OWN else null, FrostTeamStage.LOCKED) }
+    }
 
     val taken = (locked + board.redPicks + board.bans + board.blueBans + board.redBans)
         .map(BrawlerCatalog::canonicalKey).toSet()

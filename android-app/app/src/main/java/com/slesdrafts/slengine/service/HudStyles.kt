@@ -502,6 +502,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
             val color = when {
                 trade?.lowerCounterCostKey == row.key -> 0xffa7e6ba.toInt()
                 trade?.higherImmediateKey == row.key -> 0xffffd38c.toInt()
+                locked && row.role == AdviceRole.OWN -> frostAccent
                 locked -> muted
                 row.stage == FrostTeamStage.CURRENT && row.source == AdviceSource.SERVER -> 0xffb5f649.toInt()
                 else -> frostAccent
@@ -520,7 +521,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
             // Respect the selected display mode for rankings, but keep names on explicit advice as before.
             if (!locked || named)
                 text(BrawlerCatalog.displayName(row.key), 44f, cy - 5f, 13f, white, room = nameRoom, low = .8f, face = bold)
-            text(role, 44f, if (locked && !named) cy - 5f else cy + 8f, 10.5f, if (locked) muted else color,
+            text(role, 44f, if (locked && !named) cy - 5f else cy + 8f, 10.5f, if (locked && row.role != AdviceRole.OWN) muted else color,
                 room = nameRoom, face = bold)
             text(stage, 16f, cy + 18f, 10.5f, if (locked) muted else color, room = 136f, low = .85f, face = bold)
             for ((j, key) in alt.withIndex()) {
@@ -613,8 +614,8 @@ internal class HudStyles(private val hud: FloatingHudView) {
                         (row.other?.let { " · " + BrawlerCatalog.displayName(it) } ?: "")
                     text(label, 174f, top + i * 13f, 11f, planColor(row), room = 136f, face = bold)
                 }
-                if (hud.ownBuild() != null) {
-                    text(tx("Dein Build", "Your build"), 174f, 137f, 11f, white, room = 136f, face = bold)
+                hud.ownBuild()?.let { (key, _) ->
+                    text(tx("Dein Build", "Your build") + " · " + BrawlerCatalog.displayName(key), 174f, 137f, 11f, white, room = 136f, face = bold)
                     build(RectF(174f, 145f, 310f, 162f), 17f, words = false)
                 }
                 return

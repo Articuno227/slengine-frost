@@ -46,4 +46,18 @@ class FrostTeamRowsTest {
         val rows = frostTeamRows(board, DraftAdvice(AdviceTurn.OPPONENT))
         assertEquals(listOf(FrostTeamRow("SHELLY", null, FrostTeamStage.LOCKED)), rows)
     }
+    @Test fun finishedOwnMarkerFollowsVerifiedSwapAndDisappearsDuringUncertainty() {
+        val finished = board.copy(phase = DraftPhase.FINISHED,
+            bluePicks = listOf("SHELLY", "MAX", "RICO"), redPicks = listOf("EMZ", "SPIKE", "GUS"),
+            finalBlueSlots = listOf("SHELLY", "MAX", "RICO"))
+        fun own(b: DraftSnapshot) = frostTeamRows(b, DraftAdvice(AdviceTurn.NOT_PICK)).singleOrNull { it.role == AdviceRole.OWN }?.key
+        assertEquals("SHELLY", own(finished))
+        assertNull(own(finished.copy(finalBlueSlots = listOf(null, null, null))))
+        assertNull(own(finished.copy(finalBlueSlots = null)))
+        val swapped = finished.copy(finalBlueSlots = listOf("RICO", "MAX", "SHELLY"))
+        assertEquals("RICO", own(swapped))
+        assertEquals("MAX", own(swapped.copy(myBlueSlot = 1)))
+        assertEquals(finished.changeSignature, swapped.changeSignature)
+        assertTrue(frostTeamRows(swapped, DraftAdvice(AdviceTurn.NOT_PICK)).all { it.stage == FrostTeamStage.LOCKED })
+    }
 }
