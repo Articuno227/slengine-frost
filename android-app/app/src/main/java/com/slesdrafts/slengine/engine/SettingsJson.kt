@@ -75,7 +75,7 @@ internal object SettingsJson {
             pickMessage = o.optBoolean("pickMessage", true),
             tapThrough = o.optBoolean("tapThrough", true),
             autoTapThrough = o.optBoolean("autoTapThrough", true),
-            hideInMatch = o.optBoolean("hideInMatch", false),
+            hideInMatch = o.optBoolean("hideInMatch", true),
             tapFade = o.optInt("tapFade", SlengineSettings.DEFAULT_FADE).coerceIn(SlengineSettings.MIN_FADE, SlengineSettings.MAX_FADE),
             glass = o.optInt("glass", SlengineSettings.MAX_GLASS).coerceIn(0, SlengineSettings.MAX_GLASS),
             seeThrough = o.optBoolean("seeThrough", true),

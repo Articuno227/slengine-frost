@@ -12,10 +12,10 @@ class FrostOverlayDefaultsTest {
         assertTrue(fresh.seeThrough)
         assertTrue(fresh.tapThrough)
         assertEquals(40, fresh.tapFade)
-        assertFalse(fresh.hideInMatch)
+        assertTrue(fresh.hideInMatch)
         assertFalse(fresh.markDim)
         val previous = fresh.copy(markGrid = false, markStyle = MarkStyle.RANK, glass = 10,
-            seeThrough = false, tapThrough = false, tapFade = 25, hideInMatch = true, markDim = true, overlayStyle = OverlayStyle.FROST,
+            seeThrough = false, tapThrough = false, tapFade = 25, hideInMatch = false, markDim = true, overlayStyle = OverlayStyle.FROST,
             onlyFavorites = true)
         val reset = previous.withDefaultOverlay()
         assertEquals(fresh.copy(overlayStyle = OverlayStyle.FROST, onlyFavorites = true), reset)
@@ -27,6 +27,15 @@ class FrostOverlayDefaultsTest {
         assertEquals(100, OverlayStyle.FROST.percentOf(1f))
         for (style in OverlayStyle.entries.filterNot { it == OverlayStyle.FROST })
             assertEquals(style.defaultScale, style.initialScale, .001f)
+    }
+
+    @Test fun settingsJsonRestoresDefaultAndExplicitManualDisable() {
+        val default = com.slesdrafts.slengine.engine.SettingsJson.decode(org.json.JSONObject())
+        assertTrue(default.hideInMatch)
+        val off = default.copy(hideInMatch = false)
+        assertFalse(com.slesdrafts.slengine.engine.SettingsJson.decode(
+            com.slesdrafts.slengine.engine.SettingsJson.encode(off)).hideInMatch)
+        assertTrue(off.withDefaultOverlay().hideInMatch)
     }
 
     @Test fun retiredOptionsAreDisabledWithoutOverwritingUserChoices() {

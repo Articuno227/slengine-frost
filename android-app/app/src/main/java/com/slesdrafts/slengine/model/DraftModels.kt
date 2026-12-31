@@ -439,7 +439,7 @@ data class SlengineSettings(
     /** Floating window: taps go through it into the game, only its small lock can be touched. */
     val tapThrough: Boolean = true,
     /** Optional one-time collapse to the edge tab after the completed draft. */
-    val hideInMatch: Boolean = false,
+    val hideInMatch: Boolean = true,
     /** How much of the game shines through the window while taps go through it, in per cent. */
     val tapFade: Int = DEFAULT_FADE,
     /** How much of the game shines through the dark areas of the window, in per cent. Texts and pictures stay. */
