@@ -444,7 +444,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
     private fun frostRole(row: FrostTeamRow): String = when (row.role) {
         AdviceRole.OWN -> tx("DU", "YOU")
         AdviceRole.TEAMMATE -> tx("TEAM", "MATE")
-        AdviceRole.UNKNOWN -> "?"
+        AdviceRole.UNKNOWN -> if (frostCachedAdvice?.knownAlliesOnly == true) tx("OFFEN", "OPEN") else "?"
         null -> BrawlerCatalog.info(row.key)?.role?.let(::roleLabel).orEmpty()
     }
 
@@ -478,7 +478,8 @@ internal class HudStyles(private val hud: FloatingHudView) {
             else -> emptyList()
         }
         val complete = board?.bluePicks?.size == 3 && rows.size == 3
-        val title = if (complete) tx("Team gewählt", "Team locked") else tx("Eigene Teamwahl", "Team picks")
+        val title = if (complete) tx("Team gewählt", "Team locked") else if (advice.knownAlliesOnly)
+            tx("Karten-Tipps", "Map picks") else tx("Eigene Teamwahl", "Team picks")
         val hasAlts = rows.any { it.alternatives.isNotEmpty() }
         text(title, 16f, 35f, 11.5f, frostAccent, room = if (hasAlts) 76f else 136f, face = bold)
         if (rows.isEmpty()) {
@@ -643,8 +644,30 @@ internal class HudStyles(private val hud: FloatingHudView) {
         val waiting = if (!reliable) hud.waiting() else null
         if (state.snapshot?.phase == DraftPhase.FINISHED)
             return drawFrostFinal(if (reliable) frostFinishedData(state) else null, waiting)
-        val m = model()
         val advice = frostAdviceData()
+        if (advice.knownAlliesOnly && !com.slesdrafts.slengine.engine.SlesdraftsApp.isBlocked) {
+            // Simultaneous picks / unread opponents: use only actual known allies and bundled
+            // Ranked map data, never a fictitious evaluation, win chance or enemy ranking.
+            frostBackground()
+            val map = state.snapshot?.mapName.orEmpty()
+            text("$map · " + tx("Lokale Teamwahl", "Local team picks"), 12f, 14f, 12.5f, frostAccent,
+                room = FROST_WIDTH - 48f, low = .8f, face = bold)
+            dots(FROST_WIDTH - 22f, 14f)
+            c.save(); c.clipRect(frostAdvice)
+            drawFrostTeam(advice, true, null)
+            c.restore()
+            c.save(); c.clipRect(frostPanel)
+            text(tx("Gegner unbekannt", "Opponents unknown"), 174f, 35f, 11.5f, frostAccent, room = 136f, face = bold)
+            text(tx("Ranked-Kartendaten", "Ranked map baseline"), 174f, 62f, 12.5f, white, room = 136f, face = bold)
+            text(tx("Nur bekannte Verbündete", "Known allies only"), 174f, 87f, 11.5f, muted, room = 136f)
+            text(tx("Event-Modifikatoren", "Event modifiers"), 174f, 112f, 11.5f, muted, room = 136f)
+            text(tx("nicht berücksichtigt", "not modeled"), 174f, 127f, 11.5f, muted, room = 136f)
+            if (advice.localPlan == null && (state.snapshot?.bluePicks?.size ?: 0) < 3)
+                text(tx("Keine Kartendaten", "No map data"), 174f, 154f, 12f, muted, room = 136f, face = bold)
+            c.restore()
+            return
+        }
+        val m = model()
         frostBackground()
         val header = waiting?.first ?: m.title
         text(header, 12f, 14f, 12.5f, if (reliable) m.tagColor else muted,
