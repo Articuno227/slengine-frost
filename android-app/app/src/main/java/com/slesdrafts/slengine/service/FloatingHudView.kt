@@ -31,6 +31,7 @@ import com.slesdrafts.slengine.model.DraftPlan
 import com.slesdrafts.slengine.model.MapCatalog
 import com.slesdrafts.slengine.model.OverlayHudState
 import com.slesdrafts.slengine.model.OverlayStyle
+import com.slesdrafts.slengine.model.TapThroughPolicy
 import com.slesdrafts.slengine.model.PickGrade
 import com.slesdrafts.slengine.model.PickHistoryEntry
 import com.slesdrafts.slengine.model.TeamColor
@@ -916,12 +917,15 @@ class FloatingHudView(
         drawMoveButton(canvas, cx + bw / 2f, top + dp(94f), dp(30f))
     }
 
+    /** The locked window already has the requested OS alpha; do not compound glass. */
+    internal val effectiveGlass get() = TapThroughPolicy.backgroundGlass(state.settings.glass, locked)
+
     private var glassOf = 0
     private val glassPaint = Paint()
 
     /** Legacy dark-pixel filter. Frost paints only its background shapes with explicit alpha. */
     private fun glass(canvas: Canvas, draw: () -> Unit) {
-        val g = state.settings.glass
+        val g = effectiveGlass
         if (g <= 0 || state.settings.overlayStyle == OverlayStyle.FROST) return draw()
         if (g != glassOf) {
             glassOf = g

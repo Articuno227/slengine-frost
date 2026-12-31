@@ -254,7 +254,11 @@ internal fun OverlayBehaviorPage(
                         SwitchRow(t("Durchtippen", "Tap through"), t("Tipper gehen durch das Fenster ins Spiel. Zum Bedienen auf das Schloss am Fenster tippen.", "Taps go through the window into the game. To use the window, tap its lock."), settings.tapThrough, Tag.Recommended) { v ->
                             onUpdate { it.copy(tapThrough = v) }; demo = if (v) PreviewScene.Tap else null
                         }
-                        if (settings.tapThrough) FadeRow(settings.tapFade, t("Transparenz", "Transparency"), SlengineSettings.MIN_FADE..SlengineSettings.MAX_FADE) { v ->
+                        Hairline()
+                        SwitchRow(t("Durchtippen pro Draft", "Enable tap through before each draft"),
+                            t("Aktiviert Durchtippen einmal beim neuen Draft. Deine Wahl im Draft bleibt erhalten.", "Enables tap through once at the start of a new draft. Your manual choice during the draft is kept."),
+                            settings.autoTapThrough) { v -> onUpdate { it.copy(autoTapThrough = v) } }
+                        if (settings.tapThrough || settings.autoTapThrough) FadeRow(settings.tapFade, t("Transparenz", "Transparency"), SlengineSettings.MIN_FADE..SlengineSettings.MAX_FADE) { v ->
                             onUpdate { it.copy(tapFade = v) }; demo = PreviewScene.Tap
                         }
                     }

@@ -15,6 +15,7 @@ import com.slesdrafts.slengine.model.OverlayHudState
 import com.slesdrafts.slengine.model.PickHistoryEntry
 import com.slesdrafts.slengine.model.SlengineEvaluation
 import com.slesdrafts.slengine.model.SlengineSettings
+import com.slesdrafts.slengine.model.TapThroughPolicy
 import com.slesdrafts.slengine.model.TeamColor
 import com.slesdrafts.slengine.vision.ArgbFrameBuffer
 import com.slesdrafts.slengine.vision.DraftFrameAnalyzer
@@ -299,9 +300,14 @@ object SlengineSessionStore {
             else if (boardChanged) liveTeams.confirm(effectiveSnap) else null
         }
         val sameHover = prev?.hoveringBlue == effectiveSnap.hoveringBlue && prev?.hoveringRed == effectiveSnap.hoveringRed
+        val oldSettings = _state.value.settings
+        val draftSettings = TapThroughPolicy.onAcceptedDraft(oldSettings, effectiveSnap.phase,
+            prev == null || isNewMap || isFreshReset)
+        if (draftSettings != oldSettings) saveSettings(draftSettings)
 
         _state.update {
             it.copy(
+                settings = draftSettings,
                 snapshot = effectiveSnap,
                 readingMap = false,
                 isEvaluating = !deferred && it.isEvaluating,
@@ -743,6 +749,7 @@ object SlengineSessionStore {
             put("overlayNames", s.overlayNames)
             put("pickMessage", s.pickMessage)
             put("tapThrough", s.tapThrough)
+            put("autoTapThrough", s.autoTapThrough)
             put("tapFade", s.tapFade)
             put("glass", s.glass)
             put("seeThrough", s.seeThrough)
@@ -796,6 +803,7 @@ object SlengineSessionStore {
                 overlayNames = o.optBoolean("overlayNames", true),
                 pickMessage = o.optBoolean("pickMessage", true),
                 tapThrough = o.optBoolean("tapThrough", true),
+                autoTapThrough = o.optBoolean("autoTapThrough", true),
                 tapFade = o.optInt("tapFade", SlengineSettings.DEFAULT_FADE).coerceIn(SlengineSettings.MIN_FADE, SlengineSettings.MAX_FADE),
                 glass = o.optInt("glass", SlengineSettings.MAX_GLASS).coerceIn(0, SlengineSettings.MAX_GLASS),
                 seeThrough = o.optBoolean("seeThrough", true),

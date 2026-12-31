@@ -459,7 +459,9 @@ data class SlengineSettings(
     /** Manual soft preference; never excludes these brawlers from the server pool. */
     val lessComfortableKeys: List<String> = emptyList(),
     /** Use the connected own profile as a weak familiarity signal, not a win-rate estimate. */
-    val useAccountFamiliarity: Boolean = true
+    val useAccountFamiliarity: Boolean = true,
+    /** Rearm Tap Through on the first accepted board of a new live draft, not on every frame. */
+    val autoTapThrough: Boolean = true
 ) {
     val mustHave: Boolean get() = needGadget || needStarPower || needHypercharge || minBuffies > 0
 
@@ -478,7 +480,7 @@ data class SlengineSettings(
 
     /** Everything on the overlay page as on the first day; the chosen look stays. */
     fun withDefaultOverlay() = SlengineSettings().let { d ->
-        copy(overlayFigures = d.overlayFigures, overlayMix = d.overlayMix, overlayColors = d.overlayColors, overlayNames = d.overlayNames, showBuild = d.showBuild, pickMessage = d.pickMessage, tapThrough = d.tapThrough,
+        copy(overlayFigures = d.overlayFigures, overlayMix = d.overlayMix, overlayColors = d.overlayColors, overlayNames = d.overlayNames, showBuild = d.showBuild, pickMessage = d.pickMessage, tapThrough = d.tapThrough, autoTapThrough = d.autoTapThrough,
             hideInMatch = d.hideInMatch, tapFade = d.tapFade, glass = d.glass, seeThrough = d.seeThrough, markGrid = d.markGrid, markStyle = d.markStyle, markDim = d.markDim, reduceMotion = d.reduceMotion)
     }
 

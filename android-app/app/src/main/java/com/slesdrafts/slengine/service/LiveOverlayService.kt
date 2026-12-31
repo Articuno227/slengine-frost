@@ -1,6 +1,7 @@
 package com.slesdrafts.slengine.service
 
 import com.slesdrafts.slengine.model.OverlayStyle
+import com.slesdrafts.slengine.model.TapThroughPolicy
 import com.slesdrafts.slengine.model.tx
 import com.slesdrafts.slengine.model.L
 import android.animation.Animator
@@ -1270,7 +1271,7 @@ class LiveOverlayService : Service() {
         // Android 12+ only lets taps through a window that is translucent enough.
         val through = v.locked
         val flags = (p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()) or (if (through) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0)
-        val alpha = if (through) minOf(throughAlpha, 1f - v.state.settings.tapFade / 100f) else 1f
+        val alpha = if (through) TapThroughPolicy.opacity(v.state.settings.tapFade, throughAlpha) else 1f
         while (views.size > parts.size) {
             val old = views.removeAt(views.size - 1)
             partParams.removeAt(views.size)
@@ -1300,7 +1301,7 @@ class LiveOverlayService : Service() {
 
     private val throughAlpha by lazy {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-            getSystemService(android.hardware.input.InputManager::class.java)?.maximumObscuringOpacityForTouch?.coerceIn(0.3f, 0.9f) ?: 0.8f
+            getSystemService(android.hardware.input.InputManager::class.java)?.maximumObscuringOpacityForTouch?.coerceIn(0f, 1f) ?: 0.8f
         else 0.9f
     }
 

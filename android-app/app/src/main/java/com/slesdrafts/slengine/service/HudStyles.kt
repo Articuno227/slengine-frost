@@ -548,7 +548,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
     }
 
     private fun frostBackground() {
-        val glass = hud.state.settings.glass.coerceIn(0, SlengineSettings.MAX_GLASS)
+        val glass = hud.effectiveGlass.coerceIn(0, SlengineSettings.MAX_GLASS)
         if (glass == 0) {
             box(frostBounds, 12f, frostInk, frostLine)
         } else {
@@ -565,7 +565,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
 
     /** No extra timer or picture request while waiting. The normal Live state drives this layout. */
     private fun drawFrostIdle() {
-        box(frostIdleBounds, 12f, frostGlassFill(frostInk, hud.state.settings.glass), frostLine)
+        box(frostIdleBounds, 12f, frostGlassFill(frostInk, hud.effectiveGlass), frostLine)
         text("FROST", 12f, 13f, 13f, frostAccent)
         text(hud.waiting().first, 12f, 32f, 11f, white, room = FROST_IDLE_WIDTH - 56f, face = bold)
         dots(FROST_IDLE_WIDTH - 26f, FROST_IDLE_HEIGHT / 2f)
@@ -936,7 +936,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
 
     /** Buttons over [r]: filters, size, minimize and end Live. Look and tap-through selection stay in the app. */
     private fun menu(r: RectF, radius: Float = 10f) {
-        box(r, radius, if (style == OverlayStyle.FROST) frostGlassFill(bg, hud.state.settings.glass) else bg, line)
+        box(r, radius, if (style == OverlayStyle.FROST) frostGlassFill(bg, hud.effectiveGlass) else bg, line)
         hits.add(Hit(RectF(r)) {})
         val s = hud.state
         if (sizing) {
@@ -982,7 +982,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
     private fun button(cell: RectF, glyph: Glyph?, on: Boolean) {
         val s = min(cell.width(), cell.height()) - 8f
         val r = RectF(cell.centerX() - min(cell.width() - 6f, 44f) / 2, cell.centerY() - s / 2, cell.centerX() + min(cell.width() - 6f, 44f) / 2, cell.centerY() + s / 2)
-        if (!on && style == OverlayStyle.FROST && hud.state.settings.glass > 0) {
+        if (!on && style == OverlayStyle.FROST && hud.effectiveGlass > 0) {
             // The Frost menu already has one translucent background. Keep inactive controls
             // outlined instead of stacking another dark fill that would make them opaque.
             stroke.color = frostLine
@@ -1035,7 +1035,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
     }
 
     private fun drawNotice(r: RectF, n: HudNotice, radius: Float = 10f) {
-        box(r, radius, if (style == OverlayStyle.FROST) frostGlassFill(bg, hud.state.settings.glass) else bg, Color.parseColor("#99FFC94D"))
+        box(r, radius, if (style == OverlayStyle.FROST) frostGlassFill(bg, hud.effectiveGlass) else bg, Color.parseColor("#99FFC94D"))
         if (n.canMove) hits.add(Hit(RectF(r)) { hud.actions.moveAside() })
         val label = tx("Verschieben", "Move")
         val button = if (n.canMove) width(label, 12f) + 20f else 0f

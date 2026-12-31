@@ -76,7 +76,8 @@ internal class PreviewView(context: Context, private val turned: Boolean, privat
         moving = moves && !s.reduceMotion && ValueAnimator.areAnimatorsEnabled()
         hud.pip.previewMotion = moving
         removeCallbacks(demonstrate)
-        val current = live?.copy(settings = s) ?: example(s, at)
+        val previewSettings = if (at == PreviewScene.Tap) s.copy(tapThrough = true) else s
+        val current = live?.copy(settings = previewSettings) ?: example(previewSettings, at)
         val changed = hud.state != current
         if (changed) hud.updateState(current)
         hud.previewScale(scale ?: hud.prefs.getFloat(style.scaleKey, style.defaultScale))
