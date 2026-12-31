@@ -12,12 +12,14 @@ Brawl Stars dereceli draftları için [Slengine](https://github.com/Slesta21/sle
 - İsteğe bağlı elle girilen maç notları ve toplu performans ölçümleri: yalnızca cihazda, varsayılan olarak kapalı, açık onayla.
 
 ## Durum
-**[1.8 — en güncel genel sürüm](https://github.com/Articuno227/slengine-frost/releases/tag/android-latest).** 1.052 otomatik test başarılı (mevcut 4 atlama); geliştirici gerçek bir telefonda kurulum/güncelleme, katman ve tam draft sürecini doğruladı.
+**[1.9 — en güncel genel sürüm](https://github.com/Articuno227/slengine-frost/releases/tag/android-latest).** 1.102 otomatik test başarılı (mevcut 4 atlama); 1.9'un gerçek telefonda doğrulanması henüz yapılmadı.
 
-[1.8 kaynak kodu](https://github.com/Articuno227/slengine-frost/tree/c5ac40d4ef4d85ea49e8b5ff222172f05a366212)
+**1.9:** Elle yedekleme ve geri yükleme, başlangıç geri sayımı sonrası tek seferlik küçültme (varsayılan açık), onaylı isteğe bağlı yerel sonuç ipuçları ve rakipler bilinmiyorsa geçici harita önerileri. Etkinlik değiştiricileri modellenmez.
+
+[1.9 kaynak kodu](https://github.com/Articuno227/slengine-frost/tree/a092b74f0ae376dc97cd8785827b69983b4b94e1)
 
 ## Önizleme
-1.8 sürümünün CI sürecinden sentetik demo ekranları; gerçek maçlar değil.
+1.9 sürümünün CI sürecinden sentetik demo ekranları; gerçek maçlar değil.
 <p align="center">
   <img src="docs/screenshots/live.png" width="220" alt="Live demo">
   <img src="docs/screenshots/overlay.png" width="220" alt="Overlay settings">
@@ -32,4 +34,4 @@ Android 8+. Live için ekran yakalama ve üstte gösterme izni gerekir. Oyuncula
 Çatal sahibi: **Articuno227** · Yapay zekâ destekli geliştirme: **Dottie ve Astra (ChatGPT, by OpenAI)**.
 [Lisans](LICENSE): Slesta'nın yazılı izniyle, kendi koşullarına bağlı olarak yayımlanabilir. Frost hatalarını Slengine'e değil [bu depoya](https://github.com/Articuno227/slengine-frost/issues) bildirin. Supercell tarafından onaylanmamış, resmî olmayan hayran projesi.
 
-[Development](https://github.com/Articuno227/slengine-frost/blob/c5ac40d4ef4d85ea49e8b5ff222172f05a366212/DEVELOPMENT.md) · [Ranked data](https://github.com/Articuno227/slengine-frost/blob/c5ac40d4ef4d85ea49e8b5ff222172f05a366212/DATA.md) · [Recognition benchmarks](https://github.com/Articuno227/slengine-frost/blob/c5ac40d4ef4d85ea49e8b5ff222172f05a366212/android-app/benchmarks/recognition/README.md)
+[Development](https://github.com/Articuno227/slengine-frost/blob/a092b74f0ae376dc97cd8785827b69983b4b94e1/DEVELOPMENT.md) · [Ranked data](https://github.com/Articuno227/slengine-frost/blob/a092b74f0ae376dc97cd8785827b69983b4b94e1/DATA.md) · [Recognition benchmarks](https://github.com/Articuno227/slengine-frost/blob/a092b74f0ae376dc97cd8785827b69983b4b94e1/android-app/benchmarks/recognition/README.md)

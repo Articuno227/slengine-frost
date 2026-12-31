@@ -12,12 +12,14 @@ Brawl Stars のランク戦ドラフト向け [Slengine](https://github.com/Sles
 - 任意の手動試合メモと集計された性能測定。端末内のみ、既定では無効、明示的な同意が必要。
 
 ## 状況
-**[1.8 — 最新の公開リリース](https://github.com/Articuno227/slengine-frost/releases/tag/android-latest)。** 自動テスト1,052件成功（既存の4件をスキップ）。メンテナーが実機でインストール・更新、オーバーレイ、ドラフト全体を検証しました。
+**[1.9 — 最新の公開リリース](https://github.com/Articuno227/slengine-frost/releases/tag/android-latest)。** 自動テスト1,102件成功（既存の4件をスキップ）。1.9の実機検証は未実施です。
 
-[1.8 のソースコード](https://github.com/Articuno227/slengine-frost/tree/c5ac40d4ef4d85ea49e8b5ff222172f05a366212)
+**1.9:** 手動バックアップ・復元、開始カウントダウン後の一度だけの最小化（既定で有効）、確認付きの任意の端末内結果ヒント、相手が不明なイベントでの暫定マップ推奨。イベント補正は考慮しません。
+
+[1.9 のソースコード](https://github.com/Articuno227/slengine-frost/tree/a092b74f0ae376dc97cd8785827b69983b4b94e1)
 
 ## プレビュー
-バージョン 1.8 の CI で生成したデモ画面であり、実際の試合ではありません。
+バージョン 1.9 の CI で生成したデモ画面であり、実際の試合ではありません。
 <p align="center">
   <img src="docs/screenshots/live.png" width="220" alt="Live demo">
   <img src="docs/screenshots/overlay.png" width="220" alt="Overlay settings">
@@ -32,4 +34,4 @@ Android 8 以上。Live には画面キャプチャとオーバーレイ権限�
 フォーク所有者：**Articuno227** · AI 支援開発：**Dottie と Astra (ChatGPT, by OpenAI)**。
 [ライセンス](LICENSE)：Slesta の書面による許可およびその条件に従って公開できます。Frost の不具合は Slengine ではなく [当リポジトリ](https://github.com/Articuno227/slengine-frost/issues) へ報告してください。Supercell の承認を受けていない非公式ファンプロジェクトです。
 
-[Development](https://github.com/Articuno227/slengine-frost/blob/c5ac40d4ef4d85ea49e8b5ff222172f05a366212/DEVELOPMENT.md) · [Ranked data](https://github.com/Articuno227/slengine-frost/blob/c5ac40d4ef4d85ea49e8b5ff222172f05a366212/DATA.md) · [Recognition benchmarks](https://github.com/Articuno227/slengine-frost/blob/c5ac40d4ef4d85ea49e8b5ff222172f05a366212/android-app/benchmarks/recognition/README.md)
+[Development](https://github.com/Articuno227/slengine-frost/blob/a092b74f0ae376dc97cd8785827b69983b4b94e1/DEVELOPMENT.md) · [Ranked data](https://github.com/Articuno227/slengine-frost/blob/a092b74f0ae376dc97cd8785827b69983b4b94e1/DATA.md) · [Recognition benchmarks](https://github.com/Articuno227/slengine-frost/blob/a092b74f0ae376dc97cd8785827b69983b4b94e1/android-app/benchmarks/recognition/README.md)
