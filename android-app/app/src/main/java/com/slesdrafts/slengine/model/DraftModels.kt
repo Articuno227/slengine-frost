@@ -436,7 +436,7 @@ data class SlengineSettings(
     val pickMessage: Boolean = true,
     /** Floating window: taps go through it into the game, only its small lock can be touched. */
     val tapThrough: Boolean = true,
-    /** Retired Frost option; retained in the model for source compatibility. */
+    /** Optional one-time collapse to the edge tab after the completed draft. */
     val hideInMatch: Boolean = false,
     /** How much of the game shines through the window while taps go through it, in per cent. */
     val tapFade: Int = DEFAULT_FADE,
@@ -476,7 +476,7 @@ data class SlengineSettings(
     }
 
     /** Retired controls cannot be restored by old preferences or a settings transform. */
-    fun withoutRetiredOverlayOptions() = if (hideInMatch || markDim) copy(hideInMatch = false, markDim = false) else this
+    fun withoutRetiredOverlayOptions() = if (markDim) copy(markDim = false) else this
 
     /** Everything on the overlay page as on the first day; the chosen look stays. */
     fun withDefaultOverlay() = SlengineSettings().let { d ->

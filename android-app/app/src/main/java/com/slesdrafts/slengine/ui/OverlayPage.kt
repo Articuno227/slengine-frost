@@ -281,6 +281,10 @@ internal fun OverlayBehaviorPage(
                             onUpdate { it.copy(pickMessage = v) }; demo = null; moment = MOMENTS.indexOf(PreviewScene.Rated)
                         }
                         Hairline()
+                        SwitchRow(t("Im Match ausblenden", "Hide during the match"),
+                            t("Minimiert das Fenster einmal nach dem Draft. Du kannst es jederzeit wieder öffnen.", "Minimizes the window once after the draft. You can reopen it at any time."),
+                            settings.hideInMatch) { v -> onUpdate { it.copy(hideInMatch = v) } }
+                        Hairline()
                         SwitchRow(t("Reduzierte Animationen", "Reduced animations"), t("Für langsame Geräte: Das Fenster wechselt sofort, ohne Übergänge.", "For slow devices: the window changes at once, without transitions."), settings.reduceMotion) { v ->
                             onUpdate { it.copy(reduceMotion = v) }
                         }

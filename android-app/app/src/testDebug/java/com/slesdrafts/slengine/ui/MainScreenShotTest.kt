@@ -656,7 +656,8 @@ class MainScreenShotTest {
         rule.onNodeWithText(if (en) "Darken the rest" else "Rest abdunkeln").assertDoesNotExist()
         tap("Aus", "Off"); assertTrue(!s.markGrid && !s.markDim)
         rule.runOnIdle { behavior = true }
-        rule.onNodeWithText(if (en) "Hide during the match" else "Im Match ausblenden").assertDoesNotExist()
+        tap("Im Match ausblenden", "Hide during the match"); assertTrue(s.hideInMatch); settle()
+        tap("Im Match ausblenden", "Hide during the match"); assertFalse(s.hideInMatch); settle()
         tap("Durchtippen", "Tap through"); assertTrue(s.tapThrough); picture("verhalten")
         tap("Durch das Fenster lesen", "Read through the window"); assertTrue(s.seeThrough); settle()
         tap("Reduzierte Animationen", "Reduced animations"); assertTrue(s.reduceMotion); settle()

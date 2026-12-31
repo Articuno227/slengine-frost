@@ -750,6 +750,7 @@ object SlengineSessionStore {
             put("pickMessage", s.pickMessage)
             put("tapThrough", s.tapThrough)
             put("autoTapThrough", s.autoTapThrough)
+            put("hideInMatch", s.hideInMatch)
             put("tapFade", s.tapFade)
             put("glass", s.glass)
             put("seeThrough", s.seeThrough)
@@ -804,6 +805,7 @@ object SlengineSessionStore {
                 pickMessage = o.optBoolean("pickMessage", true),
                 tapThrough = o.optBoolean("tapThrough", true),
                 autoTapThrough = o.optBoolean("autoTapThrough", true),
+                hideInMatch = o.optBoolean("hideInMatch", false),
                 tapFade = o.optInt("tapFade", SlengineSettings.DEFAULT_FADE).coerceIn(SlengineSettings.MIN_FADE, SlengineSettings.MAX_FADE),
                 glass = o.optInt("glass", SlengineSettings.MAX_GLASS).coerceIn(0, SlengineSettings.MAX_GLASS),
                 seeThrough = o.optBoolean("seeThrough", true),

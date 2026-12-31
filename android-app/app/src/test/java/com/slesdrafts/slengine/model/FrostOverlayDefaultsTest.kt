@@ -24,6 +24,6 @@ class FrostOverlayDefaultsTest {
     @Test fun retiredOptionsAreDisabledWithoutOverwritingUserChoices() {
         val chosen = SlengineSettings(markGrid = false, glass = 10, seeThrough = false, tapThrough = false, tapFade = 65,
             markStyle = MarkStyle.RANK, hideInMatch = true, markDim = true)
-        assertEquals(chosen.copy(hideInMatch = false, markDim = false), chosen.withoutRetiredOverlayOptions())
+        assertEquals(chosen.copy(markDim = false), chosen.withoutRetiredOverlayOptions())
     }
 }
