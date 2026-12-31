@@ -77,13 +77,25 @@ object TestAssets {
         return out
     }
 
-    /** Draws [text] in the bundled game font like `GameFontRenderer` does on the phone (AWT by reflection). */
-    fun renderGameFont(text: String, softTo: Float = 0f): com.slesdrafts.slengine.vision.core.SoftText? {
+    // AWT fonts are immutable. Avoid loading/parsing the same TTF hundreds of
+    // times; retain only two fonts plus the most recently drawn glyph raster per thread.
+    private fun gameFont(file: String): Any {
+        val font = Class.forName("java.awt.Font")
+        val base = font.getMethod("createFont", Int::class.javaPrimitiveType, File::class.java)
+            .invoke(null, 0, File(file))
+        return font.getMethod("deriveFont", Float::class.javaPrimitiveType).invoke(base, 64f)
+    }
+    private val latinFont by lazy { gameFont("src/main/res/font/lilita_one.ttf") }
+    private val cyrillicFont by lazy { gameFont("src/main/res/font/inter_800.ttf") }
+    private data class GlyphRaster(val text: String, val argb: IntArray, val w: Int, val h: Int)
+    private val lastGlyph = ThreadLocal<GlyphRaster>()
+
+    private fun drawGlyph(text: String): GlyphRaster {
+        lastGlyph.get()?.takeIf { it.text == text }?.let { return it }
         val int = Int::class.javaPrimitiveType
         val float = Float::class.javaPrimitiveType
         val fontClass = Class.forName("java.awt.Font")
-        val base = fontClass.getMethod("createFont", int, File::class.java).invoke(null, 0, File(if (text.any { it in 'Ѐ'..'ӿ' }) "src/main/res/font/inter_800.ttf" else "src/main/res/font/lilita_one.ttf"))
-        val font = fontClass.getMethod("deriveFont", float).invoke(base, 64f)
+        val font = if (text.any { it in 'Ѐ'..'ӿ' }) cyrillicFont else latinFont
         val w = 60 * text.length + 40
         val h = 102
         val imgClass = Class.forName("java.awt.image.BufferedImage")
@@ -91,12 +103,25 @@ object TestAssets {
         val g = imgClass.getMethod("createGraphics").invoke(img)
         val g2 = Class.forName("java.awt.Graphics2D")
         val hints = Class.forName("java.awt.RenderingHints")
-        g2.getMethod("setRenderingHint", Class.forName("java.awt.RenderingHints\$Key"), Any::class.java)
-            .invoke(g, hints.getField("KEY_ANTIALIASING").get(null), hints.getField("VALUE_ANTIALIAS_ON").get(null))
-        g2.getMethod("setFont", fontClass).invoke(g, font)
-        g2.getMethod("drawString", String::class.java, float, float).invoke(g, text, 10f, 72f)
+        try {
+            g2.getMethod("setRenderingHint", Class.forName("java.awt.RenderingHints\$Key"), Any::class.java)
+                .invoke(g, hints.getField("KEY_ANTIALIASING").get(null), hints.getField("VALUE_ANTIALIAS_ON").get(null))
+            g2.getMethod("setFont", fontClass).invoke(g, font)
+            g2.getMethod("drawString", String::class.java, float, float).invoke(g, text, 10f, 72f)
+        } finally {
+            g2.getMethod("dispose").invoke(g)
+        }
         val argb = imgClass.getMethod("getRGB", int, int, int, int, IntArray::class.java, int, int)
             .invoke(img, 0, 0, w, h, null, 0, w) as IntArray
+        return GlyphRaster(text, argb, w, h).also(lastGlyph::set)
+    }
+
+    /** Draws [text] in the bundled game font like `GameFontRenderer` does on the phone (AWT by reflection). */
+    fun renderGameFont(text: String, softTo: Float = 0f): com.slesdrafts.slengine.vision.core.SoftText? {
+        val raster = drawGlyph(text)
+        val argb = raster.argb
+        val w = raster.w
+        val h = raster.h
         if (softTo > 0f) { // letters only [softTo] px high, enlarged again
             val k = 64f / softTo
             val sw = (w / k).toInt()

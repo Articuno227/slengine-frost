@@ -36,8 +36,9 @@ class CyrillicMapTest {
         for (f in TestAssets.screensDir.listFiles()!!.filter { it.name.startsWith("name-uk-") && !it.name.contains("none") }) {
             val key = f.name.removePrefix("name-uk-").removeSuffix(".png").substringBefore("-")
             val mode = MapCatalog.defaultMaps.first { it.key == key }.modeKey
+            val text = name(f.name.removePrefix("name-uk-").removeSuffix(".png"))
             for (m in listOf(mode, null)) {
-                val hit = matcher.match(name(f.name.removePrefix("name-uk-").removeSuffix(".png")), m, MapCatalog.defaultMaps)
+                val hit = matcher.match(text, m, MapCatalog.defaultMaps)
                 all++
                 if (hit != null && hit.map.key != key) wrong.add("$key ($m) -> ${hit.map.key} ${hit.score}") else if (hit?.sure == true) read++
             }
@@ -110,10 +111,13 @@ class CyrillicMapTest {
         val seen = SoftText.fromFrame(RgbaFrame().also { it.copyFromArgb(argb, w, h) }, 0.0, w.toDouble(), 0.0, h.toDouble())
         for (m in listOf("GEMGRAB", null)) matcher.match(seen, m, MapCatalog.defaultMaps).let { assertTrue("$m ${it?.map?.key} ${it?.score}", it?.map?.key == "DOUBLESWOOSH" && it.sure) }
         val wrong = ArrayList<String>(); val unread = ArrayList<String>()
-        for (map in MapCatalog.defaultMaps) for (text in MapCatalog.localNames[map.key].orEmpty() + map.name) for (size in listOf(0f, 18f)) for (m in listOf(map.modeKey, null)) {
-            val hit = matcher.match(TestAssets.renderGameFont(text, size), m, MapCatalog.defaultMaps)
-            if (hit != null && hit.map.key != map.key && map.key != "SAFERZONE") wrong.add("$text $size $m -> ${hit.map.key} ${hit.score}")
-            if (hit?.sure != true && m != null && map.key != "SAFERZONE") unread.add("$text $size ${hit?.score} ${hit?.gap}")
+        for (map in MapCatalog.defaultMaps) for (text in MapCatalog.localNames[map.key].orEmpty() + map.name) for (size in listOf(0f, 18f)) {
+            val rendered = TestAssets.renderGameFont(text, size)
+            for (m in listOf(map.modeKey, null)) {
+                val hit = matcher.match(rendered, m, MapCatalog.defaultMaps)
+                if (hit != null && hit.map.key != map.key && map.key != "SAFERZONE") wrong.add("$text $size $m -> ${hit.map.key} ${hit.score}")
+                if (hit?.sure != true && m != null && map.key != "SAFERZONE") unread.add("$text $size ${hit?.score} ${hit?.gap}")
+            }
         }
         assertEquals(emptyList<String>(), wrong)
         // "Spadająca gwiazda" small: first, but close to its neighbor; the text reader decides.
