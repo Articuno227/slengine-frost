@@ -551,8 +551,8 @@ class HudStylesTest {
             return count
         }
         assertTrue("shell actually drawn", countMatching(shell, 3, 35, 6, 155, 153) > 20)
-        assertTrue("upper card actually drawn", countMatching(panel, 20, 35, 306, 70, 153) > 100)
-        assertTrue("lower card actually drawn", countMatching(panel, 20, 90, 306, 160, 153) > 100)
+        assertTrue("left card actually drawn", countMatching(panel, 20, 35, 150, 160, 153) > 100)
+        assertTrue("right card actually drawn", countMatching(panel, 176, 35, 306, 160, 153) > 100)
         assertTrue("caption stays opaque", countMatching(accent, 8, 6, 70, 24, 255) > 5)
     }
 
@@ -1334,8 +1334,8 @@ class HudStylesTest {
         val shown = windows(v)
         assertEquals(initial.width to initial.height, shown.width to shown.height)
         assertTrue("The new advice must change the actual renderer", !initial.sameAs(shown))
-        val panelY = kotlin.math.ceil(initial.height * 79.0 / 168.0).toInt()
-        fun ranking(b: Bitmap) = Bitmap.createBitmap(b, 0, panelY, b.width, b.height - panelY)
+        val panelX = kotlin.math.ceil(initial.width * 166.0 / 326.0).toInt()
+        fun ranking(b: Bitmap) = Bitmap.createBitmap(b, panelX, 0, b.width - panelX, b.height)
         assertTrue("Team preview must not erase or cover the current ranking", ranking(initial).sameAs(ranking(shown)))
         v.updateState(ready)
         assertTrue("Stale team preview must clear immediately", initial.sameAs(windows(v)))
@@ -1366,9 +1366,9 @@ class HudStylesTest {
         // A confirmed pair is never replaced with the old card over the ranking.
         v.updateState(s.copy(isLiveActive = false))
         val personal = windows(v)
-        val y = kotlin.math.ceil(actual.height * 79.0 / 168.0).toInt()
-        assertTrue(Bitmap.createBitmap(actual, 0, y, actual.width, actual.height - y).sameAs(
-            Bitmap.createBitmap(personal, 0, y, personal.width, personal.height - y)))
+        val x = kotlin.math.ceil(actual.width * 166.0 / 326.0).toInt()
+        assertTrue(Bitmap.createBitmap(actual, x, 0, actual.width - x, actual.height).sameAs(
+            Bitmap.createBitmap(personal, x, 0, personal.width - x, personal.height)))
     }
 
     @Test fun frostHasOfflinePortraitsForAllBundledGridReferences() {
@@ -1404,8 +1404,32 @@ class HudStylesTest {
                 Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).also { it.eraseColor(color) })
             val bitmap = windows(view(OverlayStyle.FROST, state))
             fun at(x: Float, y: Float) = bitmap.getPixel((bitmap.width * x / 326f).toInt(), (bitmap.height * y / 168f).toInt())
-            assertEquals("Own advice portrait", palette.getValue("RICO"), at(29f, 52f))
-            assertEquals("Teammate advice portrait", palette.getValue("LOU"), at(184f, 52f))
+            assertEquals("Own advice portrait", palette.getValue("RICO"), at(28f, 97f))
+            assertEquals("Teammate advice portrait", palette.getValue("LOU"), at(28f, 57f))
+        } finally {
+            for ((key, entry) in old) if (entry == null) Pictures.cache.remove("b:$key") else Pictures.cache.put("b:$key", entry)
+        }
+    }
+
+    @Test fun frostShowsAllThreeLockedAlliesBesideEnemySuggestions() {
+        val board = draft(3, 2).copy(myBlueSlot = 0)
+        val enemy = listOf("CHUCK", "LOU", "COLT")
+        val recs = enemy.map { com.slesdrafts.slengine.model.PickRecommendation(it, BrawlerCatalog.displayName(it), .57) }
+        val evaluation = com.slesdrafts.slengine.model.SlengineEvaluation(board.mapKey, .5, .8, TeamColor.RED, recs, emptyList())
+        val state = taggedFrostFixture(OverlayHudState(isLiveActive = true, snapshot = board, evaluation = evaluation,
+            settings = SlengineSettings(english = true, reduceMotion = true, overlayStyle = OverlayStyle.FROST,
+                overlayFigures = false, overlayColors = false, tapThrough = false, glass = 0)))
+        val keys = board.bluePicks + enemy
+        assertEquals(6, keys.distinct().size)
+        val palette = keys.mapIndexed { i, key -> key to android.graphics.Color.rgb(40 + 23 * i, 180 - 16 * i, 60 + 17 * i) }.toMap()
+        val old = keys.associateWith { Pictures.cache.get("b:$it") }
+        try {
+            for ((key, color) in palette) Pictures.cache.put("b:$key",
+                Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).also { it.eraseColor(color) })
+            val bitmap = windows(view(OverlayStyle.FROST, state))
+            fun at(x: Float, y: Float) = bitmap.getPixel((bitmap.width * x / 326f).toInt(), (bitmap.height * y / 168f).toInt())
+            board.bluePicks.forEachIndexed { i, key -> assertEquals("Locked ally $i", palette.getValue(key), at(28f, 57f + 40f * i)) }
+            enemy.forEachIndexed { i, key -> assertEquals("Enemy rank $i", palette.getValue(key), at(197f, 56f + 40f * i)) }
         } finally {
             for ((key, entry) in old) if (entry == null) Pictures.cache.remove("b:$key") else Pictures.cache.put("b:$key", entry)
         }
@@ -1446,11 +1470,11 @@ class HudStylesTest {
             val bitmap = windows(v)
             assertEquals(326f to 168f, v.styles.size())
             assertEquals(3, v.styles.model().moves.size)
-            for ((i, y) in listOf(102f, 127f, 152f).withIndex()) {
+            for ((i, y) in listOf(56f, 96f, 136f).withIndex()) {
                 assertEquals("Rank ${i+1} visible", palette[i], bitmap.getPixel(
-                    (bitmap.width * 39f / 326f).toInt(), (bitmap.height * y / 168f).toInt()))
+                    (bitmap.width * 197f / 326f).toInt(), (bitmap.height * y / 168f).toInt()))
             }
-            assertEquals(0xff102637.toInt(), bitmap.getPixel((bitmap.width / 2f).toInt(), (bitmap.height * 49f / 168f).toInt()))
+            assertEquals(0xff07111d.toInt(), bitmap.getPixel((bitmap.width / 2f).toInt(), (bitmap.height * 49f / 168f).toInt()))
         } finally {
             for ((key, old) in previous) if (old == null) Pictures.cache.remove("b:$key") else Pictures.cache.put("b:$key", old)
         }
@@ -1488,13 +1512,16 @@ class HudStylesTest {
         assertEquals("Strong on this map with this team", v.styles.model().top.reason)
         val withReason = windows(v)
         assertEquals(noReason.width to noReason.height, withReason.width to withReason.height)
-        val start = kotlin.math.floor(noReason.height * 90.0 / 168.0).toInt()
-        val end = kotlin.math.ceil(noReason.height * 114.0 / 168.0).toInt()
-        fun strip(b: Bitmap) = Bitmap.createBitmap(b, 0, start, b.width, end - start)
+        val start = kotlin.math.floor(noReason.height * 40.0 / 168.0).toInt()
+        val end = kotlin.math.ceil(noReason.height * 80.0 / 168.0).toInt()
+        val x = kotlin.math.ceil(noReason.width * 166.0 / 326.0).toInt()
+        fun strip(b: Bitmap) = Bitmap.createBitmap(b, x, start, b.width - x, end - start)
         assertTrue("Actual server reason is rendered within its own ranked row", !strip(noReason).sameAs(strip(withReason)))
-        fun above(b: Bitmap) = Bitmap.createBitmap(b, 0, 0, b.width, start)
-        fun below(b: Bitmap) = Bitmap.createBitmap(b, 0, end, b.width, b.height - end)
-        assertTrue("Reason must not change team advice", above(noReason).sameAs(above(withReason)))
+        fun above(b: Bitmap) = Bitmap.createBitmap(b, x, 0, b.width - x, start)
+        fun below(b: Bitmap) = Bitmap.createBitmap(b, x, end, b.width - x, b.height - end)
+        fun allies(b: Bitmap) = Bitmap.createBitmap(b, 0, 0, x, b.height)
+        assertTrue("Reason must not change team advice", allies(noReason).sameAs(allies(withReason)))
+        assertTrue("Reason must not change ranking header", above(noReason).sameAs(above(withReason)))
         assertTrue("Reason must not cover the other ranked rows", below(noReason).sameAs(below(withReason)))
         v.updateState(plain)
         assertTrue("An absent reason clears the reserved line", noReason.sameAs(windows(v)))
