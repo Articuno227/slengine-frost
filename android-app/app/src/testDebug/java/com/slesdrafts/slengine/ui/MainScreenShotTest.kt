@@ -658,6 +658,8 @@ class MainScreenShotTest {
         rule.runOnIdle { behavior = true }
         tap("Im Match ausblenden", "Hide during the match"); assertTrue(s.hideInMatch); settle()
         tap("Im Match ausblenden", "Hide during the match"); assertFalse(s.hideInMatch); settle()
+        tap("Durchtippen pro Draft", "Enable tap through before each draft"); assertTrue(!s.autoTapThrough)
+        tap("Durchtippen pro Draft", "Enable tap through before each draft"); assertTrue(s.autoTapThrough)
         tap("Durchtippen", "Tap through"); assertTrue(s.tapThrough); picture("verhalten")
         tap("Durch das Fenster lesen", "Read through the window"); assertTrue(s.seeThrough); settle()
         tap("Reduzierte Animationen", "Reduced animations"); assertTrue(s.reduceMotion); settle()
@@ -689,8 +691,8 @@ class MainScreenShotTest {
         rule.onNodeWithText("Overlay behavior").assertIsDisplayed().performClick()
         rule.onNodeWithText("Overlay behavior").assertIsDisplayed()
         rule.onNodeWithText("Style").assertDoesNotExist()
-        rule.onNodeWithText("Hide during the match").assertDoesNotExist()
         rule.onNodeWithText("Tap through").assertIsDisplayed()
+        rule.onNodeWithText("Enable tap through before each draft").assertIsDisplayed()
         rule.onNodeWithText("See-through background").assertDoesNotExist()
         rule.onNodeWithContentDescription("Overlay preview: Frost").assertDoesNotExist()
         rule.onNodeWithContentDescription("Back").performClick()
