@@ -105,7 +105,7 @@ class MainActivity : ComponentActivity() {
     private val screenCaptureLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+        if (result.resultCode == Activity.RESULT_OK && result.data != null && !SlengineSessionStore.restoringLocalBackup) {
             val svcIntent = Intent(this, LiveOverlayService::class.java).apply {
                 action = LiveOverlayService.ACTION_START
                 putExtra(LiveOverlayService.EXTRA_RESULT_CODE, result.resultCode)
@@ -411,6 +411,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startLiveFlow() {
+        if (SlengineSessionStore.restoringLocalBackup) return
         screenshotFeedback = null
         if (!Settings.canDrawOverlays(this)) {
             openOverlayPermissionSettings()

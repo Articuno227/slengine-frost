@@ -25,6 +25,7 @@ import com.slesdrafts.slengine.vision.ReferenceMatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,7 +36,6 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -727,99 +727,72 @@ object SlengineSessionStore {
         }
     }
 
-    private fun saveSettings(s: SlengineSettings) {
-        val prefs = appContext.getSharedPreferences("slengine_settings", Context.MODE_PRIVATE)
-        val obj = JSONObject().apply {
-            put("english", s.english)
-            put("lang", s.lang)
-            put("onlyPower11", s.onlyPower11)
-            put("minBuffies", s.minBuffies)
-            put("needGadget", s.needGadget)
-            put("needStarPower", s.needStarPower)
-            put("needHypercharge", s.needHypercharge)
-            put("showBuild", s.showBuild)
-            put("onlyFavorites", s.onlyFavorites)
-            put("favorites", JSONArray(s.favoriteBrawlerKeys))
-            put("lessComfortable", JSONArray(s.lessComfortableKeys))
-            put("useAccountFamiliarity", s.useAccountFamiliarity)
-            put("compactOverlay", s.compactOverlay)
-            put("overlayFigures", s.overlayFigures)
-            put("overlayMix", s.overlayMix)
-            put("overlayColors", s.overlayColors)
-            put("overlayNames", s.overlayNames)
-            put("pickMessage", s.pickMessage)
-            put("tapThrough", s.tapThrough)
-            put("autoTapThrough", s.autoTapThrough)
-            put("hideInMatch", s.hideInMatch)
-            put("tapFade", s.tapFade)
-            put("glass", s.glass)
-            put("seeThrough", s.seeThrough)
-            put("markGrid", s.markGrid)
-            put("markStyle", s.markStyle.id)
-            put("liveReminder", s.liveReminder)
-            put("reduceMotion", s.reduceMotion)
-            put("autoUpdate", s.autoUpdate)
-            put("overlayStyle", s.overlayStyle.id)
+
+    /** A manual backup never reads account credentials, relay settings, capture data or server limits. */
+    internal suspend fun exportLocalBackup(includeNotes: Boolean): LocalBackup.Data {
+        check(::appContext.isInitialized && !state.value.isLiveActive)
+        val hud = appContext.getSharedPreferences("slengine_hud", Context.MODE_PRIVATE)
+        val appearance = appContext.getSharedPreferences("frost_appearance", Context.MODE_PRIVATE)
+        val safeHud = hud.all.mapNotNull { (key, value) ->
+            val f = value as? Float ?: return@mapNotNull null
+            if (key !in LocalBackup.hudKeys || !f.isFinite()) null
+            else key to if (key in LocalBackup.scales) f.coerceIn(
+                com.slesdrafts.slengine.model.OverlayStyle.MIN_SCALE,
+                com.slesdrafts.slengine.model.OverlayStyle.MAX_SCALE) else f.coerceIn(0f, 1f)
+        }.toMap()
+        val snapshot = state.value
+        val notes = if (includeNotes) FrostMatchNotebook.portable() else null
+        return LocalBackup.Data(snapshot.settings, snapshot.savedDrafts, snapshot.comfortKeys, safeHud,
+            appearance.getBoolean("wallpaper_accent", true), notes)
+    }
+
+    @Volatile internal var restoringLocalBackup = false
+        private set
+
+    /** Only call after presenting validated contents and obtaining explicit replacement approval.
+     * A confirmed restore finishes even if the Settings card is disposed during its I/O. */
+    internal suspend fun restoreLocalBackup(data: LocalBackup.Data, restoreNotes: Boolean): Boolean =
+        withContext(NonCancellable + Dispatchers.Main.immediate) {
+            if (restoringLocalBackup || !::appContext.isInitialized || state.value.isLiveActive) return@withContext false
+            restoringLocalBackup = true
+            try { restoreLocalBackupImpl(data, restoreNotes) } finally { restoringLocalBackup = false }
         }
-        prefs.edit().putString("json", obj.toString()).apply()
+
+    private suspend fun restoreLocalBackupImpl(data: LocalBackup.Data, restoreNotes: Boolean): Boolean {
+        // Parsing/validation is done before any preference is changed. Revalidate typed callers too.
+        val checked = runCatching { LocalBackup.decode(LocalBackup.encode(data)) }.getOrElse { return false }
+        // Drop obsolete asynchronous grading before preferences are changed, without fetching again.
+        startDraftRun()
+        dropEvaluation()
+        val write = LocalBackupPreferences.prepare(appContext, checked)
+        if (!write.apply()) return false
+        if (restoreNotes && checked.notebook != null && !FrostMatchNotebook.restorePortable(checked.notebook)) {
+            write.rollback()
+            return false
+        }
+        archive.reload()
+        manualMyBlueSlot = null
+        lastDraftMapKey = null
+        SlesLang.set(checked.settings.language)
+        accountService.syncFallbackRank(checked.settings.rankBlue)
+        _state.update { it.copy(settings = checked.settings, snapshot = null, pickHistory = emptyList(),
+            savedDrafts = archive.drafts, comfortKeys = archive.comfortKeys, eloEstimate = accountService.lobbyEloEstimate) }
+        return true
+    }
+
+    private fun saveSettings(s: SlengineSettings) {
+        appContext.getSharedPreferences("slengine_settings", Context.MODE_PRIVATE)
+            .edit().putString("json", SettingsJson.encode(s).toString()).apply()
     }
 
     private fun loadSettings(): SlengineSettings {
-        val prefs = appContext.getSharedPreferences("slengine_settings", Context.MODE_PRIVATE)
-        val raw = prefs.getString("json", null) ?: return SlengineSettings(
-            overlayStyle = com.slesdrafts.slengine.model.OverlayStyle.recommendedFor(appContext.resources.configuration.smallestScreenWidthDp)
-        ).withLanguage(SlesLang.deviceLanguage())
-        return try {
-            val o = JSONObject(raw)
-            val favs = mutableListOf<String>()
-            o.optJSONArray("favorites")?.let { arr ->
-                for (i in 0 until arr.length()) favs.add(arr.optString(i))
-            }
-            val lessComfortable = mutableListOf<String>()
-            o.optJSONArray("lessComfortable")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val k = BrawlerCatalog.canonicalKey(arr.optString(i))
-                    if (k.isNotBlank()) lessComfortable.add(k)
-                }
-            }
-            SlengineSettings(
-                // Game data, factors and ranks could be set until 1.1.152. Old values are not read: nobody could change them back.
-                english = o.optBoolean("english", false),
-                lang = o.optString("lang", ""),
-                onlyPower11 = o.optBoolean("onlyPower11", false),
-                // Until 1.1.160 the Buffies only counted together with "Only Power 11".
-                minBuffies = if (o.has("needGadget") || o.optBoolean("onlyPower11", false)) o.optInt("minBuffies", 0).coerceIn(0, 3) else 0,
-                needGadget = o.optBoolean("needGadget", false),
-                needStarPower = o.optBoolean("needStarPower", false),
-                needHypercharge = o.optBoolean("needHypercharge", false),
-                showBuild = o.optBoolean("showBuild", true),
-                onlyFavorites = o.optBoolean("onlyFavorites", false),
-                favoriteBrawlerKeys = favs,
-                lessComfortableKeys = lessComfortable.distinct(),
-                useAccountFamiliarity = o.optBoolean("useAccountFamiliarity", true),
-                compactOverlay = o.optBoolean("compactOverlay", false),
-                overlayFigures = o.optBoolean("overlayFigures", false),
-                overlayMix = o.optBoolean("overlayMix", false),
-                overlayColors = o.optBoolean("overlayColors", false),
-                overlayNames = o.optBoolean("overlayNames", true),
-                pickMessage = o.optBoolean("pickMessage", true),
-                tapThrough = o.optBoolean("tapThrough", true),
-                autoTapThrough = o.optBoolean("autoTapThrough", true),
-                hideInMatch = o.optBoolean("hideInMatch", false),
-                tapFade = o.optInt("tapFade", SlengineSettings.DEFAULT_FADE).coerceIn(SlengineSettings.MIN_FADE, SlengineSettings.MAX_FADE),
-                glass = o.optInt("glass", SlengineSettings.MAX_GLASS).coerceIn(0, SlengineSettings.MAX_GLASS),
-                seeThrough = o.optBoolean("seeThrough", true),
-                markGrid = o.optBoolean("markGrid", true),
-                markStyle = com.slesdrafts.slengine.model.MarkStyle.of(o.optString("markStyle", "")),
-                liveReminder = o.optBoolean("liveReminder", false),
-                reduceMotion = o.optBoolean("reduceMotion", false),
-                autoUpdate = o.optBoolean("autoUpdate", true),
-                overlayStyle = com.slesdrafts.slengine.model.OverlayStyle.of(o.optString("overlayStyle", ""))
-            )
-        } catch (_: Exception) {
-            SlengineSettings()
-        }
+        val raw = appContext.getSharedPreferences("slengine_settings", Context.MODE_PRIVATE).getString("json", null)
+            ?: return SlengineSettings(
+                overlayStyle = com.slesdrafts.slengine.model.OverlayStyle.recommendedFor(appContext.resources.configuration.smallestScreenWidthDp)
+            ).withLanguage(SlesLang.deviceLanguage())
+        return runCatching { SettingsJson.decode(JSONObject(raw)) }.getOrDefault(SlengineSettings())
     }
+
 }
 
 /** A single in-memory result can survive a cancelled move, only for its exact original request. */

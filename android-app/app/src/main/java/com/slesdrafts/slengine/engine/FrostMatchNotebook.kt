@@ -41,6 +41,18 @@ internal object FrostMatchNotebook {
     }
 
     fun note(timeMs: Long) = notebook?.get(timeMs)
+
+    suspend fun portable(): PersonalMatchNotebook.Portable? = withContext(Dispatchers.IO) {
+        lock.withLock { notebook?.portable() }
+    }
+
+    suspend fun restorePortable(data: PersonalMatchNotebook.Portable): Boolean = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val ok = notebook?.restorePortable(data) == true
+            publish(!ok)
+            ok
+        }
+    }
     suspend fun setEnabled(enable: Boolean) = withContext(Dispatchers.IO) {
         lock.withLock { publish(notebook?.setEnabled(enable) != true) }
     }

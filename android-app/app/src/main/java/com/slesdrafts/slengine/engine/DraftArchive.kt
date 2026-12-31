@@ -104,6 +104,13 @@ class DraftArchive(private val prefs: SharedPreferences) {
         prefs.edit().putStringSet("comfort", comfortKeys).apply()
     }
 
+    /** Read the atomically replaced archive after a validated local import. */
+    internal fun reload() {
+        drafts = load()
+        comfortKeys = prefs.getStringSet("comfort", emptySet())?.toSet() ?: emptySet()
+        reopened = null
+    }
+
     private fun save(list: List<SavedDraft>) {
         drafts = list
         prefs.edit().putString("drafts", JSONArray(list.map { it.toJson() }).toString()).apply()

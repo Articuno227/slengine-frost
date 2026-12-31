@@ -10,6 +10,8 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.security.SecureRandom
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** Optional, user-entered results only. It never reads a game frame or contacts a service.
  * Store inside noBackupFilesDir; the salted opaque key links an existing local draft row
@@ -25,6 +27,63 @@ internal class PersonalMatchNotebook(private val root: File) {
             val posterior = (wins + draws * .5 + 4) / (samples + 8.0)
             return (2 * posterior - 1).coerceIn(0.0, 1.0) * samples / (samples + 12.0)
         }
+    }
+
+
+    /** Explicitly selected manual export: opaque row links, no account or player identity. */
+    data class Portable(val saltHex: String, val entries: Map<String, Note>) {
+        fun toJson(): JSONObject = JSONObject().put("salt", saltHex).put("entries",
+            JSONArray(entries.map { (id, note) -> JSONObject().put("id", id).put("brawler", note.brawler)
+                .put("map", note.map).put("outcome", note.outcome.name) }))
+        companion object {
+            fun fromJson(o: JSONObject): Portable {
+                require(o.keys().asSequence().toSet() == setOf("salt", "entries"))
+                val salt = o.getString("salt")
+                require(salt.length == 32 && salt.all { it in '0'..'9' || it in 'a'..'f' })
+                val array = o.getJSONArray("entries")
+                require(array.length() <= MAX)
+                val notes = linkedMapOf<String, Note>()
+                repeat(array.length()) { i ->
+                    val e = array.getJSONObject(i)
+                    require(e.keys().asSequence().toSet() == setOf("id","brawler","map","outcome"))
+                    val id = e.getString("id")
+                    val b = e.getString("brawler")
+                    val map = e.getString("map")
+                    require(id.length == 32 && id.all { it in '0'..'9' || it in 'a'..'f' } && id !in notes)
+                    require(BrawlerCatalog.info(b) != null && map.length in 1..64 &&
+                        map.all { it in 'A'..'Z' || it in '0'..'9' || it == '_' })
+                    notes[id] = Note(b, map, Outcome.valueOf(e.getString("outcome")))
+                }
+                return Portable(salt, notes)
+            }
+        }
+    }
+
+    @Synchronized fun portable(): Portable? = if (!active) null else
+        Portable(salt.joinToString("") { "%02x".format(it.toInt() and 255) }, LinkedHashMap(notes))
+
+    /** Caller has obtained explicit consent for import. Save atomically, retaining old notes on failure. */
+    @Synchronized fun restorePortable(data: Portable): Boolean {
+        val checked = runCatching { Portable.fromJson(data.toJson()) }.getOrNull() ?: return false
+        val oldSalt = salt
+        val wasActive = active
+        salt = checked.saltHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        if (!save(checked.entries)) {
+            salt = oldSalt
+            return false
+        }
+        if (!wasActive && !runCatching {
+            FileOutputStream(marker).use { out -> out.write('1'.code); out.fd.sync() }
+            true
+        }.getOrDefault(false)) {
+            salt = oldSalt
+            remove(marker)
+            remove(file)
+            return false
+        }
+        notes = LinkedHashMap(checked.entries)
+        active = true
+        return true
     }
 
     private val marker = File(root, "frost-notebook-consent")
