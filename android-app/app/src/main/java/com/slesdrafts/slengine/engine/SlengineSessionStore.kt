@@ -13,6 +13,7 @@ import com.slesdrafts.slengine.model.DraftSnapshot
 import com.slesdrafts.slengine.model.MapCatalog
 import com.slesdrafts.slengine.model.OverlayHudState
 import com.slesdrafts.slengine.model.PickHistoryEntry
+import com.slesdrafts.slengine.model.SlengineEvaluation
 import com.slesdrafts.slengine.model.SlengineSettings
 import com.slesdrafts.slengine.model.TeamColor
 import com.slesdrafts.slengine.vision.ArgbFrameBuffer
@@ -53,7 +54,9 @@ object SlengineSessionStore {
     private var lastEvalKey: EvaluationKey? = null
     private var draftRun = 0
     private var lastDraftMapKey: String? = null
-    private var manualMyBlueSlot: Int? = null
+    @Volatile internal var manualMyBlueSlot: Int? = null
+        private set
+    private val ownerMove = PendingOwnerMove()
 
     lateinit var archive: DraftArchive
         private set
@@ -202,6 +205,7 @@ object SlengineSessionStore {
 
     /** No draft, no answer: one still on its way (or its error message) belongs to the draft before. */
     private fun dropEvaluation() {
+        ownerMove.reset()
         clearForecasts()
         evalJob?.cancel()
         lastEvalKey = null
@@ -230,7 +234,7 @@ object SlengineSessionStore {
     }
 
     fun onLiveSnapshot(snapshot: DraftSnapshot, diagnostic: String, resumedAtPicks: Boolean = false,
-                       coming: DraftStateTracker.Coming? = null) {
+                       coming: DraftStateTracker.Coming? = null, ownerMoving: Boolean = false) {
         val effectiveSnap = if (manualMyBlueSlot != null) {
             snapshot.copy(myBlueSlot = manualMyBlueSlot)
         } else snapshot
@@ -280,14 +284,27 @@ object SlengineSessionStore {
             lastDraftMapKey = effectiveSnap.mapKey
         }
 
-        val boardChanged = prev?.changeSignature != effectiveSnap.changeSignature
-        val promotion = if (boardChanged) liveTeams.confirm(effectiveSnap) else null
+        // A candidate row is not a third (generic) request between two known owners.
+        // A manual choice has already taken precedence in effectiveSnap.
+        val deferred = ownerMove.hold(ownerMoving, effectiveSnap, _state.value)
+        val boardChanged = deferred || prev?.changeSignature != effectiveSnap.changeSignature
+        val promotion = if (deferred) {
+            liveTeams.reset()
+            evalJob?.cancel()
+            lastEvalKey = null
+            null
+        } else {
+            val restored = ownerMove.resume(effectiveSnap, _state.value)
+            if (restored != null && !SlesdraftsApp.isBlocked) LiveTeamFlow.Promotion(ready = restored)
+            else if (boardChanged) liveTeams.confirm(effectiveSnap) else null
+        }
         val sameHover = prev?.hoveringBlue == effectiveSnap.hoveringBlue && prev?.hoveringRed == effectiveSnap.hoveringRed
 
         _state.update {
             it.copy(
                 snapshot = effectiveSnap,
                 readingMap = false,
+                isEvaluating = !deferred && it.isEvaluating,
                 evaluation = if (boardChanged) promotion?.ready else it.evaluation,
                 quickTeam = if (boardChanged) promotion?.quick else it.quickTeam?.takeIf { q ->
                     sameHover || q.board.changeSignature == effectiveSnap.changeSignature
@@ -302,6 +319,7 @@ object SlengineSessionStore {
             )
         }
 
+        if (deferred) return
         // Publish the team pick before historical grading.
         triggerEvaluate(effectiveSnap, force = false, promotion = promotion)
         liveTeams.prepare(coming?.draft?.copy(myBlueSlot = effectiveSnap.myBlueSlot), coming?.sure == true)
@@ -353,6 +371,7 @@ object SlengineSessionStore {
     }
 
     fun applyManualDraft(snapshot: DraftSnapshot) {
+        ownerMove.reset()
         clearForecasts()
         val prev = _state.value.snapshot
         if (prev != null && prev.mapKey != snapshot.mapKey) {
@@ -605,6 +624,7 @@ object SlengineSessionStore {
 
     /** A new draft: ratings still being loaded for the old one are dropped. */
     private fun startDraftRun() {
+        ownerMove.reset()
         clearForecasts()
         draftRun++
         gradesInFlight.clear()
@@ -647,6 +667,7 @@ object SlengineSessionStore {
             }
             return
         }
+        if (ownerMove.pending == snapshot) return
         val s = _state.value
         val curSettings = s.settings
         val inputs = AdviceRequestKeys(s).inputsFor(snapshot)
@@ -788,5 +809,35 @@ object SlengineSessionStore {
         } catch (_: Exception) {
             SlengineSettings()
         }
+    }
+}
+
+/** A single in-memory result can survive a cancelled move, only for its exact original request. */
+internal class PendingOwnerMove {
+    var pending: DraftSnapshot? = null
+        private set
+    private var previous: SlengineEvaluation? = null
+
+    fun hold(moving: Boolean, board: DraftSnapshot, state: OverlayHudState): Boolean {
+        if (!moving || board.myBlueSlot != null || board.phase == DraftPhase.FINISHED) return false
+        if (pending == null) {
+            val old = state.snapshot ?: return false
+            if (old.myBlueSlot == null || old.mapKey != board.mapKey) return false
+            previous = state.evaluation?.takeIf { it.requestKey == adviceRequestKey(state, old) }
+        }
+        pending = board
+        return true
+    }
+
+    fun resume(board: DraftSnapshot, state: OverlayHudState): SlengineEvaluation? {
+        if (pending == null) return null
+        val saved = previous
+        reset()
+        return saved?.takeIf { it.requestKey == adviceRequestKey(state, board) }
+    }
+
+    fun reset() {
+        pending = null
+        previous = null
     }
 }

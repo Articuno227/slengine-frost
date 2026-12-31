@@ -820,13 +820,15 @@ class LiveOverlayService : Service() {
                     strips.forEach { if (!it.isRecycled) it.recycle() }
                 }
             })
-        val finalSnap = tracker.forPlayer(snap, slot)
-        val coming = if (snap.phase == DraftPhase.PICK && !player.moving) tracker.coming else null
+        val manual = SlengineSessionStore.manualMyBlueSlot
+        val ownerMoving = player.moving && manual == null
+        val finalSnap = tracker.forPlayer(snap, manual ?: slot)
+        val coming = if (snap.phase == DraftPhase.PICK && !ownerMoving) tracker.coming else null
 
         whileLive {
             val before = SlengineSessionStore.state.value.snapshot
             val entry = SystemClock.elapsedRealtime()
-            SlengineSessionStore.onLiveSnapshot(finalSnap, analysis.diagnosticSummary, resumedAtPicks, coming)
+            SlengineSessionStore.onLiveSnapshot(finalSnap, analysis.diagnosticSummary, resumedAtPicks, coming, ownerMoving)
             noteAccepted(run, before, nowMs, entry)
             if (afterPick || refit) requestGridScan()
         }
