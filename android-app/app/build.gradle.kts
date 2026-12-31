@@ -24,23 +24,12 @@ android {
         }
     }
 
-    signingConfigs {
-        // Old hobby key, public in this repository. It stays only because installed versions know it: signing/sign.sh
-        // adds the secret key (GitHub secret ANDROID_KEY) on top. Never publish an APK with this key alone.
-        create("hobby") {
-            storeFile = file("slengine-hobby.jks")
-            storePassword = "slengine-hobby"
-            keyAlias = "slengine"
-            keyPassword = "slengine-hobby"
-        }
-    }
-
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            signingConfig = signingConfigs.getByName("hobby")
+            // Assemble unsigned; the owner-preview job signs only with the private Frost key.
         }
         debug {
             isMinifyEnabled = false

@@ -9,7 +9,7 @@ import subprocess
 from zipfile import ZipFile
 
 APP_ID = 'io.github.articuno227.draftcue'
-OUTPUT = 'app-release.apk'
+OUTPUT = 'app-release-unsigned.apk'
 RANKED = 'assets/ranked.bin'
 
 

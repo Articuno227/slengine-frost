@@ -188,7 +188,7 @@ jobs:
           export KEY_PASS="${ANDROID_KEY%%:*}"
           printf %s "${ANDROID_KEY#*:}" | base64 -d > "$key"
           echo 'Signed with the configured Android key.' > notes.txt
-          "$signer" sign --ks "$key" --ks-pass env:KEY_PASS --out SlengineFrost.apk android-app/app/build/outputs/apk/release/app-release.apk
+          "$signer" sign --ks "$key" --ks-pass env:KEY_PASS --out SlengineFrost.apk android-app/app/build/outputs/apk/release/app-release-unsigned.apk
           "$signer" verify --verbose --print-certs SlengineFrost.apk
           sha256sum SlengineFrost.apk | tee -a notes.txt
           python3 - <<'PYJSON'
