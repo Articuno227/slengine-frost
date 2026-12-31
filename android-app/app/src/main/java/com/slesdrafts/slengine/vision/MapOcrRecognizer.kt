@@ -63,6 +63,16 @@ class MapOcrRecognizer {
         return best
     }
 
+    /** Single on-device pass over a small non-draft countdown crop. No screenshot persistence. */
+    internal fun recognizeScreenLabels(bitmap: Bitmap): List<String> {
+        val prepared = upscaleIfSmall(bitmap)
+        try {
+            return runOcrSync(prepared)
+        } finally {
+            if (prepared !== bitmap && !prepared.isRecycled) prepared.recycle()
+        }
+    }
+
     fun recognizePlayerSlot(nameBitmaps: List<Bitmap>, targetPlayerName: String): Int? {
         if (nameBitmaps.size != 3) return null
         val targetFull = normalizePlayerText(targetPlayerName)

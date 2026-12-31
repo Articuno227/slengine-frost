@@ -11,8 +11,8 @@ class MatchHidingTest {
     private var restores = 0
 
     /** Apply the same commands to the manual HUD state as the service does. */
-    private fun picture(draft: Boolean, complete: Boolean, t: Long, on: Boolean = true, named: Boolean = true): Action {
-        val action = m.picture(draft, complete, t, on, named, minimized)
+    private fun picture(draft: Boolean, complete: Boolean, t: Long, on: Boolean = true, named: Boolean = true, cue: Boolean = false): Action {
+        val action = m.picture(draft, complete, t, on, named, minimized, cue)
         when (action) {
             Action.MINIMIZE -> { assertFalse(minimized); minimized = true; collapses++ }
             Action.RESTORE -> { assertTrue(minimized); minimized = false; restores++ }
@@ -22,6 +22,32 @@ class MatchHidingTest {
     }
     private fun run(draft: Boolean, complete: Boolean, from: Int, until: Int, on: Boolean = true, named: Boolean = true) {
         for (t in from * 1000L until until * 1000L step 200L) picture(draft, complete, t, on, named)
+    }
+
+    @Test fun countdownImmediatelyMinimizesOnceAfterConfirmedDraft() {
+        run(true, false, 0, 5)
+        run(true, true, 5, 23)
+        assertEquals(Action.MINIMIZE, picture(false, true, 23_000, cue = true))
+        assertEquals(1, collapses)
+        m.manualChanged()
+        minimized = false
+        assertEquals(Action.NONE, picture(false, true, 23_500, cue = true))
+        run(false, true, 24, 60)
+        assertFalse(minimized)
+        assertEquals(1, collapses)
+        run(true, false, 60, 61)
+        run(true, true, 61, 75)
+        assertEquals(Action.MINIMIZE, picture(false, true, 75_000, cue = true))
+    }
+
+    @Test fun countdownNeverCollapsesDuringDraftOrOnIncompleteOrDisabledBoard() {
+        assertEquals(Action.NONE, picture(false, true, 0, cue = true)) // no observed draft
+        run(true, false, 1, 3)
+        assertEquals(Action.NONE, picture(false, false, 3000, cue = true))
+        assertEquals(Action.NONE, picture(true, true, 3500, cue = true)) // still preparation
+        assertEquals(Action.NONE, picture(false, true, 4000, on = false, cue = true))
+        assertEquals(Action.NONE, picture(false, true, 4500, cue = true)) // consumed, option switched on later
+        assertFalse(minimized)
     }
 
     @Test fun hidesInTheMatchAndComesBackWithTheNextDraft() {

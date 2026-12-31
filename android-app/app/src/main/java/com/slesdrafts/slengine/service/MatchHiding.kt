@@ -3,7 +3,7 @@ package com.slesdrafts.slengine.service
 /**
  * One automatic collapse per finished draft. All state lives on the main thread.
  * The service drives the same edge-tab action as a manual minimize, not visibility.
- * Only a verified completed board followed by sustained absence of the draft can fire;
+ * Only a verified completed board followed by the loading countdown or sustained absence can fire;
  * an incomplete draft, a transient missing frame or an open preparation board cannot.
  */
 class MatchHiding {
@@ -26,7 +26,7 @@ class MatchHiding {
      */
     fun picture(
         draft: Boolean, complete: Boolean, nowMs: Long, on: Boolean,
-        named: Boolean = true, minimized: Boolean = autoMinimized,
+        named: Boolean = true, minimized: Boolean = autoMinimized, matchStartCue: Boolean = false,
     ): Action {
         if (autoMinimized && !minimized) autoMinimized = false
         // A single non-draft frame followed by capture silence is not continuous evidence.
@@ -58,7 +58,7 @@ class MatchHiding {
             return Action.NONE
         }
         val since = goneSince ?: nowMs.also { goneSince = it }
-        if (nowMs - since < PREPARE_MS) return Action.NONE
+        if (!matchStartCue && nowMs - since < PREPARE_MS) return Action.NONE
         // Even an already manually minimized HUD consumes this match. It remains
         // manually controlled rather than being automatically expanded or collapsed again.
         consumed = true

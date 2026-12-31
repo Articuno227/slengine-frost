@@ -144,6 +144,8 @@ class LiveOverlayService : Service() {
     private val analyzer = DraftFrameAnalyzer()
     private val tracker = DraftStateTracker()
     private val ocrRecognizer = MapOcrRecognizer()
+    private val matchStartProbe = MatchStartProbe() // used only on the capture worker
+    private var matchStartRun = Long.MIN_VALUE
     private val pace = ReadPace()
     @Volatile private var banScreen = false
     /** The phone is getting hot: read half as often. Null before Android 10 and while Live is off. */
@@ -671,6 +673,10 @@ class LiveOverlayService : Service() {
     private fun whileLive(show: () -> Unit) { mainHandler.post { if (mediaProjection != null) show() } }
 
     private fun processCapturedBitmap(bitmap: Bitmap, width: Int, nowMs: Long, scrolled: Int, scrolledX: Int, epoch: Int, marks: Map<String, NormRect>?, run: Long) {
+        if (matchStartRun != run) {
+            matchStartRun = run
+            matchStartProbe.reset()
+        }
         // This picture may still show the window at its old place.
         if (!seesThrough && nowMs - lastHudMoveMs < 250L) return
         // The capture is already at analysis size (LiveCaptureSize); never scale it down again.
@@ -730,7 +736,8 @@ class LiveOverlayService : Service() {
                     noteAccepted(run, before, nowMs, entry)
                 }
             }
-            updateMatchMinimizer(analysis, nowMs, run)
+            val matchStartCue = readMatchStartCue(nowMs, windows)
+            updateMatchMinimizer(analysis, nowMs, run, matchStartCue)
             if (nonDraftStreak >= 4) publishAreas(null)
             if (nonDraftStreak == 4) lastRead = "" // the next draft is written to the log again, also on the same screen
             if (nonDraftStreak == 4 && SlengineSessionStore.state.value.readingMap) whileLive { SlengineSessionStore.updateLiveStatus("") }
@@ -784,6 +791,7 @@ class LiveOverlayService : Service() {
         val fitted = tracker.suggestionsFit(analysis.isBanPhase)
         val wasFinished = tracker.isFinished
         val update = tracker.updateLive(analysis, mapResult)
+        matchStartProbe.observeDraft(tracker.isFinished)
         updateMatchMinimizer(analysis, nowMs, run)
         val resumedAtPicks = wasFinished && update?.phase == DraftPhase.PICK && update.totalPicks < 5 && tracker.mapNamed
         // Of a still screen no further picture may come: mark as soon as the draft read here is passed on.
@@ -1483,7 +1491,26 @@ class LiveOverlayService : Service() {
     private var automaticMinimize = false
 
     /** Consume verified observations on the main thread, where the HUD is actually controlled. */
-    private fun updateMatchMinimizer(analysis: FrameAnalysisResult, nowMs: Long, run: Long) {
+    /** Called exclusively on non-draft capture frames, once the tracker has processed the final pick. */
+    private fun readMatchStartCue(nowMs: Long, windows: List<NormRect>): Boolean {
+        val enabled = SlengineSessionStore.state.value.settings.hideInMatch
+        if (ownAppInFront || !matchStartProbe.shouldProbe(tracker.isFinished, enabled, nowMs)) return false
+        // Never read text covered by our own window.
+        if (windows.any { it.x < MatchStartCue.RIGHT && it.x + it.width > MatchStartCue.LEFT &&
+                it.y < MatchStartCue.BOTTOM && it.y + it.height > MatchStartCue.TOP }) return false
+        if (!MatchStartCue.looksPossible(frameBuffer.pixels, frameBuffer.width, frameBuffer.height)) return false
+        val crop = frameBuffer.cropBitmap(RectF(MatchStartCue.LEFT, MatchStartCue.TOP,
+            MatchStartCue.RIGHT, MatchStartCue.BOTTOM)) ?: return false
+        val matched = try {
+            MatchStartCue.matches(ocrRecognizer.recognizeScreenLabels(crop))
+        } finally {
+            if (!crop.isRecycled) crop.recycle()
+        }
+        matchStartProbe.attempted(nowMs, matched)
+        return matched
+    }
+
+    private fun updateMatchMinimizer(analysis: FrameAnalysisResult, nowMs: Long, run: Long, matchStartCue: Boolean = false) {
         val complete = tracker.isFinished
         val named = tracker.mapNamed
         val draft = analysis.isDraftScreen
@@ -1495,7 +1522,7 @@ class LiveOverlayService : Service() {
                 return@whileLive
             }
             val on = SlengineSessionStore.state.value.settings.hideInMatch
-            applyMatchAction(matchHiding.picture(draft, complete, nowMs, on, named, v.isMinimized))
+            applyMatchAction(matchHiding.picture(draft, complete, nowMs, on, named, v.isMinimized, matchStartCue))
         }
     }
 
