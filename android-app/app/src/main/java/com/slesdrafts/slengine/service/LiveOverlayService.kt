@@ -144,6 +144,9 @@ class LiveOverlayService : Service() {
     private val analyzer = DraftFrameAnalyzer()
     private val tracker = DraftStateTracker()
     private val ocrRecognizer = MapOcrRecognizer()
+    private val matchOutcomeReader = com.slesdrafts.slengine.engine.MatchOutcomeReader()
+    private var lastResultBoard: com.slesdrafts.slengine.engine.MatchOutcomeAnchor? = null
+    private var resultRun: Long = -1L
     private val matchStartProbe = MatchStartProbe() // used only on the capture worker
     private var matchStartRun = Long.MIN_VALUE
     private val pace = ReadPace()
@@ -695,6 +698,11 @@ class LiveOverlayService : Service() {
         analyzer.setOcclusion(windows)
         val analysisStartedAt = SystemClock.elapsedRealtime()
         val analysis = analyzer.analyze(frameBuffer, lockedPicks, lockedBans, allowBlueReassignment = tracker.isFinished)
+        if (resultRun != run) {
+            resultRun = run
+            matchOutcomeReader.reset()
+            lastResultBoard = null
+        }
         DraftDiagnostics.live.analysis(run, nowMs, analysisStartedAt, SystemClock.elapsedRealtime(),
             analysis.isDraftScreen, analysis.isTransientFlash)
         watch.picture(nowMs, CaptureWatch.isBlack(frameBuffer.pixels, frameBuffer.width, frameBuffer.height, hudNormRects.map {
@@ -738,6 +746,7 @@ class LiveOverlayService : Service() {
             }
             val matchStartCue = readMatchStartCue(nowMs, windows)
             updateMatchMinimizer(analysis, nowMs, run, matchStartCue)
+            readMatchOutcome(nowMs, windows, run, matchStartCue)
             if (nonDraftStreak >= 4) publishAreas(null)
             if (nonDraftStreak == 4) lastRead = "" // the next draft is written to the log again, also on the same screen
             if (nonDraftStreak == 4 && SlengineSessionStore.state.value.readingMap) whileLive { SlengineSessionStore.updateLiveStatus("") }
@@ -791,6 +800,11 @@ class LiveOverlayService : Service() {
         val fitted = tracker.suggestionsFit(analysis.isBanPhase)
         val wasFinished = tracker.isFinished
         val update = tracker.updateLive(analysis, mapResult)
+        val resultEnabled = com.slesdrafts.slengine.engine.FrostMatchNotebook.state.value.outcomeHintsEnabled
+        val resultAnchor = if (resultEnabled && tracker.isFinished) SlengineSessionStore.matchResultAnchor() else null
+        lastResultBoard = resultAnchor
+        matchOutcomeReader.observe(resultEnabled, draft = true, complete = tracker.isFinished,
+            board = resultAnchor, countdown = false, now = nowMs)
         matchStartProbe.observeDraft(tracker.isFinished)
         updateMatchMinimizer(analysis, nowMs, run)
         val resumedAtPicks = wasFinished && update?.phase == DraftPhase.PICK && update.totalPicks < 5 && tracker.mapNamed
@@ -1493,7 +1507,8 @@ class LiveOverlayService : Service() {
     /** Consume verified observations on the main thread, where the HUD is actually controlled. */
     /** Called exclusively on non-draft capture frames, once the tracker has processed the final pick. */
     private fun readMatchStartCue(nowMs: Long, windows: List<NormRect>): Boolean {
-        val enabled = SlengineSessionStore.state.value.settings.hideInMatch
+        val enabled = SlengineSessionStore.state.value.settings.hideInMatch ||
+            com.slesdrafts.slengine.engine.FrostMatchNotebook.state.value.outcomeHintsEnabled
         if (ownAppInFront || !matchStartProbe.shouldProbe(tracker.isFinished, enabled, nowMs)) return false
         // Never read text covered by our own window.
         if (windows.any { it.x < MatchStartCue.RIGHT && it.x + it.width > MatchStartCue.LEFT &&
@@ -1508,6 +1523,47 @@ class LiveOverlayService : Service() {
         }
         matchStartProbe.attempted(nowMs, matched)
         return matched
+    }
+
+    /** Only on opted-in non-draft frames after a recognized countdown.
+     * Two positive title/footer readings are required; screen text and images are never persisted. */
+    private fun readMatchOutcome(nowMs: Long, windows: List<NormRect>, run: Long, countdown: Boolean) {
+        val notebook = com.slesdrafts.slengine.engine.FrostMatchNotebook
+        val enabled = notebook.state.value.outcomeHintsEnabled
+        if (!enabled || ownAppInFront || !tracker.isFinished) {
+            if (!enabled || !tracker.isFinished) { matchOutcomeReader.reset(); lastResultBoard = null }
+            return
+        }
+        val current = SlengineSessionStore.matchResultAnchor()
+        val board = current?.let { fresh ->
+            val prior = lastResultBoard?.takeIf { it.runId == fresh.runId && it.signature == fresh.signature }
+            fresh.copy(ownKey = prior?.ownKey ?: fresh.ownKey)
+        }
+        matchOutcomeReader.observe(enabled, draft = false, complete = true, board = board, countdown = countdown, now = nowMs)
+        if (!matchOutcomeReader.shouldProbe(nowMs, draft = false, complete = true, enabled = enabled)) return
+        val titleRect = RectF(.01f, .0f, .99f, .32f)
+        val footerRect = RectF(.01f, .76f, .99f, 1f)
+        fun covered(rect: RectF): Boolean = windows.any {
+            it.x < rect.right && it.x + it.width > rect.left && it.y < rect.bottom && it.y + it.height > rect.top
+        }
+        if (covered(titleRect) || covered(footerRect) ||
+            !com.slesdrafts.slengine.engine.MatchOutcomeCue.hasHeadlineInk(frameBuffer.pixels, frameBuffer.width, frameBuffer.height)) return
+        fun read(rect: RectF): List<String> {
+            val crop = frameBuffer.cropBitmap(rect) ?: return emptyList()
+            return try { ocrRecognizer.recognizeScreenLabels(crop) }
+            finally { if (!crop.isRecycled) crop.recycle() }
+        }
+        val result = com.slesdrafts.slengine.engine.MatchOutcomeCue.headline(read(titleRect))
+        val finalFooter = result != null && com.slesdrafts.slengine.engine.MatchOutcomeCue.isFinalFooter(read(footerRect))
+        val hint = matchOutcomeReader.accept(nowMs, result, finalFooter) ?: return
+        whileLive {
+            if (run != diagnosticRun || !notebook.state.value.outcomeHintsEnabled) return@whileLive
+            val exact = SlengineSessionStore.state.value.savedDrafts.firstOrNull {
+                it.timeMs == hint.timeMs && it.signature == hint.signature
+            } ?: return@whileLive
+            // No automatic result recording: only a pending, user-confirmable local hint.
+            notebook.offerOutcome(hint, exact)
+        }
     }
 
     private fun updateMatchMinimizer(analysis: FrameAnalysisResult, nowMs: Long, run: Long, matchStartCue: Boolean = false) {

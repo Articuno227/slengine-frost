@@ -18,7 +18,7 @@ internal object MatchOutcomeCue {
     }
 
     fun isFinalFooter(lines: List<String>): Boolean {
-        val words = lines.map(::normalized).toSet()
+        val words = (lines.map(::normalized) + lines.zipWithNext { a, b -> normalized("$a $b") }).toSet()
         return "PLAYAGAIN" in words || "EXIT" in words || "RETURNTOLOBBY" in words ||
             ("CONTINUE" in words && words.any { it == "RANKED" || it.startsWith("RANKPOINTS") })
     }

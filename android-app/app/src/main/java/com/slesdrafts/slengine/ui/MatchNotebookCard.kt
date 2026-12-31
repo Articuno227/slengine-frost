@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.slesdrafts.slengine.engine.FrostMatchNotebook
 import com.slesdrafts.slengine.engine.PersonalMatchNotebook
+import com.slesdrafts.slengine.engine.MatchOutcomeReader
 import com.slesdrafts.slengine.engine.SavedDraft
 import com.slesdrafts.slengine.model.BrawlerCatalog
 import kotlinx.coroutines.launch
@@ -19,11 +20,26 @@ import kotlinx.coroutines.launch
 internal fun MatchNotebookCard(state: FrostMatchNotebook.ViewState) {
     val scope = rememberCoroutineScope()
     var confirm by remember { mutableStateOf(false) }
+    var confirmDetection by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     fun change(on: Boolean) {
         busy = true
         scope.launch { try { FrostMatchNotebook.setEnabled(on) } finally { busy = false } }
     }
+    fun changeDetection(on: Boolean) {
+        busy = true
+        scope.launch { try { FrostMatchNotebook.setOutcomeHintsEnabled(on) } finally { busy = false } }
+    }
+    if (confirmDetection) AlertDialog(
+        onDismissRequest = { confirmDetection = false },
+        title = { Text(t("Matchergebnis erkennen", "Detect match results")) },
+        text = { Text(t(
+            "Mit deiner Einwilligung liest Frost das Endergebnis nach einem erkannten Matchstart nur auf deinem Gerät. Die erkannte Empfehlung wird erst nach deiner Bestätigung gespeichert und kann deine persönlichen Pick-Tipps beeinflussen. Keine Bilder, Spielernamen, Cloud-Übertragung oder automatische Aufzeichnung.",
+            "With your consent, Frost reads the final result after a recognized match start only on your device. The detected result is saved only after you confirm it and may influence your personal pick advice. No images, player names, cloud transfers or automatic recording."
+        )) },
+        confirmButton = { TextButton(onClick = { confirmDetection = false; changeDetection(true) }) { Text(t("Ergebnis-Erkennung erlauben", "Allow result detection")) } },
+        dismissButton = { TextButton(onClick = { confirmDetection = false }) { Text(t("Abbrechen", "Cancel")) } }
+    )
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
         title = { Text(t("Lokales Match-Tagebuch", "Local match notebook")) },
@@ -42,6 +58,14 @@ internal fun MatchNotebookCard(state: FrostMatchNotebook.ViewState) {
             TextButton(enabled = state.ready && !busy, onClick = { confirm = true }) { Text(t("Aktivieren", "Enable")) }
             if (state.failed) TextButton(enabled = !busy, onClick = { change(false) }) { Text(t("Löschen erneut versuchen", "Try erasing again")) }
         } else {
+            Text(t("Matchergebnis erkennen", "Detect match results"), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(t("Vorschlag nach dem Match, erst mit Bestätigung im Verlauf speichern.",
+                "Suggest the result after a match; save it only when confirmed in History."),
+                color = SlesColors.TextSecondary, fontSize = 13.sp)
+            TextButton(enabled = !busy, onClick = {
+                if (state.outcomeHintsEnabled) changeDetection(false) else confirmDetection = true
+            }) { Text(if (state.outcomeHintsEnabled) t("Ergebnis-Erkennung deaktivieren", "Disable result detection")
+                else t("Ergebnis-Erkennung aktivieren", "Enable result detection")) }
             val stats = state.stats
             val count = stats.values.sumOf { it.samples }
             Text(t("$count eigene Ergebnisse", "$count personal results"), color = SlesColors.TextPrimary, fontSize = 14.sp)
@@ -65,16 +89,33 @@ internal fun MatchNotebookCard(state: FrostMatchNotebook.ViewState) {
 }
 
 @Composable
-internal fun MatchNotebookResult(draft: SavedDraft, revision: Int) {
+internal fun MatchNotebookResult(draft: SavedDraft, revision: Int, hint: MatchOutcomeReader.Hint? = null) {
     val existing = remember(draft.timeMs, revision) { FrostMatchNotebook.note(draft.timeMs) }
     var dialog by remember(draft.timeMs) { mutableStateOf(false) }
-    var selected by remember(draft.timeMs, revision) { mutableStateOf(existing?.brawler) }
+    var selected by remember(draft.timeMs, revision) { mutableStateOf(existing?.brawler ?: hint?.ownKey) }
     val scope = rememberCoroutineScope()
     val titles = mapOf(
         PersonalMatchNotebook.Outcome.WIN to t("Sieg", "Win"),
         PersonalMatchNotebook.Outcome.LOSS to t("Niederlage", "Loss"),
         PersonalMatchNotebook.Outcome.DRAW to t("Unentschieden", "Draw")
     )
+    if (hint != null && existing == null) {
+        val own = hint.ownKey?.takeIf { it in draft.blue }
+        Text(t("Erkanntes Ergebnis", "Detected result") + ": " + titles.getValue(hint.outcome),
+            color = SlesColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = {
+                if (own != null) scope.launch { FrostMatchNotebook.record(draft, own, hint.outcome) }
+                else dialog = true
+            }) {
+                Text(if (own != null) t("Bestätigen", "Confirm") + " · " + BrawlerCatalog.displayName(own)
+                    else t("Brawler auswählen", "Choose brawler"))
+            }
+            TextButton(onClick = { scope.launch { FrostMatchNotebook.dismissOutcome(draft.timeMs) } }) {
+                Text(t("Verwerfen", "Dismiss"))
+            }
+        }
+    }
     TextButton(onClick = { dialog = true }) {
         Text(existing?.let { "${BrawlerCatalog.displayName(it.brawler)} · ${titles.getValue(it.outcome)}" }
             ?: t("Eigenes Ergebnis eintragen", "Record my result"))

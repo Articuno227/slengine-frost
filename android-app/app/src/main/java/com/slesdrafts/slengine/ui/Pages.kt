@@ -173,7 +173,7 @@ fun HistoryPage(
                         }, corner = 11.dp, borderColor = SlesColors.Red)
                     }
                 }
-                if (!live && notebook.enabled) MatchNotebookResult(d, notebook.revision)
+                if (notebook.enabled && (!live || notebook.outcomeHints[d.timeMs] != null)) MatchNotebookResult(d, notebook.revision, notebook.outcomeHints[d.timeMs])
             }
         }
     }
