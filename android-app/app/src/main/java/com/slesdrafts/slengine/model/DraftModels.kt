@@ -38,7 +38,9 @@ data class DraftSnapshot(
     val remainingBlueSlot: Int? = null,
     /** Live final preparation: current assignments in physical blue rows. Null entries are unreadable,
      * not historical picks. The chronological bluePicks remain the evaluated/rated roster. */
-    val finalBlueSlots: List<String?>? = null
+    val finalBlueSlots: List<String?>? = null,
+    /** A visible green lock has no verified portrait yet. Do not advise on an incomplete board. */
+    val unresolvedLockedPick: Boolean = false
 ) {
     val totalPicks: Int get() = bluePicks.size + redPicks.size
 
@@ -55,7 +57,7 @@ data class DraftSnapshot(
     /** iOS `DraftModels.swift`: snake order, corrected when one team already has all 3 picks. */
     val currentTurnTeam: TeamColor?
         get() {
-            if (phase == DraftPhase.FINISHED || totalPicks >= 6) return null
+            if (phase == DraftPhase.FINISHED || totalPicks >= 6 || unresolvedLockedPick) return null
             val candidate = pickOrder[totalPicks]
             if (candidate == TeamColor.BLUE && bluePicks.size >= 3 && redPicks.size < 3) return TeamColor.RED
             if (candidate == TeamColor.RED && redPicks.size >= 3 && bluePicks.size < 3) return TeamColor.BLUE
@@ -68,7 +70,7 @@ data class DraftSnapshot(
 
     /** The picks per team fit the fixed 1-2-2-1 order. If not, a pick was not read. */
     val fitsOrder: Boolean
-        get() = totalPicks <= 6 && pickOrder.take(totalPicks).count { it == TeamColor.BLUE } == bluePicks.size
+        get() = !unresolvedLockedPick && totalPicks <= 6 && pickOrder.take(totalPicks).count { it == TeamColor.BLUE } == bluePicks.size
 
     /**
      * iOS d48a607: the draft right before and right after one of its picks, rebuilt from the fixed 1-2-2-1 order.
@@ -144,7 +146,7 @@ data class DraftSnapshot(
             bans.sorted().joinToString(","),
             // No more picks: ownership/assignment changes do not change the server's team evaluation.
             myBlueSlot?.takeIf { phase != DraftPhase.FINISHED }?.toString() ?: ""
-        ).joinToString("|") + (remainingBlueSlot?.let { "|open=$it" } ?: "")
+        ).joinToString("|") + (remainingBlueSlot?.let { "|open=$it" } ?: "") + if (unresolvedLockedPick) "|reading-lock" else ""
 }
 
 /** The website's 8 grades (`lvKlasse`, `NOTE_P`, `LV_NFARBE`). [icon] is an SVG path on a 12x12 grid, [stroked] = line icon. */

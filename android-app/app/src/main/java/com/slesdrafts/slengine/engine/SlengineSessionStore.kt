@@ -635,6 +635,18 @@ object SlengineSessionStore {
 
     private fun triggerEvaluate(snapshot: DraftSnapshot, force: Boolean,
                                 promotion: LiveTeamFlow.Promotion? = null) {
+        if (snapshot.unresolvedLockedPick) {
+            // The game has advanced, but an identity is missing. Cancel obsolete advice;
+            // this frame must never trigger a GET against a fictitious partial board.
+            promotion?.request?.cancel()
+            if (lastEvalKey != null || _state.value.isEvaluating || _state.value.evaluation != null) {
+                lastEvalKey = null
+                evalJob?.cancel()
+                clearForecasts()
+                _state.update { it.copy(evaluation = null, isEvaluating = false, evaluationError = null) }
+            }
+            return
+        }
         val s = _state.value
         val curSettings = s.settings
         val inputs = AdviceRequestKeys(s).inputsFor(snapshot)

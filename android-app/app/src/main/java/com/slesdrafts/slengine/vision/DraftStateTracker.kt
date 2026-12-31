@@ -61,6 +61,7 @@ class DraftStateTracker {
     private var openBoardStreak = 0
     /** Frames in a row a pick was locked in the game but no brawler could be read. */
     private val unreadStreak = IntArray(6)
+    private val unresolvedLocks = BooleanArray(6)
     /** The last pick, seen once with its checkmark. The draft often closes before a second look is possible. */
     private var lastPick: Triple<Int, String, Float>? = null
     /** Place and pictures in a row in which the game still lets choose the pick that finished the draft. */
@@ -186,6 +187,7 @@ class DraftStateTracker {
             emptyBanStreak[i] = 0
             unlockMissCounts[i] = 0
             unreadStreak[i] = 0
+            unresolvedLocks[i] = false
             staleSelection[i] = 0
             otherReads[i] = null
         }
@@ -360,6 +362,15 @@ class DraftStateTracker {
             }
             updateBans(analysis.bans, immediate)
             updatePicks(analysis.picks, immediate)
+            if (!immediate && analysis.picks.size == 6) for (i in 0 until 6) {
+                val r = analysis.picks[i]
+                // A previously verified identity is enough even during a portrait flash.
+                // Preserve an unknown lock under our HUD until a visible frame resolves it.
+                if (slots[i].status == SlotStatus.LOCKED && slots[i].brawlerKey != null)
+                    unresolvedLocks[i] = false
+                else if (!r.isHidden)
+                    unresolvedLocks[i] = r.isLocked && (r.matchedKey == null || unresolvedLocks[i])
+            }
 
             val blueLocked = (0 until 3).count { slots[it].status == SlotStatus.LOCKED && slots[it].brawlerKey != null }
             val redLocked = (3 until 6).count { slots[it].status == SlotStatus.LOCKED && slots[it].brawlerKey != null }
@@ -470,6 +481,7 @@ class DraftStateTracker {
             hoveringBlue = hoveringBlue,
             hoveringRed = hoveringRed,
             finalBlueSlots = if (includeFinalAssignments && phase == DraftPhase.FINISHED) finalAssignments.slots else null,
+            unresolvedLockedPick = includeFinalAssignments && phase == DraftPhase.PICK && unresolvedLocks.any { it },
         ).withOpenSlot()
     }
 

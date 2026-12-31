@@ -318,6 +318,7 @@ class FloatingHudView(
                 tx("Frost-Entwickler kontaktieren", "Contact the Frost maintainer"), false)
         val eng = state.settings.english
         val snap = state.snapshot
+        if (snap?.unresolvedLockedPick == true) return Triple(tx("Lese Pick …", "Reading pick …"), "", true)
         val eval = state.evaluation
         val mapName = snap?.let { MapCatalog.shownName(it.mapKey, it.mapName) }?.takeIf { it.isNotEmpty() }
         val calculating = snap != null && mapName != null && state.evaluationError == null
