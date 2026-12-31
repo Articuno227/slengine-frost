@@ -81,9 +81,32 @@ class DraftStateTracker {
     }
 
     /** In a double pick two teammates select at once: the own place counts, otherwise the last change. */
-    private fun selected(places: IntRange): String? {
-        val open = places.filter { slots[it].status == SlotStatus.HOVERING && slots[it].brawlerKey != null }
-        return (open.firstOrNull { it == mySlot } ?: open.maxByOrNull { selectedAt[it] })?.let { slots[it].brawlerKey }
+    private fun selectedSlot(places: IntRange): Int? {
+        var latest: Int? = null
+        for (i in places) {
+            if (slots[i].status != SlotStatus.HOVERING || slots[i].brawlerKey == null) continue
+            if (i == mySlot) return i
+            if (latest == null || selectedAt[i] > selectedAt[latest]) latest = i
+        }
+        return latest
+    }
+
+    private fun selected(places: IntRange) = selectedSlot(places)?.let { slots[it].brawlerKey }
+
+    /** The numbered rows stay in snake order. A preselection from a later row cannot take the turn. */
+    private fun DraftSnapshot.blueTurnRows(): IntRange {
+        val start = remainingBlueSlot ?: bluePicks.size
+        return if (isDoublePickTurn) start..start + 1 else start..start
+    }
+
+    /** Bind the row verified on *this* picture after update, before reading [coming]. No second vote. */
+    internal fun forPlayer(board: DraftSnapshot, slot: Int?): DraftSnapshot {
+        mySlot = slot?.takeIf { it in 0..2 }
+        val places = if (board.phase == DraftPhase.PICK && board.fitsOrder && board.currentTurnTeam == TeamColor.BLUE)
+            board.blueTurnRows() else 0..2
+        val hover = selected(places)
+        return if (board.myBlueSlot == mySlot && board.hoveringBlue == hover) board
+            else board.copy(myBlueSlot = mySlot, hoveringBlue = hover)
     }
 
     /** What still has to be read in this phase; the window must not cover these places. */
@@ -182,6 +205,7 @@ class DraftStateTracker {
     }
 
     private fun clearSlots() {
+        mySlot = null
         for (i in 0 until 6) {
             slots[i] = SlotState()
             banSlots[i] = SlotState()
@@ -423,19 +447,20 @@ class DraftStateTracker {
             val now = buildSnapshotIfMapReady() ?: return null
             if (!now.fitsOrder) return null
             val team = now.currentTurnTeam ?: return null
-            val places = if (team == TeamColor.BLUE) 0 until 3 else 3 until 6
+            val places = if (team == TeamColor.BLUE) now.blueTurnRows() else 3 until 6
             val made = places.firstNotNullOfOrNull { i ->
                 pickVotes["p$i"]?.lastOrNull()?.takeIf { slots[i].status != SlotStatus.LOCKED }?.let { i to it.key }
             }
             val next = made ?: run {
-                val key = selected(places) ?: return null
-                places.first { slots[it].status == SlotStatus.HOVERING && slots[it].brawlerKey == key } to key
+                // Both players may show the same brawler. Looking the key up again loses the row.
+                val i = selectedSlot(places) ?: return null
+                i to (slots[i].brawlerKey ?: return null)
             }
             if (next.second in now.bluePicks || next.second in now.redPicks || next.second in now.bans) return null
             fun picks(places: IntRange) = places.mapNotNull { if (it == next.first) next.second else slots[it].brawlerKey?.takeIf { _ -> slots[it].status == SlotStatus.LOCKED } }
             val blue = picks(0 until 3)
             val red = picks(3 until 6)
-            return Coming(now.copy(bluePicks = blue, redPicks = red, hoveringBlue = null, hoveringRed = null,
+            return Coming(now.copy(myBlueSlot = mySlot, bluePicks = blue, redPicks = red, hoveringBlue = null, hoveringRed = null,
                 phase = if (blue.size + red.size == 6) DraftPhase.FINISHED else DraftPhase.PICK).withOpenSlot(next.first), made != null)
         }
 
