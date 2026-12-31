@@ -766,7 +766,7 @@ class LiveOverlayService : Service() {
 
         val fitted = tracker.suggestionsFit(analysis.isBanPhase)
         val wasFinished = tracker.isFinished
-        val update = tracker.update(analysis, mapResult)
+        val update = tracker.updateLive(analysis, mapResult)
         val resumedAtPicks = wasFinished && update?.phase == DraftPhase.PICK && update.totalPicks < 5 && tracker.mapNamed
         // Of a still screen no further picture may come: mark as soon as the draft read here is passed on.
         val refit = !fitted && tracker.suggestionsFit(analysis.isBanPhase)
@@ -792,6 +792,8 @@ class LiveOverlayService : Service() {
         if (update != null) unnamedSinceMs = 0L
         val snap = update ?: run {
             player.interrupt()
+            // Retain the last verified board without restarting the draft or evaluating a guessed turn.
+            if (tracker.waitingForOpeningTurn) return
             if (afterPick || refit) markGrid(analysis, nowMs)
             // The player search looks like a draft in single pictures: the window jumped between "waiting" and "draft detected".
             if (unnamedSinceMs == 0L) unnamedSinceMs = nowMs

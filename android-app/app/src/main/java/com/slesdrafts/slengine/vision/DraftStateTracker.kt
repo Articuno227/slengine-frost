@@ -39,6 +39,8 @@ class DraftStateTracker {
     private var firstPickLockedByPick = false
     private var fpCandidate: TeamColor? = null
     private var fpCandidateCount = 0
+    internal var waitingForOpeningTurn = false
+        private set
 
     // 6 pick slots (0..2 = Blue, 3..5 = Red) + score-weighted 4-frame sliding vote history
     private val slots = Array(6) { SlotState() }
@@ -207,6 +209,7 @@ class DraftStateTracker {
     }
 
     private fun clearSlots() {
+        waitingForOpeningTurn = false
         mySlot = null
         for (i in 0 until 6) {
             slots[i] = SlotState()
@@ -223,6 +226,24 @@ class DraftStateTracker {
         finalAssignments.reset()
         lastPick = null
         reopened = null
+    }
+
+    /** Live must not issue a request for the default Blue while the opening order is unknown.
+     * Keep counting votes and bans once per frame, including when no board can be published yet. */
+    internal fun updateLive(analysis: FrameAnalysisResult, mapResult: MapRecognitionResult?): DraftSnapshot? {
+        waitingForOpeningTurn = false
+        val opening = analysis.isPickPhase && analysis.picks.none { it.isLocked }
+        val visible = opening && analysis.picks.size == 6 && analysis.picks.none { it.isHidden } &&
+            analysis.detectedFirstPick != null && analysis.detectedFirstPick == analysis.detectedTurnTeam
+        val frame = if (opening && !visible && analysis.detectedFirstPick != null)
+            analysis.copy(detectedFirstPick = null) else analysis
+        val board = update(frame, mapResult) ?: return null
+        if (!opening || board.phase != DraftPhase.PICK || board.totalPicks != 0 || firstPickConfirmed) return board
+        if (!visible || firstPick != analysis.detectedFirstPick) {
+            waitingForOpeningTurn = true
+            return null
+        }
+        return board
     }
 
     /**
@@ -325,6 +346,13 @@ class DraftStateTracker {
                 firstPick = detectedFP
                 firstPickConfirmed = true
             } else {
+                // On an entirely open board the visible order badge is better than the default
+                // Blue while the initial vote settles. A swap alone never changes first pick.
+                if (!firstPickConfirmed && (phase != DraftPhase.PICK || fpCandidate == null) &&
+                    analysis.isPickPhase && analysis.detectedTurnTeam == detectedFP && !hasLockedPicks() &&
+                    analysis.picks.size == 6 && analysis.picks.none { it.isHidden || it.isLocked }) {
+                    firstPick = detectedFP
+                }
                 if (fpCandidate == detectedFP) {
                     fpCandidateCount++
                 } else {

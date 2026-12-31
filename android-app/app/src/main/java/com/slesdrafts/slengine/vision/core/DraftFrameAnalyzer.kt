@@ -1249,10 +1249,12 @@ class DraftFrameAnalyzer(private val matcher: ReferenceEngine = ReferenceMatcher
             if (r.isWidePhone) "Phone" else "iPad"
         }
 
+        fun badgeVisible(row: Int) = occ.isEmpty() ||
+            hiddenFraction(X(600.0), Y(ZEILE[row] + 135), X(770.0), Y(ZEILE[row] + 210)) == 0.0
         if (isBanPhase) {
             // Build 639: First Pick from blue row digits (1/2 in row 0, 5/6 in row 2).
-            val zb1 = readBanZiffer(frame, ::X, ::Y, ZEILE[0])
-            val zb3 = readBanZiffer(frame, ::X, ::Y, ZEILE[2])
+            val zb1 = if (badgeVisible(0)) readBanZiffer(frame, ::X, ::Y, ZEILE[0]) else null
+            val zb3 = if (badgeVisible(2)) readBanZiffer(frame, ::X, ::Y, ZEILE[2]) else null
             val f1 = zb1?.let { if (it <= 0.2) TeamColor.BLUE else if (it >= 0.35 && it <= 0.7) TeamColor.RED else null }
             val f3 = zb3?.let { if (it >= 0.7) TeamColor.RED else if (it <= 0.55) TeamColor.BLUE else null }
             val erstB = if (f1 != null && f3 != null) (if (f1 == f3) f1 else null) else (f3 ?: f1)
@@ -1269,7 +1271,7 @@ class DraftFrameAnalyzer(private val matcher: ReferenceEngine = ReferenceMatcher
 
         // Pick phase: First Pick via digit 5 vs 6 in the 3rd blue row (`ziffer`).
         val blueRow3Locked = pickReadings.size >= 3 && (pickReadings[2].isLocked || pickReadings[2].isHidden)
-        val digit = if (blueRow3Locked) null else readPickDigit5Or6(frame, ::X, ::Y)
+        val digit = if (blueRow3Locked || !badgeVisible(2)) null else readPickDigit5Or6(frame, ::X, ::Y)
         // Locked = seen now, or known from before and covered by the window. An unknown covered slot makes the
         // count worthless: no First Pick and no turn may be derived from it.
         fun fest(i: Int) = pickReadings[i].isLocked || (pickReadings[i].isHidden && i in lockedPicksBySlot)
@@ -1281,9 +1283,11 @@ class DraftFrameAnalyzer(private val matcher: ReferenceEngine = ReferenceMatcher
         // Android addition: the pick-order badge of the first blue row stays visible in the pick phase
         // ("1" = Blue picks first, "2" = Red). Phones in solo queue often show no badge in row 3 (no 5/6),
         // so this is the fallback before the 5-lock rule.
-        val zb1 = if (digit == null && !pickReadings[0].isHidden) readBanZiffer(frame, ::X, ::Y, ZEILE[0]) else null
+        val zb1 = if ((digit == null || nF == 0) && !pickReadings[0].isHidden && badgeVisible(0))
+            readBanZiffer(frame, ::X, ::Y, ZEILE[0]) else null
         val rowOneFp = zb1?.let { if (it <= 0.2) TeamColor.BLUE else if (it >= 0.35 && it <= 0.7) TeamColor.RED else null }
         val fp: TeamColor? = when {
+            nF == 0 -> openingFirstPick(rowOneFp, digit)
             countKnown && nF == 1 -> if (festA == 1) TeamColor.BLUE else TeamColor.RED
             countKnown && nF == 3 && abs(festA - festB) == 1 -> if (festA > festB) TeamColor.RED else TeamColor.BLUE
             digit != null -> if (digit == 5) TeamColor.BLUE else TeamColor.RED
@@ -1641,6 +1645,16 @@ class DraftFrameAnalyzer(private val matcher: ReferenceEngine = ReferenceMatcher
         private const val REF_H = 1397.0
         private const val REF_ASPECT = 1397.0 / 2000.0
         private const val GRID = 10
+
+        /** Read either end of the order. Conflicting badges can be a transition, never a coin flip. */
+        internal fun openingFirstPick(rowOne: TeamColor?, lastDigit: Int?): TeamColor? {
+            val rowThree = when (lastDigit) {
+                5 -> TeamColor.BLUE
+                6 -> TeamColor.RED
+                else -> return rowOne
+            }
+            return rowThree.takeIf { rowOne == null || rowOne == rowThree }
+        }
 
         private val ZEILE = doubleArrayOf(130.0, 344.0, 557.0)
         private val BLUE_BAN_X = doubleArrayOf(625.0, 613.0, 600.0)
