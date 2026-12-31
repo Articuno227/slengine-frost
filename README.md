@@ -1,37 +1,34 @@
 # Slengine Frost ❄️
 
-**EN** · [UK](docs/readme/README.uk.md) · [DE](docs/readme/README.de.md) · [PL](docs/readme/README.pl.md) · [ES](docs/readme/README.es.md) · [FR](docs/readme/README.fr.md) · [PT](docs/readme/README.pt.md) · [TR](docs/readme/README.tr.md) · [JA](docs/readme/README.ja.md) · [ZH](docs/readme/README.zh.md)
+English · [Українська](README.uk.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
 
-Independent Android fork for ranked drafts in Brawl Stars (Android 8+).
+An independent, unofficial Android fork of [Slengine](https://github.com/Slesta21/slengine-ios) for Brawl Stars ranked drafts.
 
 ## Features
-
-Own and teammate recommendations, team composition advice, the Frost overlay and Material You. Live requires screen capture and overlay permissions; all in-game decisions remain manual.
-
-## Screenshots
-
-<p align="center">
-  <a href="docs/screenshots/live.jpg"><img src="docs/screenshots/live.jpg" width="220" alt="Slengine Frost 1.4 — live"></a>
-  <a href="docs/screenshots/overlay.jpg"><img src="docs/screenshots/overlay.jpg" width="220" alt="Slengine Frost 1.4 — overlay"></a>
-  <a href="docs/screenshots/settings.jpg"><img src="docs/screenshots/settings.jpg" width="220" alt="Slengine Frost 1.4 — settings"></a>
-</p>
-
-*Actual Slengine Frost 1.4 screens with demonstration data.*
+- Early team plans with three brawlers and up to two compatible alternatives per slot; separate suggestions for you and teammates.
+- Compact two-column Frost overlay, Material You controls, moving-card recognition, and recoverable permission setup.
+- Lossless ranked data compression, optimized recognition, and faster CI.
+- Optional manual match notes and aggregate performance measurements: local only, off by default, explicit consent.
 
 ## Status
+**[1.7 — First public release](https://github.com/Articuno227/slengine-frost/releases/tag/android-latest).** 1,011 automated tests passed (4 existing skips); installation/update, overlay and a full draft verified by the maintainer on a real phone.
 
-**1.4:** private test candidate, not final. No public APK yet. Slesta granted written permission to publish on 30 December 2026, subject to his conditions. Publication requires passing tests, owner verification on a real phone (install, update, overlay and full draft) and approval of the exact APK. [CI ✓](https://github.com/Articuno227/slengine-frost/actions/runs/52762248714).
+[Source for 1.7](https://github.com/Articuno227/slengine-frost/tree/android-latest)
 
-## Conditions
+## Preview
+Synthetic demonstration screens from version 1.7 CI, not live matches.
+<p align="center">
+  <img src="docs/screenshots/live.png" width="220" alt="Live demo">
+  <img src="docs/screenshots/overlay.png" width="220" alt="Overlay settings">
+  <img src="docs/screenshots/settings.png" width="220" alt="Overlay behavior">
+</p>
 
-Existing GET API and caching only; no extra polling, bulk or background requests. Stop on 429; pause five minutes on 503. No ads, payments, paid features or donations for advantages. No new tracking or screenshot uploads.
+## Use and privacy
+Android 8+. Live requires screen capture and overlay permissions. Players make decisions manually. Identical successful draft GETs are reused for up to five minutes; profile and recognition caches stay on-device. Manual refresh; no extra polling, screenshot uploads, or automatic match-result recording.
 
-Active drafts still use server GETs. Identical successful responses are reused in memory for up to five minutes (32 entries; not persistent). The saved profile and bundled/cached recognition assets are stored on-device. Manual refresh replaces automatic post-match polling and background data refresh; exact lobby Elo is temporarily unavailable automatically. No automatic refresh loop.
-
-## Credits and support
-
+## Credits
 Unofficial fork of [Slengine by Slesta](https://github.com/Slesta21/slengine-ios). Slengine API by [slesdrafts.com](https://slesdrafts.com).
+Fork owner: **Articuno227** · AI-assisted development: **Dottie and Astra (ChatGPT, by OpenAI)**.
+[License](LICENSE): publication permitted by Slesta in writing, subject to his terms. Report Frost bugs to [our issues](https://github.com/Articuno227/slengine-frost/issues), not Slengine. Unofficial fan project, not endorsed by Supercell.
 
-Slengine Frost is made by **Articuno227**. [Report Frost bugs here](https://github.com/Articuno227/slengine-frost/issues), not to Slengine.
-
-[LICENSE](LICENSE) · AI-assisted development: Dottie (ChatGPT, by OpenAI). Unofficial fan project; not endorsed by Supercell.
+[Development](https://github.com/Articuno227/slengine-frost/blob/android-latest/DEVELOPMENT.md) · [Ranked data](https://github.com/Articuno227/slengine-frost/blob/android-latest/DATA.md) · [Recognition benchmarks](https://github.com/Articuno227/slengine-frost/blob/android-latest/android-app/benchmarks/recognition/README.md)
