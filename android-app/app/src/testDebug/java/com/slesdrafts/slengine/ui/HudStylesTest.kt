@@ -513,7 +513,7 @@ class HudStylesTest {
     @Test fun pip() = all(OverlayStyle.PIP)
     @Test fun strategist() = all(OverlayStyle.STRATEGE)
     @Test fun glass() {
-        for (style in OverlayStyle.entries) for (i in listOf(0, 3)) shot("${style.id}-glas-${states[i].first}", view(style, states[i].second.copy(settings = states[i].second.settings.copy(glass = SlengineSettings.MAX_GLASS))))
+        for (style in OverlayStyle.entries) for (i in listOf(0, 3)) shot("${style.id}-glas-${states[i].first}", view(style, states[i].second.copy(settings = states[i].second.settings.copy(glass = SlengineSettings.MAX_GLASS, tapThrough = false))))
     }
     @Test fun frostGlassUsesOneLayerForShellAndBothExpandedCards() {
         val shell = 0xff07111d.toInt()
@@ -527,7 +527,7 @@ class HudStylesTest {
         assertEquals(0x99102637.toInt(), com.slesdrafts.slengine.service.frostGlassFill(panel, 99))
 
         val waiting = OverlayHudState(isLiveActive = true, readingMap = true, settings = SlengineSettings(
-            english = true, reduceMotion = true, overlayStyle = OverlayStyle.FROST, glass = 0))
+            english = true, reduceMotion = true, overlayStyle = OverlayStyle.FROST, glass = 0, tapThrough = false))
         val v = view(OverlayStyle.FROST, waiting)
         val opaque = windows(v)
         v.updateState(waiting.copy(settings = waiting.settings.copy(glass = maxGlass)))
@@ -553,7 +553,7 @@ class HudStylesTest {
         assertTrue("shell actually drawn", countMatching(shell, 3, 35, 6, 155, 153) > 20)
         assertTrue("left card actually drawn", countMatching(panel, 20, 35, 150, 160, 153) > 100)
         assertTrue("right card actually drawn", countMatching(panel, 176, 35, 306, 160, 153) > 100)
-        assertTrue("caption stays opaque", countMatching(accent, 8, 6, 70, 24, 255) > 5)
+        assertTrue("caption stays opaque", countMatching(accent, 16, 28, 130, 43, 255) > 5)
     }
 
     @Test fun frostGlassDoesNotFadeDarkPortraitPixels() {
@@ -562,7 +562,7 @@ class HudStylesTest {
         val evaluation = com.slesdrafts.slengine.model.SlengineEvaluation(board.mapKey, .5, .8, TeamColor.BLUE, listOf(pick), emptyList())
         val ready = taggedFrostFixture(OverlayHudState(isLiveActive = true, snapshot = board, evaluation = evaluation,
             settings = SlengineSettings(english = true, reduceMotion = true, overlayStyle = OverlayStyle.FROST,
-                glass = 0, overlayFigures = false, overlayColors = false, showBuild = false)))
+                glass = 0, tapThrough = false, overlayFigures = false, overlayColors = false, showBuild = false)))
         val dark = 0xff18131a.toInt()
         val id = "b:CHUCK"
         val old = Pictures.cache.get(id)
