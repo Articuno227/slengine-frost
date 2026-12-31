@@ -17,7 +17,10 @@ class MapNameMatcher(private val render: (String) -> SoftText?) {
 
     fun match(name: SoftText?, modeKey: String?, maps: List<DraftMapInfo> = MapCatalog.maps): Hit? {
         if (name == null || maps.isEmpty()) return null
-        val latin = latin(name, modeKey, maps)
+        // The English-first and multilingual passes revisit the same references.
+        // Cache only this observation's exact scores, never a previous frame or catalog.
+        val latinScores = HashMap<String, Double?>()
+        val latin = latin(name, modeKey, maps, latinScores)
         if (latin?.sure == true) return latin
         val cyrillic = cyrillic(name, modeKey, maps)
         if (cyrillic?.sure == true) return cyrillic
@@ -50,10 +53,11 @@ class MapNameMatcher(private val render: (String) -> SoftText?) {
     }
 
     /** Wrong names came up to 0.90 in English alone, right ones are above 0.93: then the other languages are not needed. */
-    private fun latin(name: SoftText, modeKey: String?, maps: List<DraftMapInfo>): Hit? =
-        latin(name, modeKey, maps, false)?.takeIf { it.sure && it.score > 0.93 } ?: latin(name, modeKey, maps, true)
+    private fun latin(name: SoftText, modeKey: String?, maps: List<DraftMapInfo>, exactScores: MutableMap<String, Double?>): Hit? =
+        latin(name, modeKey, maps, false, exactScores)?.takeIf { it.sure && it.score > 0.93 }
+            ?: latin(name, modeKey, maps, true, exactScores)
 
-    private fun latin(name: SoftText, modeKey: String?, maps: List<DraftMapInfo>, everyLanguage: Boolean): Hit? {
+    private fun latin(name: SoftText, modeKey: String?, maps: List<DraftMapInfo>, everyLanguage: Boolean, exactScores: MutableMap<String, Double?>): Hit? {
         val ofMode = if (modeKey != null) maps.filter { it.modeKey == modeKey } else emptyList()
         var best: DraftMapInfo? = null
         var s1 = -1.0
@@ -62,7 +66,10 @@ class MapNameMatcher(private val render: (String) -> SoftText?) {
         for (m in ofMode.ifEmpty { maps }) {
             // Also the names of the other languages: "Arco duplo" looks more like "Undermine" than like any other English name.
             val s = (listOf(MapCatalog.displayName(m.key, m.name)) + if (everyLanguage) MapCatalog.localNames[m.key].orEmpty() else emptyList())
-                .mapNotNull { t -> refs.getOrPut(t) { render(t) }?.let(name::similarity) }.maxOrNull() ?: continue
+                .mapNotNull { t ->
+                    if (exactScores.containsKey(t)) exactScores[t]
+                    else refs.getOrPut(t) { render(t) }?.let(name::similarity).also { exactScores[t] = it }
+                }.maxOrNull() ?: continue
             scores.add(m to s)
             if (s > s1) { s2 = maxOf(s1, 0.0); s1 = s; best = m } else if (s > s2) s2 = s
         }
