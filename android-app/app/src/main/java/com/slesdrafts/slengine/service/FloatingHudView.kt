@@ -347,7 +347,7 @@ class FloatingHudView(
 
     private val sizeListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
         val st = state.settings.overlayStyle
-        if (key == st.scaleKey) applyScale(p.getFloat(key, st.defaultScale))
+        if (key == st.scaleKey) applyScale(p.getFloat(key, st.initialScale))
     }
 
     override fun onAttachedToWindow() {
@@ -606,7 +606,7 @@ class FloatingHudView(
         motion.ownPick = ownPick()
         if (styleChanged) {
             val st = newState.settings.overlayStyle
-            uiScale = prefs.getFloat(st.scaleKey, st.defaultScale).coerceIn(MIN_SCALE, MAX_SCALE)
+            uiScale = prefs.getFloat(st.scaleKey, st.initialScale).coerceIn(MIN_SCALE, MAX_SCALE)
             laidOut = null
             if (!isMinimized) onStyleChanged()
         }

@@ -38,6 +38,25 @@ class HudFinalAssignmentTest {
             }.build())
     }
 
+    @Test fun frostStartsAtNinetyButPreservesSavedOneHundred() {
+        val view = FloatingHudView(Robolectric.setupActivity(ComponentActivity::class.java),
+            { _, _ -> }, { _, _ -> }, {}, {}, {}, {})
+        val look = OverlayStyle.FROST
+        val state = OverlayHudState(settings = SlengineSettings(overlayStyle = look))
+        view.prefs.edit().remove(look.scaleKey).commit()
+        view.updateState(state)
+        assertEquals(.9f, view.scale, .001f)
+        assertEquals(90, look.percentOf(view.scale))
+        view.setScale(1f)
+        view.updateState(state.copy(settings = state.settings.copy(overlayStyle = OverlayStyle.KLASSISCH)))
+        view.updateState(state)
+        assertEquals(1f, view.scale, .001f)
+        assertEquals(100, look.percentOf(view.scale))
+        // The explicit Reset menu uses initialScale, not the 100% slider reference.
+        view.setScale(look.initialScale)
+        assertEquals(.9f, view.prefs.getFloat(look.scaleKey, 0f), .001f)
+    }
+
     @Test fun sameEvaluatedRosterUpdatesAndHidesPersonalBuildAsAssignmentChanges() {
         val view = FloatingHudView(Robolectric.setupActivity(ComponentActivity::class.java),
             { _, _ -> }, { _, _ -> }, {}, {}, {}, {})

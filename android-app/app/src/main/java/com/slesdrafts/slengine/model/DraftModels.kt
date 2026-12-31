@@ -394,6 +394,8 @@ enum class OverlayStyle(val id: String, val labelDe: String, val labelEn: String
     /** Where the size is stored (`slengine_hud`): every look has its own. */
     val scaleKey get() = if (this == KLASSISCH) "hud_scale" else "hud_scale_$id"
     val defaultScale get() = if (this == KLASSISCH) 0.82f else 1f
+    /** First-use and overlay reset size; the 100% reference and saved sizes remain unchanged. */
+    val initialScale get() = if (this == FROST) 0.9f else defaultScale
 
     companion object {
         const val MIN_SCALE = 0.55f

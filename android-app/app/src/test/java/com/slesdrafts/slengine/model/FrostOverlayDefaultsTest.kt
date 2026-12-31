@@ -21,6 +21,14 @@ class FrostOverlayDefaultsTest {
         assertEquals(fresh.copy(overlayStyle = OverlayStyle.FROST, onlyFavorites = true), reset)
     }
 
+    @Test fun initialFrostScaleIsNinetyPercentWithoutChangingTheScaleReference() {
+        assertEquals(.9f, OverlayStyle.FROST.initialScale, .001f)
+        assertEquals(90, OverlayStyle.FROST.percentOf(OverlayStyle.FROST.initialScale))
+        assertEquals(100, OverlayStyle.FROST.percentOf(1f))
+        for (style in OverlayStyle.entries.filterNot { it == OverlayStyle.FROST })
+            assertEquals(style.defaultScale, style.initialScale, .001f)
+    }
+
     @Test fun retiredOptionsAreDisabledWithoutOverwritingUserChoices() {
         val chosen = SlengineSettings(markGrid = false, glass = 10, seeThrough = false, tapThrough = false, tapFade = 65,
             markStyle = MarkStyle.RANK, hideInMatch = true, markDim = true)

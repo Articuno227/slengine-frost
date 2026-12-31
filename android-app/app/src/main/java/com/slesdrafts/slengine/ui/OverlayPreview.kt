@@ -80,7 +80,7 @@ internal class PreviewView(context: Context, private val turned: Boolean, privat
         val current = live?.copy(settings = previewSettings) ?: example(previewSettings, at)
         val changed = hud.state != current
         if (changed) hud.updateState(current)
-        hud.previewScale(scale ?: hud.prefs.getFloat(style.scaleKey, style.defaultScale))
+        hud.previewScale(scale ?: hud.prefs.getFloat(style.scaleKey, style.initialScale))
         if (changed || style == OverlayStyle.PIP) updateMarks(current)
         invalidate()
         val report = onCovered ?: return

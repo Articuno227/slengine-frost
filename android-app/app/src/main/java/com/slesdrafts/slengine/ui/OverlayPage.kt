@@ -64,7 +64,7 @@ private val MOMENTS = listOf(PreviewScene.Ban, PreviewScene.Next, PreviewScene.R
 fun OverlayPage(settings: SlengineSettings, onUpdate: ((SlengineSettings) -> SlengineSettings) -> Unit) {
     val style = settings.overlayStyle
     val prefs = LocalContext.current.getSharedPreferences("slengine_hud", Context.MODE_PRIVATE)
-    var scale by remember(style) { mutableFloatStateOf(prefs.getFloat(style.scaleKey, style.defaultScale)) }
+    var scale by remember(style) { mutableFloatStateOf(prefs.getFloat(style.scaleKey, style.initialScale)) }
     fun resize(v: Float) { scale = v; prefs.edit().putFloat(style.scaleKey, v).apply() }
     val moves = !settings.reduceMotion && ValueAnimator.areAnimatorsEnabled()
     val scope = rememberCoroutineScope()
@@ -232,7 +232,7 @@ internal fun OverlayBehaviorPage(
     val style = settings.overlayStyle
     val context = LocalContext.current
     val prefs = context.getSharedPreferences("slengine_hud", Context.MODE_PRIVATE)
-    var scale by remember(style) { mutableFloatStateOf(prefs.getFloat(style.scaleKey, style.defaultScale)) }
+    var scale by remember(style) { mutableFloatStateOf(prefs.getFloat(style.scaleKey, style.initialScale)) }
     fun resize(v: Float) { scale = v; prefs.edit().putFloat(style.scaleKey, v).apply() }
     var moment by rememberSaveable { mutableIntStateOf(1) }
     var demo by remember { mutableStateOf<PreviewScene?>(null) }
@@ -305,7 +305,7 @@ internal fun OverlayBehaviorPage(
                             Text(t("Wirklich zurücksetzen?", "Really reset?"), fontSize = 19.sp, fontWeight = FontWeight.Bold)
                             ActionButton(t("Abbrechen", "Cancel"), Modifier.fillMaxWidth()) { sure = false }
                             ActionButton(t("Zurücksetzen", "Reset"), Modifier.fillMaxWidth(), primary = true) {
-                                onUpdate { it.withDefaultOverlay() }; resize(style.defaultScale)
+                                onUpdate { it.withDefaultOverlay() }; resize(style.initialScale)
                                 LiveOverlayService.resetHudPlacement(context, style); demo = null; sure = false
                             }
                         }
