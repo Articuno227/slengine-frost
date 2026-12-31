@@ -6,6 +6,7 @@ import com.slesdrafts.slengine.vision.TestAssets.Fit
 import com.slesdrafts.slengine.vision.core.NormRect
 import com.slesdrafts.slengine.vision.core.RgbaFrame
 import com.slesdrafts.slengine.vision.core.DraftFrameAnalyzer as CoreAnalyzer
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -392,5 +393,46 @@ class DraftRecognitionTest {
         assertEquals(670 to 1488, LiveCaptureSize.fit(1080, 2400))
         assertEquals(1600 to 576, LiveCaptureSize.fit(3200, 1152))
         assertEquals(960 to 720, LiveCaptureSize.fit(2048, 1536))
+    }
+    /** Actual bundled portraits, swapped in memory before preparation; SAM is a readable but
+     * lower-confidence portrait. Two other strong matches constrain the complete same-roster swap.
+     * The sixth enemy lock is seeded because this fixture was captured just before it. */
+    @Test fun realPortraitSwapUpdatesOwnAssignmentAfterTwoFrames() {
+        val frame = TestAssets.liveFrame("phone-pick6-brawlball-pinballdreams-hud.jpg")
+        val a = DraftFrameAnalyzer()
+        a.setOcclusion(listOf(NormRect(1255.0 / 2000, 130.0 / 923, 745.0 / 2000, 420.0 / 923)))
+        val original = a.analyze(frame)
+        val blue = listOf("SURGE", "SAM", "LOU")
+        val red = listOf("BO", "GRIFF", "SPIKE")
+        assertEquals(blue, original.picks.take(3).map { it.matchedKey })
+        val regions = original.areas!!.picks.take(2).map { it[0] }
+        val w = frame.width
+        val h = frame.height
+        val x = (regions[0].x * w).roundToInt()
+        val y1 = (regions[0].y * h).roundToInt()
+        val y2 = (regions[1].y * h).roundToInt()
+        val ww = (regions[0].width * w).roundToInt()
+        val hh = (regions[0].height * h).roundToInt()
+        val px = frame.pixels.copyOf()
+        for (dy in -4 until hh + 4) for (dx in -4 until ww + 4) {
+            val col = x + dx
+            if (col !in 0 until w || y1 + dy !in 0 until h || y2 + dy !in 0 until h) continue
+            frame.pixels[(y1 + dy) * w + col] = px[(y2 + dy) * w + col]
+            frame.pixels[(y2 + dy) * w + col] = px[(y1 + dy) * w + col]
+        }
+        val map = MapRecognitionResult(com.slesdrafts.slengine.model.DraftMapInfo("PINBALLDREAMS", "Pinball Dreams", "BRAWLBALL"), .95, "")
+        val tracker = DraftStateTracker()
+        val seed = FrameAnalysisResult.EMPTY.copy(isDraftScreen = true, isPickPhase = true,
+            detectedFirstPick = TeamColor.BLUE, picks = (blue + red).map { SlotReading(false, true, .1, .2, it, .95f) })
+        repeat(3) { tracker.update(seed, map) }
+        val (picks, bans) = tracker.confirmedExclusions
+        repeat(2) { i ->
+            val reading = a.analyze(frame, picks, bans, allowBlueReassignment = true)
+            assertEquals(listOf("SAM", "SURGE", "LOU"), reading.picks.take(3).map { it.matchedKey })
+            val snap = tracker.update(reading, map)!!.copy(myBlueSlot = 0)
+            assertEquals(blue, snap.bluePicks)
+            assertEquals(if (i == 0) null else "SAM", snap.ownLockedBrawler)
+            assertEquals(i == 0, tracker.finalAssignmentPending)
+        }
     }
 }

@@ -98,6 +98,7 @@ class DraftStateTracker {
         }
 
     val isFinished: Boolean get() = phase == DraftPhase.FINISHED
+    val finalAssignmentPending: Boolean get() = isFinished && finalAssignments.awaitingConfirmation
 
     /** A new draft began and its map was not read yet; until then [currentMapInfo] is the map of the last one. */
     var isMapOutdated = false

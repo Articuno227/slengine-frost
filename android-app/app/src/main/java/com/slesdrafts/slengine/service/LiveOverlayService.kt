@@ -785,7 +785,7 @@ class LiveOverlayService : Service() {
         val waiting = tracker.waitsForSecondLook
         pace.known(update?.let { listOf(it.mapKey, it.phase, it.bluePicks, it.redPicks, it.bans, it.hoveringBlue, it.hoveringRed, it.unresolvedLockedPick) } to waiting, nowMs)
         val coming = if (update?.phase == DraftPhase.PICK) tracker.coming else null
-        pace.pendingLock(update?.phase == DraftPhase.PICK && (waiting.any { it.startsWith("p") } || update.unresolvedLockedPick))
+        pace.pendingLock(update?.phase == DraftPhase.PICK && (waiting.any { it.startsWith("p") } || update.unresolvedLockedPick) || tracker.finalAssignmentPending)
         if (pace.confirming) whileLive {
             // The accepted frame may have been the last picture of a still screen.
             if (pace.confirming && lastFrameMs == nowMs) {

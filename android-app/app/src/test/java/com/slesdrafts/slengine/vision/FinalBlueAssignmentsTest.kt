@@ -46,9 +46,11 @@ class FinalBlueAssignmentsTest {
         assertEquals("SURGE", before.ownLockedBrawler)
         val pending = tracker.update(frame(swapped), null)!!.copy(myBlueSlot = 1)
         assertNull("No stale Surge build while a physical move is being confirmed", pending.ownLockedBrawler)
+        assertTrue(tracker.finalAssignmentPending)
         assertEquals(blue, pending.bluePicks)
         val after = tracker.update(frame(swapped), null)!!.copy(myBlueSlot = 1)
         assertEquals("LOU", after.ownLockedBrawler)
+        assertFalse(tracker.finalAssignmentPending)
         assertEquals(swapped, after.finalBlueSlots)
         assertEquals(swapped, after.shownBluePicks)
         assertEquals(blue, after.bluePicks)
@@ -144,5 +146,20 @@ class FinalBlueAssignmentsTest {
         val snapshot = tracker.update(frame(blue, locked = true), old, immediate = true)!!.copy(myBlueSlot = 0)
         assertNull(snapshot.finalBlueSlots)
         assertEquals("SURGE", snapshot.ownLockedBrawler)
+    }
+    @Test fun twoStrongPortraitsAndOneReadableWeakPortraitConfirmSameRosterOnly() {
+        finished()
+        val swapped = listOf("LOU", "SURGE", "MAX")
+        val weak = frame(swapped).let { r ->
+            r.copy(picks = r.picks.mapIndexed { i, p -> if (i == 0) p.copy(matchScore = .67f) else p })
+        }
+        assertNull(tracker.update(weak, null)!!.copy(myBlueSlot = 0).ownLockedBrawler)
+        assertTrue(tracker.finalAssignmentPending)
+        assertEquals("LOU", tracker.update(weak, null)!!.copy(myBlueSlot = 0).ownLockedBrawler)
+        val tooManyWeak = frame(blue).let { r ->
+            r.copy(picks = r.picks.mapIndexed { i, p -> if (i < 2) p.copy(matchScore = .67f) else p })
+        }
+        repeat(3) { assertNull(tracker.update(tooManyWeak, null)!!.copy(myBlueSlot = 0).ownLockedBrawler) }
+        assertFalse(tracker.finalAssignmentPending)
     }
 }

@@ -56,4 +56,19 @@ class ReadPaceTest {
         assertEquals(900L, p.mapTextMs(true))
         assertEquals(15_000L, p.mapTextMs(false))
     }
+    @Test fun finishSwapGetsOneFastConfirmationWithoutContinuousHighRate() {
+        val p = ReadPace()
+        p.known("finished", 1_000L)
+        assertEquals(600L, p.pictureMs(0, true, false, true, 1_100L))
+        p.pendingLock(true)
+        assertEquals(65L, p.pictureMs(0, true, false, true, 1_100L))
+        assertEquals(65L, p.pictureMs(0, true, true, true, 1_100L))
+        p.pictureTaken()
+        p.pendingLock(true)
+        assertEquals(600L, p.pictureMs(0, true, false, true, 1_200L))
+        p.pendingLock(false)
+        p.pendingLock(true)
+        p.hot = true
+        assertEquals(1200L, p.pictureMs(0, true, false, true, 1_300L))
+    }
 }

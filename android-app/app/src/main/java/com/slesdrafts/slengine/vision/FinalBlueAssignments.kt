@@ -8,6 +8,8 @@ internal class FinalBlueAssignments {
     var slots: List<String?> = UNKNOWN
         private set
     private var pending: List<String>? = null
+    /** One strong, changed permutation needs a second look, not continuous fast capture. */
+    val awaitingConfirmation: Boolean get() = pending != null
     private var prepVerified = false
     private var inPrep = false
 
@@ -31,9 +33,14 @@ internal class FinalBlueAssignments {
             return
         }
         val blue = readings.takeIf { it.size == 6 }?.take(3)
-        val candidate = blue?.mapNotNull { r ->
-            r.matchedKey?.takeIf { !r.isEmpty && !r.isHidden && r.matchScore >= 0.80f }
-        }?.takeIf { it.size == 3 && it.toSet() == lockedBlue.toSet() }
+        // Existing verified roster narrows the candidates. Two strong, distinct
+        // portraits uniquely constrain the third; accept its readable >= .66
+        // match only as part of the complete permutation. Never guess a hidden
+        // or absent portrait, and still require two frames for a change.
+        val candidate = blue?.takeIf { rows -> rows.count { it.matchScore >= 0.80f } >= 2 }
+            ?.mapNotNull { r ->
+                r.matchedKey?.takeIf { !r.isEmpty && !r.isHidden && r.matchScore >= 0.66f }
+            }?.takeIf { it.size == 3 && it.toSet() == lockedBlue.toSet() }
         val preparing = blue == null || readings.any { !it.isLocked && !it.isHidden }
         if (preparing) inPrep = true
         if (candidate == null) {

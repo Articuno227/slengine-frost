@@ -39,8 +39,8 @@ class ReadPace {
             nonDraft >= 80 -> 1_500L
             nonDraft >= 20 -> 850L
             nonDraft > 0 || !mapKnown -> FAST_MS
+            confirming && (!banScreen || finished) -> CONFIRM_MS
             finished && !banScreen -> 600L
-            confirming && !finished && !banScreen -> CONFIRM_MS
             nowMs - changedMs >= QUIET_MS && !finished -> 320L
             else -> FAST_MS
         }
