@@ -19,9 +19,11 @@ import com.slesdrafts.slengine.engine.AdviceRole
 import com.slesdrafts.slengine.engine.AdviceSource
 import com.slesdrafts.slengine.engine.AdviceTiming
 import com.slesdrafts.slengine.engine.AdviceTurn
+import com.slesdrafts.slengine.engine.FinalGamePlan
+import com.slesdrafts.slengine.engine.FinalMatchupOutlook
+import com.slesdrafts.slengine.engine.finalGamePlan
 import com.slesdrafts.slengine.engine.DraftAdvice
 import com.slesdrafts.slengine.engine.NextLocalUnavailable
-import com.slesdrafts.slengine.engine.adviceRequestKey
 import com.slesdrafts.slengine.model.BrawlerRole
 import com.slesdrafts.slengine.model.BrawlerCatalog
 import com.slesdrafts.slengine.model.DraftPhase
@@ -415,14 +417,21 @@ internal class HudStyles(private val hud: FloatingHudView) {
     private var frostCachedState: com.slesdrafts.slengine.model.OverlayHudState? = null
     private var frostCachedAdvice: DraftAdvice? = null
     private var frostCachedTeamRows: List<FrostTeamRow> = emptyList()
-    private var frostCachedFinishedPlan: DraftPlan? = null
+    private var frostFinalState: OverlayHudState? = null
+    private var frostCachedFinishedPlan: FinalGamePlan? = null
+    private fun frostFinishedData(state: OverlayHudState): FinalGamePlan? {
+        if (frostFinalState !== state) {
+            frostFinalState = state
+            frostCachedFinishedPlan = finalGamePlan(state)
+        }
+        return frostCachedFinishedPlan
+    }
     private fun frostAdviceData(): DraftAdvice {
         val current = hud.state
         if (frostCachedState !== current) {
             frostCachedState = current
             frostCachedAdvice = strictAdvice(current)
             frostCachedTeamRows = current.snapshot?.let { frostTeamRows(it, frostCachedAdvice!!) }.orEmpty()
-            frostCachedFinishedPlan = verifiedFinishedPlan()
         }
         return frostCachedAdvice!!
     }
@@ -430,20 +439,6 @@ internal class HudStyles(private val hud: FloatingHudView) {
         BrawlerRole.ANTI_TANK -> tx("Anti-Tank", "Anti-tank")
         BrawlerRole.ASSASSIN -> tx("Assassine", "Assassin")
         else -> tx(role.displayNameDe, role.rawValue)
-    }
-
-    private fun verifiedFinishedPlan(): DraftPlan? {
-        val state = hud.state
-        val board = state.snapshot ?: return null
-        val eval = state.evaluation ?: return null
-        if (board.phase != DraftPhase.FINISHED || eval.mapKey != board.mapKey || !board.fitsOrder) return null
-        if (state.strictLiveAdvice && eval.requestKey != adviceRequestKey(state, board)) return null
-        val blue = board.bluePicks.map(BrawlerCatalog::canonicalKey).toSet()
-        val red = board.redPicks.map(BrawlerCatalog::canonicalKey).toSet()
-        val cells = eval.matchups?.cells.orEmpty()
-        if (cells.isEmpty() || cells.any { BrawlerCatalog.canonicalKey(it.blueKey) !in blue ||
-                BrawlerCatalog.canonicalKey(it.redKey) !in red || !it.points.isFinite() }) return null
-        return hud.plan()
     }
 
     private fun frostRole(row: FrostTeamRow): String = when (row.role) {
@@ -566,9 +561,76 @@ internal class HudStyles(private val hud: FloatingHudView) {
     /** No extra timer or picture request while waiting. The normal Live state drives this layout. */
     private fun drawFrostIdle() {
         box(frostIdleBounds, 12f, frostGlassFill(frostInk, hud.effectiveGlass), frostLine)
-        text("FROST", 12f, 13f, 13f, frostAccent)
-        text(hud.waiting().first, 12f, 32f, 11f, white, room = FROST_IDLE_WIDTH - 56f, face = bold)
+        text(hud.waiting().first, 12f, 24f, 13f, white, room = FROST_IDLE_WIDTH - 56f, face = bold)
         dots(FROST_IDLE_WIDTH - 26f, FROST_IDLE_HEIGHT / 2f)
+    }
+
+    // A single continuous panel replaces the two draft columns once all six picks are locked.
+    private val frostFinalPanel = RectF(8f, 28f, FROST_WIDTH - 8f, FROST_HEIGHT - 2f)
+    private val frostFinalShell = Path().apply {
+        fillType = Path.FillType.EVEN_ODD
+        addRoundRect(frostBounds, 12f, 12f, Path.Direction.CW)
+        addRoundRect(frostFinalPanel, 9f, 9f, Path.Direction.CW)
+    }
+
+    private fun drawFrostFinal(plan: FinalGamePlan?, waiting: Triple<String, String, Boolean>?) {
+        val glass = hud.effectiveGlass.coerceIn(0, SlengineSettings.MAX_GLASS)
+        if (glass == 0) box(frostBounds, 12f, frostInk, frostLine)
+        else {
+            fill.color = frostGlassFill(frostInk, glass)
+            c.drawPath(frostFinalShell, fill)
+            stroke.color = frostLine
+            stroke.strokeWidth = 1f
+            c.drawRoundRect(frostBorderBounds, 12f, 12f, stroke)
+        }
+        box(frostFinalPanel, 9f, frostGlassFill(frostSurface, glass))
+        text(tx("Spielvorbereitung", "Final preparation"), 12f, 14f, 12.5f, frostAccent,
+            room = FROST_WIDTH - 48f, face = bold)
+        dots(FROST_WIDTH - 22f, 14f)
+        if (plan == null) {
+            text(waiting?.first ?: tx("Warte auf Auswertung", "Waiting for evaluation"),
+                16f, 92f, 14f, muted, room = 294f, face = bold)
+            return
+        }
+        val win = plan.winPercent
+        text(tx("Siegchance", "Win chance"), 16f, 39f, 11.5f, muted, room = 78f, face = bold)
+        text(win?.let { "$it%" } ?: "—", 98f, 39f, 16f, frostAccent, room = 46f, face = bold)
+        val headers = listOf(tx("Ziel", "Target"), tx("Meiden", "Avoid"), tx("Hilfe", "Cover"))
+        val centres = floatArrayOf(170f, 227f, 284f)
+        headers.forEachIndexed { i, label ->
+            text(label, centres[i], 39f, 11f, muted, Paint.Align.CENTER, 55f, .8f, bold)
+        }
+        plan.rows.forEachIndexed { i, row ->
+            val cy = 63f + 33f * i
+            val color = if (row.own) frostAccent else muted
+            icon(row.key, RectF(16f, cy - 13f, 42f, cy + 13f), 5f, color, localFallback = true)
+            val status = when (row.outlook) {
+                FinalMatchupOutlook.NEEDS_HELP -> tx("Hilfe nötig", "Needs help") to 0xffffd38c.toInt()
+                FinalMatchupOutlook.FAVORED -> tx("Im Vorteil", "Favored") to 0xffa7e6ba.toInt()
+                FinalMatchupOutlook.NEUTRAL -> null
+            }
+            text(BrawlerCatalog.displayName(row.key), 47f, cy - if (status != null) 10f else 6f, 12.5f, white, room = 90f, low = .78f, face = bold)
+            val role = row.role?.let(::roleLabel).orEmpty()
+            val label = if (row.own) tx("DU", "YOU") + if (role.isNotEmpty()) " · $role" else "" else role
+            text(label, 47f, cy + if (status != null) 1f else 8f, 10.5f, color, room = 90f, low = .74f, face = bold)
+            status?.let { (word, tint) -> text(word, 47f, cy + 12f, 10f, tint, room = 90f, low = .8f, face = bold) }
+            val choices = listOf(row.target, row.avoid, row.cover)
+            val rings = intArrayOf(0xffa7e6ba.toInt(), 0xffffd38c.toInt(), frostAccent)
+            choices.forEachIndexed { j, key ->
+                val x = centres[j]
+                if (key != null) icon(key, RectF(x - 13f, cy - 13f, x + 13f, cy + 13f),
+                    5f, rings[j], localFallback = true)
+                else text("—", x, cy, 12f, muted, Paint.Align.CENTER)
+            }
+            if (i < 2) {
+                fill.color = line
+                c.drawRect(16f, cy + 16f, 310f, cy + 16.5f, fill)
+            }
+        }
+        if (plan.rows.any { it.own } && hud.ownBuild() != null) {
+            text(tx("Dein Build", "Your build"), 16f, 154f, 10.5f, white, room = 80f, face = bold)
+            build(RectF(96f, 146f, 310f, 162f), 15f, words = false)
+        }
     }
 
     private fun frost() {
@@ -576,16 +638,17 @@ internal class HudStyles(private val hud: FloatingHudView) {
         if (frostIdle) return drawFrostIdle()
         notice?.let { return drawNotice(frostBounds, it) }
         val state = hud.state
-        val m = model()
-        val advice = frostAdviceData()
         val reliable = !com.slesdrafts.slengine.engine.SlesdraftsApp.isBlocked &&
             !state.readingMap && !state.mapUnreadable && state.captureProblem == CaptureWatch.Problem.NONE && state.snapshot?.fitsOrder != false
         val waiting = if (!reliable) hud.waiting() else null
+        if (state.snapshot?.phase == DraftPhase.FINISHED)
+            return drawFrostFinal(if (reliable) frostFinishedData(state) else null, waiting)
+        val m = model()
+        val advice = frostAdviceData()
         frostBackground()
-        text("FROST", 12f, 14f, 13f, frostAccent)
         val header = waiting?.first ?: m.title
-        text(header, FROST_WIDTH - 42f, 14f, 12.5f, if (reliable) m.tagColor else muted,
-            Paint.Align.RIGHT, FROST_WIDTH - 108f, .8f, bold)
+        text(header, 12f, 14f, 12.5f, if (reliable) m.tagColor else muted,
+            room = FROST_WIDTH - 48f, low = .8f, face = bold)
         dots(FROST_WIDTH - 22f, 14f)
         c.save()
         c.clipRect(frostAdvice)
@@ -603,24 +666,6 @@ internal class HudStyles(private val hud: FloatingHudView) {
                 if (reason != null) text(reason, 174f, 103f, 11f, muted, room = 136f, face = bold)
                 return
             }
-            if (m.mode == HudModel.Mode.DONE) {
-                text(tx("Siegchance", "Win chance"), 174f, 35f, 11.5f, muted, face = bold)
-                text("${blueOf(m)}%", 174f, 51f, 20f, frostAccent, counts = true)
-                if (eloKnown()) eloGrid(RectF(174f, 61f, 310f, 81f), 10f)
-                val rows = frostCachedFinishedPlan?.rows.orEmpty().take(3)
-                val top = if (eloKnown()) 91f else 68f
-                rows.forEachIndexed { i, row ->
-                    val label = hud.planWord(row.kind) + ": " + BrawlerCatalog.displayName(row.key) +
-                        (row.other?.let { " · " + BrawlerCatalog.displayName(it) } ?: "")
-                    text(label, 174f, top + i * 13f, 11f, planColor(row), room = 136f, face = bold)
-                }
-                hud.ownBuild()?.let { (key, _) ->
-                    text(tx("Dein Build", "Your build") + " · " + BrawlerCatalog.displayName(key), 174f, 137f, 11f, white, room = 136f, face = bold)
-                    build(RectF(174f, 145f, 310f, 162f), 17f, words = false)
-                }
-                return
-            }
-
             val ranking = when {
                 m.mode == HudModel.Mode.BAN -> tx("Ban-Vorschläge", "Ban suggestions")
                 m.enemy -> tx("Gegner-Vorschläge", "Enemy suggestions")

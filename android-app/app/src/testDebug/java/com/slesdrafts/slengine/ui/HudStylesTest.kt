@@ -1307,6 +1307,45 @@ class HudStylesTest {
         )
     }
 
+    @Test fun frostFinalPreparationDrawsThreeRowsAndMatchupsAtNinetyPercent() {
+        val board = draft(3, 3).copy(myBlueSlot = 0, finalBlueSlots = draft(3, 3).bluePicks.reversed())
+        val cells = board.bluePicks.flatMapIndexed { i, b ->
+            board.redPicks.mapIndexed { j, r -> com.slesdrafts.slengine.model.MatchupCell(b, r,
+                if (j == i) 2.0 else if (j == (i + 1) % 3) -2.0 else 0.0) }
+        }
+        val state = taggedFrostFixture(OverlayHudState(isLiveActive = true, snapshot = board,
+            evaluation = com.slesdrafts.slengine.model.SlengineEvaluation(board.mapKey, .61, .8, null, emptyList(), emptyList(),
+                matchups = com.slesdrafts.slengine.model.MatchupSummary(0, 0, 0, cells = cells)),
+            settings = SlengineSettings(english = true, reduceMotion = true, overlayStyle = OverlayStyle.FROST,
+                showBuild = false, overlayFigures = false, overlayColors = false, tapThrough = false, glass = 0)))
+        val keys = board.bluePicks + board.redPicks
+        val palette = keys.mapIndexed { i, k -> k to android.graphics.Color.rgb(30 + 30 * i, 170 - 15 * i, 60 + 20 * i) }.toMap()
+        val old = keys.associateWith { Pictures.cache.get("b:$it") }
+        try {
+            for ((key, color) in palette) Pictures.cache.put("b:$key",
+                Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).also { it.eraseColor(color) })
+            val v = view(OverlayStyle.FROST, state)
+            v.setScale(.9f)
+            assertEquals(90, OverlayStyle.FROST.percentOf(v.scale))
+            val bitmap = windows(v)
+            fun at(x: Float, y: Float) = bitmap.getPixel((bitmap.width * x / 326f).toInt(), (bitmap.height * y / 168f).toInt())
+            val own = board.bluePicks.last()
+            val order = listOf(own) + board.bluePicks.filterNot { it == own }
+            order.forEachIndexed { row, key ->
+                val i = board.bluePicks.indexOf(key)
+                val y = 63f + row * 33f
+                assertEquals(palette.getValue(key), at(29f, y))
+                assertEquals(palette.getValue(board.redPicks[i]), at(170f, y))
+                assertEquals(palette.getValue(board.redPicks[(i + 1) % 3]), at(227f, y))
+                assertEquals(palette.getValue(board.bluePicks[(i + 1) % 3]), at(284f, y))
+            }
+            // The former inter-column seam is now one continuous panel.
+            assertEquals(0xff102637.toInt(), at(163f, 80f))
+        } finally {
+            for ((key, entry) in old) if (entry == null) Pictures.cache.remove("b:$key") else Pictures.cache.put("b:$key", entry)
+        }
+    }
+
     @Test fun frostKeepsRankedSuggestionsVisibleWhenTeamPreviewChanges() {
         assertEquals(OverlayStyle.FROST, OverlayStyle.of("frost"))
         assertEquals(OverlayStyle.FROST, OverlayStyle.recommendedFor(393))
