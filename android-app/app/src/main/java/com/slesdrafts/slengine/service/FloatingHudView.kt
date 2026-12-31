@@ -87,9 +87,18 @@ class FloatingHudView(
     var lockSpot = android.graphics.Rect()
         private set
 
-    private fun placeLock(cx: Float, cy: Float) {
+    private fun placeLock(cx: Float, cy: Float, bounds: android.graphics.Rect? = null) {
         val half = (13f * density).toInt()
-        val spot = android.graphics.Rect(cx.toInt() - half, cy.toInt() - half, cx.toInt() + half, cy.toInt() + half)
+        val spot = if (bounds == null) {
+            android.graphics.Rect(cx.toInt() - half, cy.toInt() - half, cx.toInt() + half, cy.toInt() + half)
+        } else {
+            // The independent touch window keeps its full target size where possible,
+            // but a smaller Frost HUD must not leave any of it above the header.
+            val size = minOf(half * 2, bounds.width(), bounds.height())
+            val left = (cx.toInt() - size / 2).coerceIn(bounds.left, bounds.right - size)
+            val top = (cy.toInt() - size / 2).coerceIn(bounds.top, bounds.bottom - size)
+            android.graphics.Rect(left, top, left + size, top + size)
+        }
         if (locked == wasLocked && (!locked || spot == lockSpot)) return
         wasLocked = locked
         lockSpot = spot
@@ -173,7 +182,7 @@ class FloatingHudView(
         canvas.restore()
         // In the largest of the windows; the look "In game" has no size of its own.
         if (finger != null && !wholeScreen && index == all.indices.maxBy { i -> all[i].let { it.width() * it.height() } }) drawSize(canvas, part.width().toFloat(), part.height().toFloat())
-        if (index == 0) (styles.menuAt ?: ((w / k - 15f) to 15f)).let { placeLock(it.first * k, it.second * k) }
+        if (index == 0) (styles.menuAt ?: ((w / k - 15f) to 15f)).let { placeLock(it.first * k, it.second * k, if (state.settings.overlayStyle == OverlayStyle.FROST) part else null) }
     }
 
     internal fun touchPart(event: MotionEvent, index: Int): Boolean {

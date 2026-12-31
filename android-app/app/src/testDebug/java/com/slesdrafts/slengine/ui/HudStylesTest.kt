@@ -1340,7 +1340,10 @@ class HudStylesTest {
                 assertEquals(palette.getValue(board.bluePicks[(i + 1) % 3]), at(284f, y))
             }
             // The former inter-column seam is now one continuous panel.
-            assertEquals(0xff102637.toInt(), at(163f, 80f))
+            // Sample the clear gap between rows (not the antialiased separator).
+            for (y in listOf(81.5f, 114.5f)) {
+                for (x in listOf(149f, 163f, 177f)) assertEquals("Continuous panel at $x,$y", 0xff102637.toInt(), at(x, y))
+            }
         } finally {
             for ((key, entry) in old) if (entry == null) Pictures.cache.remove("b:$key") else Pictures.cache.put("b:$key", entry)
         }

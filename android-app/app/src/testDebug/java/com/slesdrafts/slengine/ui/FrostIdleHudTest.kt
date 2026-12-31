@@ -185,6 +185,17 @@ class FrostIdleHudTest {
         v.updateState(idle.copy(settings = idle.settings.copy(tapThrough = true)))
         draw(v)
         assertTrue(v.parts().single().contains(v.lockSpot))
+        for (scale in listOf(.6f, .9f, 1.2f)) {
+            v.setScale(scale)
+            v.updateState(idle.copy(readingMap = true, settings = idle.settings.copy(tapThrough = true)))
+            draw(v)
+            assertTrue("Lock inside active HUD at $scale", v.parts().single().contains(v.lockSpot))
+            assertEquals("Retain target width at $scale", 52, v.lockSpot.width())
+            v.updateState(idle.copy(settings = idle.settings.copy(tapThrough = true)))
+            draw(v)
+            assertTrue("Lock inside idle HUD at $scale", v.parts().single().contains(v.lockSpot))
+            assertEquals("Retain target width at $scale", 52, v.lockSpot.width())
+        }
     }
 
     @Test fun restoredMenuLockRemainsActionableInCompactFrost() {
