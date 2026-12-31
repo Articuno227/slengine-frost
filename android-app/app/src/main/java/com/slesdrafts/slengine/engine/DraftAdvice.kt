@@ -45,7 +45,9 @@ internal data class DraftAdvice(
     /** Optional ban trio or replacements for the next blue action. Never enters currentRanked. */
     val localPlan: LocalTeamPlan? = null,
     /** Opponents are unknown; map/team baseline only, never a server ranking or win chance. */
-    val knownAlliesOnly: Boolean = false
+    val knownAlliesOnly: Boolean = false,
+    /** Provisional non-Ranked team plan, deliberately separate from trusted draft advice. */
+    val unseenOpponentsPlan: LocalTeamPlan? = null
 )
 
 /** Compute account/favorites only if a request really applies the owner's filters. Reuse within one state. */
@@ -270,7 +272,7 @@ internal fun classifyDraftAdviceUsing(
     } else null
     val primary = if (target.turn == AdviceTurn.OPPONENT) next else current
     val plan = table?.lineups?.localPlan(state, now, day, target, primary, personal, conditional, ranked?.evaluation)
-    if (plan == null && ranked == null && current == null && next == null && conditional == null) {
+    if (now.myBlueSlot == null && plan == null && ranked == null && current == null && next == null && conditional == null) {
         unseenOpponentsAdvice(state, now, table, day)?.let { return it.copy(turn = target.turn) }
     }
     return DraftAdvice(target.turn, ranked?.evaluation, current, next, ranked?.entries.orEmpty(), personal, conditional, plan)

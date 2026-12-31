@@ -8,13 +8,14 @@ import org.junit.Test
 class UnseenOpponentsPlanTest {
     private val start = DraftSnapshot("GEMFORT","Gem Fort","GEMGRAB",DraftPhase.PICK,
         TeamColor.BLUE,emptyList(),emptyList(),emptyList())
-    private fun state(d: DraftSnapshot) = OverlayHudState(isLiveActive = true, snapshot = d, isEvaluating = true)
+    private fun state(d: DraftSnapshot) = OverlayHudState(isLiveActive = true, strictLiveAdvice = true, snapshot = d, isEvaluating = true)
 
     @Test fun mapSuggestionsAppearWhileWaitingBeforeAnyAlliedPick() {
         val a = classifyDraftAdviceUsing(state(start), planTable(), planDay)
         assertTrue(a.knownAlliesOnly)
-        assertEquals(3, a.localPlan!!.slots.size)
-        assertTrue(a.localPlan.slots.all { it.role == AdviceRole.UNKNOWN && it.blueSlot == null && it.alternatives.size == 2 })
+        assertEquals(3, a.unseenOpponentsPlan!!.slots.size)
+        assertTrue(a.unseenOpponentsPlan.slots.all { it.role == AdviceRole.UNKNOWN && it.blueSlot == null && it.alternatives.size == 2 })
+        assertNull(a.localPlan)
         assertNull(a.currentRanked)
         assertNull(a.current)
         assertTrue(a.rankedEntries.isEmpty())
@@ -26,17 +27,18 @@ class UnseenOpponentsPlanTest {
         assertFalse(board.fitsOrder)
         val a = classifyDraftAdviceUsing(state(board), planTable(), planDay)
         assertTrue(a.knownAlliesOnly)
-        assertEquals(1, a.localPlan!!.slots.size)
-        val slot = a.localPlan.slots.single()
+        assertEquals(1, a.unseenOpponentsPlan!!.slots.size)
+        val slot = a.unseenOpponentsPlan.slots.single()
         assertTrue(slot.primary.key !in board.bluePicks)
         assertEquals(2, slot.alternatives.size)
         assertTrue(slot.alternatives.none { it.key in board.bluePicks })
+        assertNull(a.localPlan)
         assertNull(a.currentRanked)
         assertNull(a.next)
         val full = board.copy(bluePicks = board.bluePicks + "MAX")
         val done = classifyDraftAdviceUsing(state(full), planTable(), planDay)
         assertTrue(done.knownAlliesOnly)
-        assertNull(done.localPlan)
+        assertNull(done.unseenOpponentsPlan)
         assertEquals(full.bluePicks.toSet(), frostTeamRows(full, done).map { it.key }.toSet())
     }
 
@@ -52,8 +54,8 @@ class UnseenOpponentsPlanTest {
     @Test fun expiredOrMissingMapDataNeverFabricatesRecommendations() {
         val expired = classifyDraftAdviceUsing(state(start), planTable(), planDay.plusDays(60))
         assertTrue(expired.knownAlliesOnly)
-        assertNull(expired.localPlan)
+        assertNull(expired.unseenOpponentsPlan)
         val missing = start.copy(mapKey = "MISSING")
-        assertNull(classifyDraftAdviceUsing(state(missing), planTable(), planDay).localPlan)
+        assertNull(classifyDraftAdviceUsing(state(missing), planTable(), planDay).unseenOpponentsPlan)
     }
 }

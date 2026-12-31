@@ -662,7 +662,7 @@ internal class HudStyles(private val hud: FloatingHudView) {
             text(tx("Nur bekannte Verbündete", "Known allies only"), 174f, 87f, 11.5f, muted, room = 136f)
             text(tx("Event-Modifikatoren", "Event modifiers"), 174f, 112f, 11.5f, muted, room = 136f)
             text(tx("nicht berücksichtigt", "not modeled"), 174f, 127f, 11.5f, muted, room = 136f)
-            if (advice.localPlan == null && (state.snapshot?.bluePicks?.size ?: 0) < 3)
+            if (advice.unseenOpponentsPlan == null && (state.snapshot?.bluePicks?.size ?: 0) < 3)
                 text(tx("Keine Kartendaten", "No map data"), 174f, 154f, 12f, muted, room = 136f, face = bold)
             c.restore()
             return

@@ -35,7 +35,7 @@ internal fun frostTeamRows(board: DraftSnapshot, advice: DraftAdvice): List<Fros
 
     val taken = (locked + board.redPicks + board.bans + board.blueBans + board.redBans)
         .map(BrawlerCatalog::canonicalKey).toSet()
-    val plan = advice.localPlan
+    val plan = advice.localPlan ?: advice.unseenOpponentsPlan
     val proposed = if (plan != null && plan.slots.isNotEmpty()) {
         val stage = when (plan.stage) {
             LocalPlanStage.BAN -> FrostTeamStage.BAN

@@ -23,6 +23,6 @@ internal fun unseenOpponentsAdvice(state: OverlayHudState, board: DraftSnapshot,
             List(remaining) { PlanPosition(AdviceRole.UNKNOWN, null) }, ConditionalOwnPool.Unrestricted), today)
         else null
     return DraftAdvice(AdviceTurn.UNKNOWN,
-        localPlan = slots?.let { LocalTeamPlan(LocalPlanStage.CONDITIONAL, it) },
+        unseenOpponentsPlan = slots?.let { LocalTeamPlan(LocalPlanStage.CONDITIONAL, it) },
         knownAlliesOnly = true)
 }
