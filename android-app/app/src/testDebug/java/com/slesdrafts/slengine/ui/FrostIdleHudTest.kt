@@ -211,7 +211,7 @@ class FrostIdleHudTest {
         val transparent = draw(v)
         assertEquals(opaque.width to opaque.height, transparent.width to transparent.height)
         val ink = 0xff07111d.toInt()
-        val accent = 0xff81e5f7.toInt()
+        val captionColor = 0xfffafafa.toInt()
         var background = 0
         var caption = 0
         for (y in 4 until opaque.height - 4) for (x in 4 until opaque.width - 4) {
@@ -219,8 +219,8 @@ class FrostIdleHudTest {
             if (original == ink) {
                 assertTrue(kotlin.math.abs((transparent.getPixel(x, y) ushr 24) - 153) <= 1)
                 background++
-            } else if (original == accent) {
-                assertEquals(accent, transparent.getPixel(x, y))
+            } else if (original == captionColor) {
+                assertEquals(captionColor, transparent.getPixel(x, y))
                 caption++
             }
         }
