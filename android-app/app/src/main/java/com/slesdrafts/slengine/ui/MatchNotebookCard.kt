@@ -28,7 +28,7 @@ internal fun MatchNotebookCard(state: FrostMatchNotebook.ViewState) {
         onDismissRequest = { confirm = false },
         title = { Text(t("Lokales Match-Tagebuch", "Local match notebook")) },
         text = { Text(t(
-            "Trage nach dem Match deinen eigenen Brawler und das Ergebnis freiwillig ein. Bis zu 120 Einträge bleiben nur auf diesem Gerät, ohne Cloud-Sicherung oder Übertragung. Sie sind ein schwaches Signal für deine lokalen Pick-Empfehlungen. Keine automatische Match-Erfassung. Du kannst alles löschen.",
+            "Trage nach dem Match deinen eigenen Brawler und das Ergebnis freiwillig ein. Bis zu 120 Einträge bleiben standardmäßig auf diesem Gerät. Keine automatische Cloud-Sicherung oder Übertragung; manuelle Sicherung ist optional. Sie sind ein schwaches Signal für deine lokalen Pick-Empfehlungen. Keine automatische Match-Erfassung. Du kannst alles löschen.",
             "Voluntarily enter your own brawler and result after the match. Up to 120 entries stay on this device, with no cloud backup or transfer. They are a weak signal for your personal pick recommendations. No automatic match recording. You can erase everything."
         )) },
         confirmButton = { TextButton(onClick = { confirm = false; change(true) }) { Text(t("Einwilligen", "Allow local notebook")) } },

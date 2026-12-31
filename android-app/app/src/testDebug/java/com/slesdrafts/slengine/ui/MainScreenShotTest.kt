@@ -13,6 +13,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -526,6 +528,23 @@ class MainScreenShotTest {
     }
 
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun historyPage() = shot("verlauf", OverlayHudState(snapshot = draft(0, 0, 0), savedDrafts = saved()), "Letzte Drafts", tab = Tab.History)
+    @Test fun localBackupActionsAreUnavailableDuringLive() {
+        SlesLang.set("en")
+        var live by mutableStateOf(false)
+        rule.setContent {
+            SlengineTheme(english = true, lang = "en") {
+                androidx.compose.foundation.layout.Column {
+                    LocalBackupCard(live)
+                }
+            }
+        }
+        rule.onNodeWithText("Create backup").assertIsEnabled()
+        rule.onNodeWithText("Restore backup").assertIsEnabled()
+        rule.runOnIdle { live = true }
+        rule.onNodeWithText("Create backup").assertIsNotEnabled()
+        rule.onNodeWithText("Restore backup").assertIsNotEnabled()
+    }
+
     @Test @Config(qualifiers = "w400dp-h1300dp-xhdpi") fun settingsPage() = shot("einstellungen", OverlayHudState(snapshot = draft(0, 0, 0), account = account), "Einstellungen", tab = Tab.Settings)
     @Test @Config(qualifiers = "w400dp-h860dp-xhdpi") fun mePage() = shot("account", OverlayHudState(snapshot = draft(0, 0, 0), account = account), "Masters", tab = Tab.Me)
     private val pro = account.copy(loadedAtMs = System.currentTimeMillis() - 3 * 3_600_000L, brawlerPowers = listOf("EDGAR", "BROCK", "COLT", "MAX", "MANDY", "POCO").associateWith { 11 }, brawlerTrophies = mapOf("EDGAR" to 900, "BROCK" to 1100, "COLT" to 700, "NITA" to 1300))

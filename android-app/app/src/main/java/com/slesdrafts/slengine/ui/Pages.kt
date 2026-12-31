@@ -469,6 +469,7 @@ fun SettingsPage(
         item("draft-data") {
             ManualDraftDataCard(state.isLiveActive, onRefreshData)
         }
+        item("local-backup") { LocalBackupCard(state.isLiveActive) }
         item("local-performance") { LocalPerformanceCard(state.isLiveActive) }
         item("relay") { RelayCard() }
         item("about") {

@@ -10,6 +10,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -184,6 +185,14 @@ fun SlengineTheme(
         if (supported) context.getSharedPreferences(FROST_APPEARANCE_PREFS, Context.MODE_PRIVATE) else null
     }
     var wallpaper by remember(prefs) { mutableStateOf(prefs?.getBoolean(WALLPAPER_ACCENT, true) ?: false) }
+    DisposableEffect(prefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
+            if (key == WALLPAPER_ACCENT) wallpaper = p.getBoolean(WALLPAPER_ACCENT, true)
+        }
+        prefs?.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs?.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
     // Recomputed only for a configuration/palette preference change, never for draft frames.
     val chrome = remember(context, config, supported, wallpaper) {
         val palette = if (supported && wallpaper && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
