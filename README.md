@@ -14,7 +14,7 @@ An independent, unofficial Android fork of [Slengine](https://github.com/Slesta2
 ## Status
 **[1.8 — Latest public release](https://github.com/Articuno227/slengine-frost/releases/tag/android-latest).** 1,052 automated tests passed (4 existing skips); installation/update, overlay and a full draft verified by the maintainer on a real phone.
 
-**1.9 development preview:** manual backup/restore, faster match-start minimization enabled by default, and optional local result hints with explicit confirmation for personal advice.
+**1.9 development preview:** manual backup/restore, one-time minimization after the match-start countdown disappears (enabled by default), and optional local result hints with explicit confirmation for personal advice.
 
 [Source for 1.8](https://github.com/Articuno227/slengine-frost/tree/c5ac40d4ef4d85ea49e8b5ff222172f05a366212)
 
