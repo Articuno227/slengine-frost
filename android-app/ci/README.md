@@ -43,14 +43,19 @@ The shared Robolectric fetch script validates the pinned SHA-512 of cached and d
 
 ## Owner-preview critical path (next candidate)
 
-The full gate uses six parallel JVM lanes: debug-rest, four exact HUD
-method groups, and the unfiltered release suite. The Gradle filter and the
-report validator share the manifest; a missing assigned method, duplicate,
-new skip or lower-than-baseline total fails verification. A new test remains
-in debug-rest until deliberately assigned. Historical run 52803002255
-measured approximately 309 seconds per balanced HUD group, 316 seconds
-for other debug tests, and 225 seconds for release; these are projections of
-test execution only, not a measured next-candidate wall time.
+Five debug lanes and the unfiltered release lane remain. The common manifest
+allows exact whole-class and exact method selectors; assigned classes own
+their future tests, while all other tests default to debug-rest. The combined
+gate now also requires every known test identity from successful run 52832240764
+(587 debug, 373 release), not just counts. Missing identities, overlap, wrong
+lane, duplicates, new skips and a truncated baseline fail verification.
+
+Measured 1.6 Gradle lane durations were 493/437/310/309/335 seconds for
+the debug jobs. Reassigning expensive complete classes and HUD methods at
+the same runner count projects ~377 seconds for the slowest Gradle lane.
+Full APK time may improve from 9m30s to ~7m34s; actual CI is pending.
+The README demo screenshots move with MainScreenShotTest to debug-hud-a's
+report artifact. They remain separate from the private APK.
 
 The trusted long-lived owner branch may write Gradle's dependency/user-home
 cache; other refs remain read-only. On a real owner-preview request, check-fork

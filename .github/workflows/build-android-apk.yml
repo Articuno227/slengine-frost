@@ -136,6 +136,7 @@ jobs:
           python -m pip install numpy==2.3.5 pyarrow==22.0.0
           python data/test_ranked.py
           python ci/test_verify_release_package.py
+          python ci/test_jvm_shards.py
           python data/ranked.py "$RUNNER_TEMP/sets.parquet"
       - name: Compile and check the fork package
         if: env.FROST_OWNER_PREVIEW != 'true'

@@ -2,7 +2,8 @@
 """Fail closed unless all six JVM lanes returned complete, disjoint reports.
 
 The exact exclusions come from the same manifest Gradle uses. Unlisted debug
-tests remain in debug-rest, even when new tests are added after the manifest.
+tests remain in debug-rest; a selected class owns its new methods too.
+The exact previous successful inventory prevents a new test from masking a missing one.
 The old combined human-readable report is retained as a collection of shard
 reports, rather than overwriting partial classes in merged HTML.
 """
@@ -11,14 +12,15 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
-HUD = "com.slesdrafts.slengine.ui.HudStylesTest"
+IDENT = r"[A-Za-z_][A-Za-z0-9_]*"
+QUALIFIED = rf"{IDENT}(?:\.{IDENT})+"
 GROUPS = ("debug-hud-a", "debug-hud-b", "debug-hud-c", "debug-hud-d")
 SHARDS = ("debug-rest", *GROUPS, "release")
 PREFIX = "Slengine-Android-Tests-"
-# Last verified full test counts (run 52803002255). Lower counts require a deliberate
+# Last verified full test counts (run 52832240764). Lower counts require a deliberate
 # change to this verification policy, rather than accidentally skipping a class.
-MIN_DEBUG = 555
-MIN_RELEASE = 344
+MIN_DEBUG = 587
+MIN_RELEASE = 373
 # Existing optional desktop/video fixtures; no newly ignored test is accepted.
 IGNORED = {
     ("com.slesdrafts.slengine.vision.CyrillicMapTest", "theIPhoneHasTheSameNames"),
@@ -32,23 +34,54 @@ def need(condition, message):
 
 
 def load_plan(path):
-    plan = {g: set() for g in GROUPS}
-    seen = set()
+    classes, methods = {}, {}
     for line in path.read_text().splitlines():
         line = line.split("#", 1)[0].strip()
         if not line:
             continue
         parts = line.split()
-        need(len(parts) == 2 and parts[0] in GROUPS
-             and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", parts[1]),
+        need(len(parts) == 3 and parts[0] in GROUPS
+             and parts[1] in ("class", "method") and re.fullmatch(QUALIFIED, parts[2]),
              f"Invalid JVM shard manifest entry: {line}")
-        group, method = parts
-        key = HUD, method
-        need(key not in seen, f"Duplicate method in shard manifest: {key}")
-        seen.add(key)
-        plan[group].add(key)
-    need(all(plan.values()), "Empty HUD shard in manifest")
-    return plan
+        group, kind, selector = parts
+        if kind == "class":
+            need(selector not in classes, f"Duplicate class: {selector}")
+            classes[selector] = group
+        else:
+            cls, method = selector.rsplit(".", 1)
+            need(re.fullmatch(QUALIFIED, cls) and re.fullmatch(IDENT, method),
+                 f"Invalid method selector: {selector}")
+            key = cls, method
+            need(key not in methods, f"Duplicate method: {selector}")
+            methods[key] = group
+    need(not (classes.keys() & {cls for cls, _ in methods}), "Class and method selector overlap")
+    need(set(classes.values()) | set(methods.values()) == set(GROUPS), "Empty debug shard")
+    return classes, methods
+
+
+def load_baseline(path):
+    debug, release = set(), set()
+    for line in path.read_text().splitlines():
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        parts = line.split()
+        need(len(parts) == 3 and parts[0] in ("debug", "both")
+             and re.fullmatch(QUALIFIED, parts[1]) and re.fullmatch(IDENT, parts[2]),
+             f"Invalid JVM baseline entry: {line}")
+        mode, cls, method = parts
+        key = cls, method
+        need(key not in debug, f"Duplicate baseline test: {key}")
+        debug.add(key)
+        if mode == "both":
+            release.add(key)
+    need(len(debug) >= MIN_DEBUG and len(release) >= MIN_RELEASE, "Truncated baseline")
+    return debug, release
+
+
+def expected_group(key, plan):
+    classes, methods = plan
+    return classes.get(key[0]) or methods.get(key) or "debug-rest"
 
 
 def read_shard(artifact_dir, shard):
@@ -78,23 +111,24 @@ def read_shard(artifact_dir, shard):
     return tests
 
 
-def verify(artifact_dir, plan):
+def verify(artifact_dir, plan, baseline):
     all_reports = {s: read_shard(artifact_dir, s) for s in SHARDS}
-    assigned = set().union(*(plan[group] for group in GROUPS))
-    for group in GROUPS:
-        report = all_reports[group]
-        need(set(report) == plan[group],
-             f"Incorrect coverage in {group}: missing={plan[group]-set(report)}, unexpected={set(report)-plan[group]}")
-        need(not any(report.values()), f"Skipped HUD test in {group}")
-    need(not (set(all_reports["debug-rest"]) & assigned), "HUD shard ran twice in debug-rest")
+    classes, methods = plan
     debug = {}
     for shard in SHARDS[:-1]:
         report = all_reports[shard]
         need(not (debug.keys() & report.keys()), f"Duplicate debug test in {shard}")
+        wrong = {key for key in report if expected_group(key, plan) != shard}
+        need(not wrong, f"Incorrect coverage in {shard}: {wrong}")
         debug.update(report)
+    need(methods.keys() <= debug.keys(), f"Missing assigned methods: {methods.keys()-debug.keys()}")
+    need(classes.keys() <= {key[0] for key in debug}, "Missing assigned class")
     release = all_reports["release"]
     need(len(debug) >= MIN_DEBUG and len(release) >= MIN_RELEASE,
          f"Unexpectedly low test count: debug={len(debug)}, release={len(release)}")
+    old_debug, old_release = baseline
+    need(old_debug <= debug.keys(), f"Known debug tests missing: {old_debug-debug.keys()}")
+    need(old_release <= release.keys(), f"Known release tests missing: {old_release-release.keys()}")
     need(release.keys() <= debug.keys(),
          f"Release tests missing from debug: {release.keys()-debug.keys()}")
     need({k for k,v in debug.items() if v} == IGNORED, "Changed debug ignored-test set")
@@ -109,6 +143,7 @@ if __name__ == "__main__":
     if len(sys.argv) != 2:
         raise SystemExit("Usage: check-jvm-shards.py <downloaded-artifact-directory>")
     try:
-        verify(Path(sys.argv[1]), load_plan(Path(__file__).with_name("jvm-shards.txt")))
+        verify(Path(sys.argv[1]), load_plan(Path(__file__).with_name("jvm-shards.txt")),
+               load_baseline(Path(__file__).with_name("jvm-baseline.txt")))
     except (ValueError, OSError, ET.ParseError) as exc:
         raise SystemExit(f"JVM shard verification failed: {exc}") from exc

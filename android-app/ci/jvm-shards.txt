@@ -1,68 +1,58 @@
-# Exact historical HudStylesTest methods, CI run 52803002255.
-# Four LPT-balanced groups (~309s each on the historical run); all new tests stay in debug-rest.
-# debug-hud-a: historical total 309.109s
-debug-hud-a quickSelection
-debug-hud-a figuresAndNames
-debug-hud-a chaosBroadcast
-debug-hud-a chaosStrategist
-debug-hud-a chaosDock
-debug-hud-a glass
-debug-hud-a chaosInGame
-debug-hud-a chaosPip
-debug-hud-a inGame
-debug-hud-a sideRail
-debug-hud-a gridMarks
-debug-hud-a frostGlassUsesOneLayerForShellAndBothExpandedCards
-debug-hud-a pipFollowsOnlyTheFirstVisibleRecommendation
-debug-hud-a frostKeepsChuckOwnedAndDoesNotInventTeammateForSingleChoice
-debug-hud-a frostUpdatesCurrentRankingImmediately
-# debug-hud-b: historical total 308.988s
-debug-hud-b everyChangeEndsCleanF
-debug-hud-b everyChangeEndsCleanB
-debug-hud-b chaosClassic
-debug-hud-b chaosCards
-debug-hud-b languages
-debug-hud-b ownFilter
-debug-hud-b cards
-debug-hud-b departure
-debug-hud-b island
-debug-hud-b dock
-debug-hud-b readyPickKeepsItsPlaceDuringGrade
-debug-hud-b frostGlassDoesNotFadeDarkPortraitPixels
-debug-hud-b size
-debug-hud-b immediateTeamCardReplacesAndRestoresOrdinaryHud
-debug-hud-b interruptDepartureAndKeepTheOriginalWindows
-debug-hud-b pipPreviewFindsAndReleases
-debug-hud-b sizeAndMenu
-debug-hud-b teamExampleUsesTheActualPreviewRenderer
-# debug-hud-c: historical total 308.978s
-debug-hud-c everyChangeEndsCleanD
-debug-hud-c everyChangeEndsCleanA
-debug-hud-c tapThrough
-debug-hud-c eloOfTheSet
-debug-hud-c resultGrows
-debug-hud-c provisionalTeamTipIsVisibleInEveryOverlayStyle
-debug-hud-c marksLoseNobody
-debug-hud-c strategist
-debug-hud-c confirmedTeammateTipIsVisibleInEveryOverlayStyle
-debug-hud-c inGameOnTablet
-debug-hud-c frostDisplaysEachActualRankingReasonWithoutBorrowing
-debug-hud-c compactFrostDrawsAllThreeRankedPortraitsAtOwnUnclippedRows
-debug-hud-c floatingMenuRestoresLockAndKeepsStyleAndMinimize
-debug-hud-c pipSearchWithDefaultGridMarksEndsAtRest
-debug-hud-c pipReleasesTheCordBeforeTheOldBorderFades
-debug-hud-c gridScoreMatchesTheHud
-# debug-hud-d: historical total 309.042s
-debug-hud-d everyChangeEndsCleanE
-debug-hud-d everyChangeEndsCleanC
-debug-hud-d build
-debug-hud-d blends
-debug-hud-d chaosRail
-debug-hud-d chaosIsland
-debug-hud-d ownPickClicksIntoPlace
-debug-hud-d broadcast
-debug-hud-d pip
-debug-hud-d inGameLeavesThePlacesFree
-debug-hud-d pipCordUsesStationaryNonTouchableWindows
-debug-hud-d frostKeepsRankedSuggestionsVisibleWhenTeamPreviewChanges
-debug-hud-d frostKeepsPersonalRankingAndConfirmedDoublePickCardSeparate
+# Measured 1.6 candidate, run 52832240764. Exact class or method selectors.
+# All other tests run in debug-rest; release is never filtered.
+debug-hud-a class com.slesdrafts.slengine.ui.MainScreenShotTest
+debug-hud-a class com.slesdrafts.slengine.ui.PreviewSizeTest
+debug-hud-a class com.slesdrafts.slengine.vision.DraftRecognitionTest
+debug-hud-a method com.slesdrafts.slengine.ui.HudStylesTest.chaosCards
+debug-hud-a method com.slesdrafts.slengine.ui.HudStylesTest.chaosDock
+debug-hud-a method com.slesdrafts.slengine.ui.HudStylesTest.chaosPip
+debug-hud-a method com.slesdrafts.slengine.ui.HudStylesTest.confirmedTeammateTipIsVisibleInEveryOverlayStyle
+debug-hud-a method com.slesdrafts.slengine.ui.HudStylesTest.everyChangeEndsCleanE
+debug-hud-a method com.slesdrafts.slengine.ui.HudStylesTest.floatingMenuRestoresLockAndKeepsStyleAndMinimize
+debug-hud-a method com.slesdrafts.slengine.ui.HudStylesTest.frostKeepsPersonalRankingAndConfirmedDoublePickCardSeparate
+debug-hud-a method com.slesdrafts.slengine.ui.HudStylesTest.gridMarks
+debug-hud-a method com.slesdrafts.slengine.ui.HudStylesTest.inGame
+debug-hud-a method com.slesdrafts.slengine.ui.HudStylesTest.tapThrough
+debug-hud-b class com.slesdrafts.slengine.vision.CoveredPlacesTest
+debug-hud-b class com.slesdrafts.slengine.vision.CyrillicMapTest
+debug-hud-b method com.slesdrafts.slengine.ui.HudStylesTest.chaosIsland
+debug-hud-b method com.slesdrafts.slengine.ui.HudStylesTest.eloOfTheSet
+debug-hud-b method com.slesdrafts.slengine.ui.HudStylesTest.everyChangeEndsCleanB
+debug-hud-b method com.slesdrafts.slengine.ui.HudStylesTest.everyChangeEndsCleanC
+debug-hud-b method com.slesdrafts.slengine.ui.HudStylesTest.immediateTeamCardReplacesAndRestoresOrdinaryHud
+debug-hud-b method com.slesdrafts.slengine.ui.HudStylesTest.languages
+debug-hud-b method com.slesdrafts.slengine.ui.HudStylesTest.marksLoseNobody
+debug-hud-b method com.slesdrafts.slengine.ui.HudStylesTest.ownFilter
+debug-hud-b method com.slesdrafts.slengine.ui.HudStylesTest.pipSearchWithDefaultGridMarksEndsAtRest
+debug-hud-b method com.slesdrafts.slengine.ui.HudStylesTest.readyPickKeepsItsPlaceDuringGrade
+debug-hud-b method com.slesdrafts.slengine.ui.HudStylesTest.sizeAndMenu
+debug-hud-b method com.slesdrafts.slengine.ui.HudStylesTest.strategist
+debug-hud-c method com.slesdrafts.slengine.ui.HudStylesTest.chaosBroadcast
+debug-hud-c method com.slesdrafts.slengine.ui.HudStylesTest.chaosInGame
+debug-hud-c method com.slesdrafts.slengine.ui.HudStylesTest.chaosStrategist
+debug-hud-c method com.slesdrafts.slengine.ui.HudStylesTest.compactFrostDrawsAllThreeRankedPortraitsAtOwnUnclippedRows
+debug-hud-c method com.slesdrafts.slengine.ui.HudStylesTest.everyChangeEndsCleanA
+debug-hud-c method com.slesdrafts.slengine.ui.HudStylesTest.everyChangeEndsCleanF
+debug-hud-c method com.slesdrafts.slengine.ui.HudStylesTest.figuresAndNames
+debug-hud-c method com.slesdrafts.slengine.ui.HudStylesTest.frostUpdatesCurrentRankingImmediately
+debug-hud-c method com.slesdrafts.slengine.ui.HudStylesTest.glass
+debug-hud-c method com.slesdrafts.slengine.ui.HudStylesTest.ownPickClicksIntoPlace
+debug-hud-c method com.slesdrafts.slengine.ui.HudStylesTest.pipCordUsesStationaryNonTouchableWindows
+debug-hud-c method com.slesdrafts.slengine.ui.HudStylesTest.pipFollowsOnlyTheFirstVisibleRecommendation
+debug-hud-c method com.slesdrafts.slengine.ui.HudStylesTest.resultGrows
+debug-hud-c method com.slesdrafts.slengine.ui.HudStylesTest.sideRail
+debug-hud-c method com.slesdrafts.slengine.ui.HudStylesTest.teamExampleUsesTheActualPreviewRenderer
+debug-hud-d class com.slesdrafts.slengine.vision.DraftPlaceTest
+debug-hud-d class com.slesdrafts.slengine.vision.PictureNameTest
+debug-hud-d method com.slesdrafts.slengine.ui.HudStylesTest.build
+debug-hud-d method com.slesdrafts.slengine.ui.HudStylesTest.cards
+debug-hud-d method com.slesdrafts.slengine.ui.HudStylesTest.chaosRail
+debug-hud-d method com.slesdrafts.slengine.ui.HudStylesTest.frostDisplaysEachActualRankingReasonWithoutBorrowing
+debug-hud-d method com.slesdrafts.slengine.ui.HudStylesTest.frostGlassUsesOneLayerForShellAndBothExpandedCards
+debug-hud-d method com.slesdrafts.slengine.ui.HudStylesTest.frostKeepsChuckOwnedAndDoesNotInventTeammateForSingleChoice
+debug-hud-d method com.slesdrafts.slengine.ui.HudStylesTest.gridScoreMatchesTheHud
+debug-hud-d method com.slesdrafts.slengine.ui.HudStylesTest.inGameLeavesThePlacesFree
+debug-hud-d method com.slesdrafts.slengine.ui.HudStylesTest.inGameOnTablet
+debug-hud-d method com.slesdrafts.slengine.ui.HudStylesTest.pip
+debug-hud-d method com.slesdrafts.slengine.ui.HudStylesTest.quickSelection
+debug-hud-d method com.slesdrafts.slengine.ui.HudStylesTest.size

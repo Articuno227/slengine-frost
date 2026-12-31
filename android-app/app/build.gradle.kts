@@ -64,28 +64,33 @@ android {
     }
 }
 
-// The full JVM lane runs the expensive HUD methods in four separate hosted jobs.
-// Exact filters keep new methods/classes in debug-rest; ordinary/local/fast CI
-// invocations without -PfrostJvmShard are unchanged. Release is never filtered.
+// The full JVM lane balances exact whole classes and individual methods.
+// Unlisted classes and methods still run in debug-rest; an explicitly assigned
+// class owns all its tests, including future methods. Release is never filtered.
 providers.gradleProperty("frostJvmShard").orNull?.let { shard ->
     val shardedGroups = setOf("debug-hud-a", "debug-hud-b", "debug-hud-c", "debug-hud-d")
     require(shard == "debug-rest" || shard in shardedGroups) { "Unknown JVM shard: $shard" }
-    val hudClass = "com.slesdrafts.slengine.ui.HudStylesTest"
+    val qualified = Regex("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+")
     val plan = rootProject.file("ci/jvm-shards.txt").readLines()
         .map { it.substringBefore('#').trim() }.filter { it.isNotEmpty() }
         .map { line ->
             val columns = line.split(Regex("\\s+"))
-            require(columns.size == 2 && columns[0] in shardedGroups &&
-                Regex("[A-Za-z][A-Za-z0-9_]*").matches(columns[1])) { "Invalid JVM shard entry: $line" }
-            columns[0] to "$hudClass.${columns[1]}"
+            require(columns.size == 3 && columns[0] in shardedGroups &&
+                columns[1] in setOf("class", "method") && qualified.matches(columns[2]) &&
+                (columns[1] != "method" || columns[2].count { it == '.' } >= 2)) {
+                "Invalid JVM shard entry: $line"
+            }
+            Triple(columns[0], columns[1], columns[2])
         }
-    require(plan.map { it.second }.distinct().size == plan.size)
+    require(plan.map { it.third }.distinct().size == plan.size)
+    val assignedClasses = plan.filter { it.second == "class" }.map { it.third }.toSet()
+    require(plan.none { it.second == "method" && it.third.substringBeforeLast('.') in assignedClasses })
     require(shardedGroups.all { group -> plan.any { it.first == group } })
     tasks.withType<Test>().configureEach {
         if (name == "testDebugUnitTest") {
             filter {
-                if (shard == "debug-rest") plan.forEach { excludeTestsMatching(it.second) }
-                else plan.filter { it.first == shard }.forEach { includeTestsMatching(it.second) }
+                if (shard == "debug-rest") plan.forEach { excludeTestsMatching(it.third) }
+                else plan.filter { it.first == shard }.forEach { includeTestsMatching(it.third) }
                 setFailOnNoMatchingTests(true)
             }
         }
