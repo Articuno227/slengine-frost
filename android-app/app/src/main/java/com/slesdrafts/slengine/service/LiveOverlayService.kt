@@ -66,6 +66,7 @@ import coil.imageLoader
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
@@ -103,6 +104,15 @@ class LiveOverlayService : Service() {
 
         /** Our own app fills the screen: it shows everything itself, the window would only lie on its buttons. */
         val appInFront = MutableStateFlow(false)
+        private val resetPlacements = MutableSharedFlow<OverlayStyle>(extraBufferCapacity = 1)
+
+        /** Explicit reset also clears both orientation placements of the selected look. */
+        fun resetHudPlacement(context: Context, style: OverlayStyle) {
+            context.getSharedPreferences("slengine_hud", Context.MODE_PRIVATE).edit().apply {
+                HudPosition.keys(style).forEach { remove(it) }
+            }.apply()
+            resetPlacements.tryEmit(style)
+        }
 
         fun stop(context: Context) {
             val intent = Intent(context, LiveOverlayService::class.java).apply { action = ACTION_STOP }
@@ -486,6 +496,9 @@ class LiveOverlayService : Service() {
 
     private val watch = CaptureWatch()
     private var recordedScreen = Triple(0, 0, 0)
+    // The HUD is positioned before the capture starts. Capture may already have adopted
+    // the new display by the time followScreen runs; it must not mask a stale HUD anchor.
+    private var positionedScreen: HudPosition.Screen? = null
     private var lastRead = ""
 
     /**
@@ -496,10 +509,16 @@ class LiveOverlayService : Service() {
         val dm = DisplayMetrics()
         @Suppress("DEPRECATION")
         windowManager?.defaultDisplay?.getRealMetrics(dm)
-        if (dm.widthPixels <= 0 || recordedScreen == Triple(dm.widthPixels, dm.heightPixels, dm.densityDpi)) return
-        android.util.Log.i("SlengineLive", "screen is now ${dm.widthPixels}x${dm.heightPixels}, recording follows")
-        rebuildVirtualDisplay()
-        reanchorOverlayAfterRotation()
+        if (dm.widthPixels <= 0 || dm.heightPixels <= 0) return
+        val current = HudPosition.Screen(dm.widthPixels, dm.heightPixels)
+        val captureChanged = recordedScreen != Triple(dm.widthPixels, dm.heightPixels, dm.densityDpi)
+        if (captureChanged) {
+            android.util.Log.i("SlengineLive", "screen is now ${dm.widthPixels}x${dm.heightPixels}, recording follows")
+            rebuildVirtualDisplay()
+        }
+        if (hudView != null && (captureChanged || HudPosition.needsReanchor(positionedScreen, current))) {
+            reanchorOverlayAfterRotation()
+        }
     }
 
     /** For the error report in the settings: numbers only. */
@@ -1323,40 +1342,34 @@ class LiveOverlayService : Service() {
     private val hudPrefs by lazy { getSharedPreferences("slengine_hud", Context.MODE_PRIVATE) }
 
     private fun posKey(axis: String): String {
-        val look = SlengineSessionStore.state.value.settings.overlayStyle.let { if (it == OverlayStyle.KLASSISCH) "" else it.id + "_" }
-        return screenSize().let { if (it.x > it.y) "pos_wide_$look$axis" else "pos_tall_$look$axis" }
+        val s = screenSize()
+        return HudPosition.key(SlengineSessionStore.state.value.settings.overlayStyle, s.x > s.y, axis)
     }
 
     private fun savePosition() {
         val p = hudParams ?: return
         if (hudView?.isMinimized != false || hudView?.wholeScreen == true) return
         val s = screenSize()
+        val screen = HudPosition.Screen(s.x, s.y)
+        // Never save transient portrait coordinates as a landscape preference.
+        if (HudPosition.needsReanchor(positionedScreen, screen)) return
+        val style = SlengineSessionStore.state.value.settings.overlayStyle
         hudPrefs.edit()
-            .putFloat(posKey("x"), p.x / max(1f, (s.x - p.width).toFloat()))
-            .putFloat(posKey("y"), p.y / max(1f, (s.y - p.height).toFloat()))
+            .putFloat(HudPosition.key(style, screen.wide, "x"), p.x / max(1f, (s.x - p.width).toFloat()))
+            .putFloat(HudPosition.key(style, screen.wide, "y"), p.y / max(1f, (s.y - p.height).toFloat()))
             .apply()
     }
 
-    /** Saved place, else the top right corner (away from the draft's own places). */
+    /** Saved place for this orientation, else the top right corner for Frost. */
     private fun startPosition(w: Int, h: Int): Pair<Int, Int> {
         val s = screenSize()
-        val freeX = max(0, s.x - w)
-        val freeY = max(0, s.y - h)
-        if (!hudPrefs.contains(posKey("x"))) {
-            val m = dp(HUD_MARGIN_DP)
-            return when (SlengineSessionStore.state.value.settings.overlayStyle) {
-                OverlayStyle.KLASSISCH, OverlayStyle.INSEL, OverlayStyle.STRATEGE, OverlayStyle.FROST -> max(0, freeX - m) to min(freeY, m)
-                OverlayStyle.UEBERTRAGUNG -> freeX to freeY
-                // The gap between the picks and the list of brawlers
-                OverlayStyle.FUGE -> min(freeX, (s.y * 0.762f).roundToInt()) to (freeY * 0.9f).roundToInt()
-                OverlayStyle.SOCKEL -> max(0, freeX - m) to freeY
-                OverlayStyle.KARTEN -> max(0, freeX - m) to max(0, freeY - m)
-                OverlayStyle.SPIEL -> 0 to 0
-                OverlayStyle.PIP -> (minOf(s.y * .65f, s.x * .285f) - w).roundToInt().coerceIn(0, freeX) to freeY / 2
-            }
-        }
-        return (hudPrefs.getFloat(posKey("x"), 1f) * freeX).roundToInt().coerceIn(0, freeX) to
-            (hudPrefs.getFloat(posKey("y"), 0f) * freeY).roundToInt().coerceIn(0, freeY)
+        val screen = HudPosition.Screen(s.x, s.y)
+        val style = SlengineSessionStore.state.value.settings.overlayStyle
+        val x = HudPosition.key(style, screen.wide, "x")
+        val y = HudPosition.key(style, screen.wide, "y")
+        positionedScreen = screen
+        return HudPosition.start(screen, w, h, dp(HUD_MARGIN_DP), style,
+            hudPrefs.getFloat(x, Float.NaN), hudPrefs.getFloat(y, Float.NaN))
     }
 
     private fun showFloatingOverlayIfPermitted() {
@@ -1444,6 +1457,15 @@ class LiveOverlayService : Service() {
                     // Whoever opens the app during a match looks for the window: back in the game it is there again.
                     if (it) matchHiding.show()
                     showWindows()
+                }
+            }
+            launch {
+                resetPlacements.collect { style ->
+                    if (style == SlengineSessionStore.state.value.settings.overlayStyle) {
+                        val view = hudView
+                        if (view != null && view.isMinimized) view.setMinimized(false)
+                        changeLook()
+                    }
                 }
             }
             SlengineSessionStore.state.collect { s ->
@@ -1676,6 +1698,7 @@ class LiveOverlayService : Service() {
         hudNormRects = emptyList()
         partParams.clear()
         hudParams = null
+        positionedScreen = null
 
         releaseProjection()
 

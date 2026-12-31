@@ -51,6 +51,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.slesdrafts.slengine.model.MarkStyle
 import com.slesdrafts.slengine.model.OverlayStyle
 import com.slesdrafts.slengine.model.SlengineSettings
+import com.slesdrafts.slengine.service.LiveOverlayService
 import kotlinx.coroutines.launch
 
 private const val RATIO = PreviewView.W / PreviewView.H
@@ -229,7 +230,8 @@ internal fun OverlayBehaviorPage(
     settings: SlengineSettings, onUpdate: ((SlengineSettings) -> SlengineSettings) -> Unit, onBack: () -> Unit
 ) {
     val style = settings.overlayStyle
-    val prefs = LocalContext.current.getSharedPreferences("slengine_hud", Context.MODE_PRIVATE)
+    val context = LocalContext.current
+    val prefs = context.getSharedPreferences("slengine_hud", Context.MODE_PRIVATE)
     var scale by remember(style) { mutableFloatStateOf(prefs.getFloat(style.scaleKey, style.defaultScale)) }
     fun resize(v: Float) { scale = v; prefs.edit().putFloat(style.scaleKey, v).apply() }
     var moment by rememberSaveable { mutableIntStateOf(1) }
@@ -295,7 +297,8 @@ internal fun OverlayBehaviorPage(
                             Text(t("Wirklich zurücksetzen?", "Really reset?"), fontSize = 19.sp, fontWeight = FontWeight.Bold)
                             ActionButton(t("Abbrechen", "Cancel"), Modifier.fillMaxWidth()) { sure = false }
                             ActionButton(t("Zurücksetzen", "Reset"), Modifier.fillMaxWidth(), primary = true) {
-                                onUpdate { it.withDefaultOverlay() }; resize(style.defaultScale); demo = null; sure = false
+                                onUpdate { it.withDefaultOverlay() }; resize(style.defaultScale)
+                                LiveOverlayService.resetHudPlacement(context, style); demo = null; sure = false
                             }
                         }
                     }
