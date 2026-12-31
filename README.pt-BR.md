@@ -12,12 +12,14 @@ Fork independente e não oficial do [Slengine](https://github.com/Slesta21/sleng
 - Anotações manuais de partidas e métricas agregadas de desempenho opcionais: somente locais, desativadas por padrão e com consentimento explícito.
 
 ## Status
-**[1.8 — versão pública mais recente](https://github.com/Articuno227/slengine-frost/releases/tag/android-latest).** 1.052 testes automatizados aprovados (4 ignorados já existentes); o mantenedor verificou instalação/atualização, overlay e draft completo em um celular real.
+**[1.9 — versão pública mais recente](https://github.com/Articuno227/slengine-frost/releases/tag/android-latest).** 1.102 testes automatizados aprovados (4 ignorados já existentes); a verificação de 1.9 em um celular real ainda está pendente.
 
-[Código-fonte 1.8](https://github.com/Articuno227/slengine-frost/tree/c5ac40d4ef4d85ea49e8b5ff222172f05a366212)
+**1.9:** Backup e restauração manuais, minimização única após a contagem regressiva (ativada por padrão), sugestões locais opcionais de resultado com confirmação e recomendações provisórias de mapa quando os adversários são desconhecidos. Modificadores do evento não são modelados.
+
+[Código-fonte 1.9](https://github.com/Articuno227/slengine-frost/tree/a092b74f0ae376dc97cd8785827b69983b4b94e1)
 
 ## Prévia
-Telas de demonstração sintéticas do CI da versão 1.8, não partidas reais.
+Telas de demonstração sintéticas do CI da versão 1.9, não partidas reais.
 <p align="center">
   <img src="docs/screenshots/live.png" width="220" alt="Live demo">
   <img src="docs/screenshots/overlay.png" width="220" alt="Overlay settings">
@@ -32,4 +34,4 @@ Fork não oficial do [Slengine de Slesta](https://github.com/Slesta21/slengine-i
 Responsável pelo fork: **Articuno227** · Desenvolvimento assistido por IA: **Dottie e Astra (ChatGPT, by OpenAI)**.
 [Licença](LICENSE): publicação autorizada por escrito por Slesta, sujeita às suas condições. Relate bugs do Frost em [nosso repositório](https://github.com/Articuno227/slengine-frost/issues), não no Slengine. Projeto de fãs não oficial, sem endosso da Supercell.
 
-[Development](https://github.com/Articuno227/slengine-frost/blob/c5ac40d4ef4d85ea49e8b5ff222172f05a366212/DEVELOPMENT.md) · [Ranked data](https://github.com/Articuno227/slengine-frost/blob/c5ac40d4ef4d85ea49e8b5ff222172f05a366212/DATA.md) · [Recognition benchmarks](https://github.com/Articuno227/slengine-frost/blob/c5ac40d4ef4d85ea49e8b5ff222172f05a366212/android-app/benchmarks/recognition/README.md)
+[Development](https://github.com/Articuno227/slengine-frost/blob/a092b74f0ae376dc97cd8785827b69983b4b94e1/DEVELOPMENT.md) · [Ranked data](https://github.com/Articuno227/slengine-frost/blob/a092b74f0ae376dc97cd8785827b69983b4b94e1/DATA.md) · [Recognition benchmarks](https://github.com/Articuno227/slengine-frost/blob/a092b74f0ae376dc97cd8785827b69983b4b94e1/android-app/benchmarks/recognition/README.md)
