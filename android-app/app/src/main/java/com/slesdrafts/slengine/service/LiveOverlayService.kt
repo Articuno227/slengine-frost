@@ -705,9 +705,10 @@ class LiveOverlayService : Service() {
         }
         DraftDiagnostics.live.analysis(run, nowMs, analysisStartedAt, SystemClock.elapsedRealtime(),
             analysis.isDraftScreen, analysis.isTransientFlash)
-        watch.picture(nowMs, CaptureWatch.isBlack(frameBuffer.pixels, frameBuffer.width, frameBuffer.height, hudNormRects.map {
+        val blackFrame = CaptureWatch.isBlack(frameBuffer.pixels, frameBuffer.width, frameBuffer.height, hudNormRects.map {
             floatArrayOf(it.x.toFloat(), it.y.toFloat(), (it.x + it.width).toFloat(), (it.y + it.height).toFloat())
-        }), analysis.isDraftScreen)
+        })
+        watch.picture(nowMs, blackFrame, analysis.isDraftScreen)
         lastReading = "${analysis.diagnosticSummary} draft=${analysis.isDraftScreen} flash=${analysis.isTransientFlash}"
 
         if (analysis.isTransientFlash) {
@@ -744,8 +745,10 @@ class LiveOverlayService : Service() {
                     noteAccepted(run, before, nowMs, entry)
                 }
             }
-            val matchStartCue = readMatchStartCue(nowMs, windows)
-            updateMatchMinimizer(analysis, nowMs, run, matchStartCue)
+            val countdownVisual = countdownVisual(windows, blackFrame, nowMs)
+            val matchStartCue = readMatchStartCue(nowMs, countdownVisual)
+            if (blackFrame) whileLive { if (run == diagnosticRun) matchHiding.interrupt() }
+            else updateMatchMinimizer(analysis, nowMs, run, matchStartCue, countdownVisual)
             readMatchOutcome(nowMs, windows, run, matchStartCue)
             if (nonDraftStreak >= 4) publishAreas(null)
             if (nonDraftStreak == 4) lastRead = "" // the next draft is written to the log again, also on the same screen
@@ -1504,16 +1507,27 @@ class LiveOverlayService : Service() {
     private val matchHiding = MatchHiding()
     private var automaticMinimize = false
 
-    /** Consume verified observations on the main thread, where the HUD is actually controlled. */
+    /** On completed non-draft frames, keep checking the cheap visual cue until the match is consumed.
+     * Positive OCR is performed at most once successfully; no extra OCR is needed at the boundary. */
+    private fun countdownVisual(windows: List<NormRect>, blackFrame: Boolean, nowMs: Long): MatchHiding.CountdownVisual {
+        val state = SlengineSessionStore.state.value.settings
+        val needOutcome = com.slesdrafts.slengine.engine.FrostMatchNotebook.state.value.outcomeHintsEnabled
+        val needOcr = matchStartProbe.shouldProbe(tracker.isFinished, state.hideInMatch || needOutcome, nowMs)
+        val enabled = state.hideInMatch && matchHiding.waitingForMatch || matchHiding.waitingForCountdownEnd || needOcr
+        if (ownAppInFront || !tracker.isFinished || blackFrame || !enabled ||
+            frameBuffer.width < 320 || frameBuffer.height < 160 ||
+            windows.any { it.x < MatchStartCue.RIGHT && it.x + it.width > MatchStartCue.LEFT &&
+                it.y < MatchStartCue.BOTTOM && it.y + it.height > MatchStartCue.TOP }) return MatchHiding.CountdownVisual.UNKNOWN
+        return if (MatchStartCue.looksPossible(frameBuffer.pixels, frameBuffer.width, frameBuffer.height))
+            MatchHiding.CountdownVisual.VISIBLE else MatchHiding.CountdownVisual.ABSENT
+    }
+
     /** Called exclusively on non-draft capture frames, once the tracker has processed the final pick. */
-    private fun readMatchStartCue(nowMs: Long, windows: List<NormRect>): Boolean {
+    private fun readMatchStartCue(nowMs: Long, visual: MatchHiding.CountdownVisual): Boolean {
         val enabled = SlengineSessionStore.state.value.settings.hideInMatch ||
             com.slesdrafts.slengine.engine.FrostMatchNotebook.state.value.outcomeHintsEnabled
-        if (ownAppInFront || !matchStartProbe.shouldProbe(tracker.isFinished, enabled, nowMs)) return false
-        // Never read text covered by our own window.
-        if (windows.any { it.x < MatchStartCue.RIGHT && it.x + it.width > MatchStartCue.LEFT &&
-                it.y < MatchStartCue.BOTTOM && it.y + it.height > MatchStartCue.TOP }) return false
-        if (!MatchStartCue.looksPossible(frameBuffer.pixels, frameBuffer.width, frameBuffer.height)) return false
+        if (visual != MatchHiding.CountdownVisual.VISIBLE ||
+            !matchStartProbe.shouldProbe(tracker.isFinished, enabled, nowMs)) return false
         val crop = frameBuffer.cropBitmap(RectF(MatchStartCue.LEFT, MatchStartCue.TOP,
             MatchStartCue.RIGHT, MatchStartCue.BOTTOM)) ?: return false
         val matched = try {
@@ -1566,7 +1580,9 @@ class LiveOverlayService : Service() {
         }
     }
 
-    private fun updateMatchMinimizer(analysis: FrameAnalysisResult, nowMs: Long, run: Long, matchStartCue: Boolean = false) {
+    /** Consume verified observations on the main thread, where the HUD is actually controlled. */
+    private fun updateMatchMinimizer(analysis: FrameAnalysisResult, nowMs: Long, run: Long, matchStartCue: Boolean = false,
+        countdownVisual: MatchHiding.CountdownVisual = MatchHiding.CountdownVisual.UNKNOWN) {
         val complete = tracker.isFinished
         val named = tracker.mapNamed
         val draft = analysis.isDraftScreen
@@ -1578,7 +1594,7 @@ class LiveOverlayService : Service() {
                 return@whileLive
             }
             val on = SlengineSessionStore.state.value.settings.hideInMatch
-            applyMatchAction(matchHiding.picture(draft, complete, nowMs, on, named, v.isMinimized, matchStartCue))
+            applyMatchAction(matchHiding.picture(draft, complete, nowMs, on, named, v.isMinimized, matchStartCue, countdownVisual))
         }
     }
 

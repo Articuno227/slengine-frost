@@ -1,6 +1,7 @@
 package com.slesdrafts.slengine.service
 
 import com.slesdrafts.slengine.service.MatchHiding.Action
+import com.slesdrafts.slengine.service.MatchHiding.CountdownVisual
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -11,8 +12,8 @@ class MatchHidingTest {
     private var restores = 0
 
     /** Apply the same commands to the manual HUD state as the service does. */
-    private fun picture(draft: Boolean, complete: Boolean, t: Long, on: Boolean = true, named: Boolean = true, cue: Boolean = false): Action {
-        val action = m.picture(draft, complete, t, on, named, minimized, cue)
+    private fun picture(draft: Boolean, complete: Boolean, t: Long, on: Boolean = true, named: Boolean = true, cue: Boolean = false, visual: CountdownVisual = CountdownVisual.ABSENT): Action {
+        val action = m.picture(draft, complete, t, on, named, minimized, cue, visual)
         when (action) {
             Action.MINIMIZE -> { assertFalse(minimized); minimized = true; collapses++ }
             Action.RESTORE -> { assertTrue(minimized); minimized = false; restores++ }
@@ -24,30 +25,68 @@ class MatchHidingTest {
         for (t in from * 1000L until until * 1000L step 200L) picture(draft, complete, t, on, named)
     }
 
-    @Test fun countdownImmediatelyMinimizesOnceAfterConfirmedDraft() {
+    @Test fun countdownKeepsAdviceVisibleAndCollapsesOnlyAfterFightBegins() {
         run(true, false, 0, 5)
         run(true, true, 5, 23)
-        assertEquals(Action.MINIMIZE, picture(false, true, 23_000, cue = true))
+        assertEquals(Action.NONE, picture(false, true, 23_000, cue = true))
+        assertEquals(Action.NONE, picture(false, true, 23_500, visual = CountdownVisual.VISIBLE))
+        assertEquals(Action.NONE, picture(false, true, 24_000, visual = CountdownVisual.VISIBLE))
+        assertEquals(Action.NONE, picture(false, true, 24_500))
+        assertEquals(Action.NONE, picture(false, true, 24_700))
+        assertEquals(Action.MINIMIZE, picture(false, true, 25_000))
         assertEquals(1, collapses)
         m.manualChanged()
         minimized = false
-        assertEquals(Action.NONE, picture(false, true, 23_500, cue = true))
-        run(false, true, 24, 60)
+        assertEquals(Action.NONE, picture(false, true, 25_500, cue = true))
+        run(false, true, 26, 60)
         assertFalse(minimized)
         assertEquals(1, collapses)
         run(true, false, 60, 61)
         run(true, true, 61, 75)
-        assertEquals(Action.MINIMIZE, picture(false, true, 75_000, cue = true))
+        assertEquals(Action.NONE, picture(false, true, 75_000, cue = true))
+        assertEquals(Action.NONE, picture(false, true, 75_500))
+        assertEquals(Action.MINIMIZE, picture(false, true, 76_000))
     }
 
     @Test fun countdownNeverCollapsesDuringDraftOrOnIncompleteOrDisabledBoard() {
-        assertEquals(Action.NONE, picture(false, true, 0, cue = true)) // no observed draft
+        assertEquals(Action.NONE, picture(false, true, 0, cue = true))
         run(true, false, 1, 3)
         assertEquals(Action.NONE, picture(false, false, 3000, cue = true))
-        assertEquals(Action.NONE, picture(true, true, 3500, cue = true)) // still preparation
+        assertEquals(Action.NONE, picture(true, true, 3500, cue = true))
         assertEquals(Action.NONE, picture(false, true, 4000, on = false, cue = true))
-        assertEquals(Action.NONE, picture(false, true, 4500, cue = true)) // consumed, option switched on later
+        assertTrue(m.waitingForCountdownEnd)
+        assertEquals(Action.NONE, picture(false, true, 4500, on = false))
+        assertEquals(Action.NONE, picture(false, true, 5000, on = false)) // consumed
+        assertFalse(m.waitingForCountdownEnd)
+        assertEquals(Action.NONE, picture(false, true, 5500, cue = true))
         assertFalse(minimized)
+    }
+
+    @Test fun unknownOcclusionGapAndFlashCannotConfirmCountdownEnded() {
+        run(true, true, 0, 5)
+        picture(false, true, 5_000, cue = true)
+        picture(false, true, 5_500)
+        assertEquals(Action.NONE, picture(false, true, 6_000, visual = CountdownVisual.UNKNOWN))
+        assertEquals(Action.NONE, picture(false, true, 6_500))
+        // A gap is not evidence of two sequential frames.
+        assertEquals(Action.NONE, picture(false, true, 9_000))
+        m.interrupt()
+        assertEquals(Action.NONE, picture(false, true, 9_500))
+        // A later visible countdown resets even multiple absent samples.
+        assertEquals(Action.NONE, picture(false, true, 10_000, visual = CountdownVisual.VISIBLE))
+        assertEquals(Action.NONE, picture(false, true, 10_500))
+        assertEquals(Action.MINIMIZE, picture(false, true, 11_000))
+    }
+
+    @Test fun visualCountdownDelaysLegacyFallbackEvenWhenTextUnread() {
+        run(true, true, 0, 5)
+        run(false, true, 5, 23)
+        assertEquals(Action.NONE, picture(false, true, 23_000, visual = CountdownVisual.VISIBLE))
+        for (t in 23_500L until 30_000L step 500L)
+            assertEquals(Action.NONE, picture(false, true, t, visual = CountdownVisual.VISIBLE))
+        run(false, true, 30, 48)
+        assertFalse(minimized)
+        assertEquals(Action.MINIMIZE, picture(false, true, 48_000))
     }
 
     @Test fun hidesInTheMatchAndComesBackWithTheNextDraft() {

@@ -21,10 +21,10 @@ class WindowReturnsTest {
     private val six = listOf("COLT", "MAX", "EDGAR", "VINCE", "BO", "NITA").map { locked(it) }
 
     /** In the order of the live service: first the draft, then the window. */
-    private fun picture(a: FrameAnalysisResult, m: MapRecognitionResult?): DraftSnapshot? {
+    private fun picture(a: FrameAnalysisResult, m: MapRecognitionResult?, cue: Boolean = false, visual: MatchHiding.CountdownVisual = MatchHiding.CountdownVisual.ABSENT): DraftSnapshot? {
         now += 200
         val snapshot = tracker.update(a, m)
-        when (hiding.picture(a.isDraftScreen, tracker.isFinished, now, true, tracker.mapNamed, minimized)) {
+        when (hiding.picture(a.isDraftScreen, tracker.isFinished, now, true, tracker.mapNamed, minimized, cue, visual)) {
             MatchHiding.Action.MINIMIZE -> minimized = true
             MatchHiding.Action.RESTORE -> minimized = false
             MatchHiding.Action.NONE -> Unit
@@ -39,6 +39,25 @@ class WindowReturnsTest {
         assertTrue(tracker.isFinished)
         repeat(120) { picture(FrameAnalysisResult.EMPTY, null) }
         assertTrue("minimized for the match", minimized)
+    }
+
+    @Test fun finalAdviceRemainsThroughLoadingAndCollapsesOnlyOnConfirmedBoundary() {
+        repeat(8) { picks(six) }
+        assertTrue(tracker.isFinished)
+        picture(FrameAnalysisResult.EMPTY, null, cue = true, visual = MatchHiding.CountdownVisual.VISIBLE)
+        // A long loading phase may exceed the old fallback. Continue showing advice.
+        repeat(100) { picture(FrameAnalysisResult.EMPTY, null, visual = MatchHiding.CountdownVisual.VISIBLE) }
+        assertFalse(minimized)
+        picture(FrameAnalysisResult.EMPTY, null)
+        picture(FrameAnalysisResult.EMPTY, null)
+        assertFalse(minimized)
+        picture(FrameAnalysisResult.EMPTY, null, visual = MatchHiding.CountdownVisual.UNKNOWN)
+        repeat(3) { picture(FrameAnalysisResult.EMPTY, null) }
+        assertFalse(minimized)
+        picture(FrameAnalysisResult.EMPTY, null)
+        assertTrue(minimized)
+        repeat(12) { picks(List(6) { empty }) }
+        assertFalse(minimized)
     }
 
     @Test fun banPhaseMissed() {
