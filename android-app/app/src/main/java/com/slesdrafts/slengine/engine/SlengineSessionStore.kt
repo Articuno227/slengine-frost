@@ -53,7 +53,8 @@ object SlengineSessionStore {
 
     private var evalJob: Job? = null
     private var lastEvalKey: EvaluationKey? = null
-    private var draftRun = 0
+    @Volatile private var draftRun = 0
+    @Volatile private var draftRunStartedWallMs = 0L
     private var lastDraftMapKey: String? = null
     @Volatile internal var manualMyBlueSlot: Int? = null
         private set
@@ -632,10 +633,28 @@ object SlengineSessionStore {
     private fun startDraftRun() {
         ownerMove.reset()
         clearForecasts()
+        draftRunStartedWallMs = System.currentTimeMillis()
         draftRun++
         gradesInFlight.clear()
         gradesFailed.clear()
         gradeBasis.clear()
+    }
+
+    /** Only the current accepted finished live board can be linked to a newly saved row.
+     * Never match a historical identical draft or infer ownership after an unread swap. */
+    internal fun matchResultAnchor(): MatchOutcomeAnchor? {
+        val run = draftRun
+        val started = draftRunStartedWallMs
+        val s = state.value
+        val board = s.snapshot ?: return null
+        if (!s.isLiveActive || board.phase != DraftPhase.FINISHED || !board.fitsOrder ||
+            board.bluePicks.size != 3 || board.redPicks.size != 3 || (board.bluePicks + board.redPicks).distinct().size != 6 ||
+            s.readingMap || s.mapUnreadable || started <= 0L) return null
+        val signature = SavedDraft.signature(board.mapKey, board.bluePicks, board.redPicks)
+        val saved = s.savedDrafts.firstOrNull { it.timeMs >= started && it.signature == signature }
+        val own = if (board.finalBlueSlots != null) board.ownLockedBrawler?.takeIf { it in board.bluePicks } else null
+        if (run != draftRun || started != draftRunStartedWallMs) return null
+        return MatchOutcomeAnchor(run, signature, saved?.timeMs, own)
     }
 
     private fun serverBlockMessage(): String? = when {
