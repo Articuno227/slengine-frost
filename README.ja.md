@@ -7,16 +7,17 @@ Brawl Stars のランク戦ドラフト向け [Slengine](https://github.com/Sles
 ## 機能
 - 3 人のブロウラーによる早期チーム案と、各枠に最大 2 つの互換性のある代替案。自分と味方への個別の提案。
 - コンパクトな2列の Frost オーバーレイ、Material You、移動するカードの認識、再設定可能な権限画面。
+- 最終準備では勝率と味方3人全員の狙う相手・避ける相手・援護の助言を表示。Frost は既定で90%、透過タップの透明度40%を修正し、試合中の一度だけの最小化も選択可能。
 - ランク戦データの可逆圧縮、認識処理の最適化、高速な CI。
 - 任意の手動試合メモと集計された性能測定。端末内のみ、既定では無効、明示的な同意が必要。
 
 ## 状況
-**[1.7 — 初の公開リリース](https://github.com/Articuno227/slengine-frost/releases/tag/android-latest)。** 自動テスト1,011件成功（既存の4件をスキップ）。メンテナーが実機でインストール・更新、オーバーレイ、ドラフト全体を検証しました。
+**[1.8 — 最新の公開リリース](https://github.com/Articuno227/slengine-frost/releases/tag/android-latest)。** 自動テスト1,052件成功（既存の4件をスキップ）。メンテナーが実機でインストール・更新、オーバーレイ、ドラフト全体を検証しました。
 
-[1.7 のソースコード](https://github.com/Articuno227/slengine-frost/tree/android-latest)
+[1.8 のソースコード](https://github.com/Articuno227/slengine-frost/tree/c5ac40d4ef4d85ea49e8b5ff222172f05a366212)
 
 ## プレビュー
-バージョン 1.7 の CI で生成したデモ画面であり、実際の試合ではありません。
+バージョン 1.8 の CI で生成したデモ画面であり、実際の試合ではありません。
 <p align="center">
   <img src="docs/screenshots/live.png" width="220" alt="Live demo">
   <img src="docs/screenshots/overlay.png" width="220" alt="Overlay settings">
@@ -31,4 +32,4 @@ Android 8 以上。Live には画面キャプチャとオーバーレイ権限�
 フォーク所有者：**Articuno227** · AI 支援開発：**Dottie と Astra (ChatGPT, by OpenAI)**。
 [ライセンス](LICENSE)：Slesta の書面による許可およびその条件に従って公開できます。Frost の不具合は Slengine ではなく [当リポジトリ](https://github.com/Articuno227/slengine-frost/issues) へ報告してください。Supercell の承認を受けていない非公式ファンプロジェクトです。
 
-[Development](https://github.com/Articuno227/slengine-frost/blob/android-latest/DEVELOPMENT.md) · [Ranked data](https://github.com/Articuno227/slengine-frost/blob/android-latest/DATA.md) · [Recognition benchmarks](https://github.com/Articuno227/slengine-frost/blob/android-latest/android-app/benchmarks/recognition/README.md)
+[Development](https://github.com/Articuno227/slengine-frost/blob/c5ac40d4ef4d85ea49e8b5ff222172f05a366212/DEVELOPMENT.md) · [Ranked data](https://github.com/Articuno227/slengine-frost/blob/c5ac40d4ef4d85ea49e8b5ff222172f05a366212/DATA.md) · [Recognition benchmarks](https://github.com/Articuno227/slengine-frost/blob/c5ac40d4ef4d85ea49e8b5ff222172f05a366212/android-app/benchmarks/recognition/README.md)

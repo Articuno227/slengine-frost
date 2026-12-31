@@ -7,16 +7,17 @@ Fork independiente y no oficial de [Slengine](https://github.com/Slesta21/slengi
 ## Funciones
 - Plan temprano de tres brawlers y hasta dos alternativas compatibles por puesto; sugerencias separadas para ti y tus compañeros.
 - Overlay Frost compacto de dos columnas, controles Material You, reconocimiento de cartas en movimiento y configuración recuperable de permisos.
+- Preparación final con probabilidad de victoria y consejos de objetivo, evitar y apoyar para los tres aliados; Frost al 90 % por defecto, transparencia del 40 % corregida y minimización única opcional.
 - Compresión sin pérdidas de datos de partidas clasificatorias, reconocimiento optimizado y CI más rápido.
 - Notas manuales de partidas y métricas agregadas de rendimiento opcionales: solo locales, desactivadas por defecto y con consentimiento explícito.
 
 ## Estado
-**[1.7 — primera versión pública](https://github.com/Articuno227/slengine-frost/releases/tag/android-latest).** 1.011 pruebas automatizadas superadas (4 omisiones existentes); el mantenedor verificó la instalación/actualización, la superposición y un draft completo en un teléfono real.
+**[1.8 — última versión pública](https://github.com/Articuno227/slengine-frost/releases/tag/android-latest).** 1.052 pruebas automatizadas superadas (4 omisiones existentes); el mantenedor verificó la instalación/actualización, la superposición y un draft completo en un teléfono real.
 
-[Código fuente 1.7](https://github.com/Articuno227/slengine-frost/tree/android-latest)
+[Código fuente 1.8](https://github.com/Articuno227/slengine-frost/tree/c5ac40d4ef4d85ea49e8b5ff222172f05a366212)
 
 ## Vista previa
-Pantallas de demostración sintéticas generadas por el CI de la versión 1.7, no partidas reales.
+Pantallas de demostración sintéticas generadas por el CI de la versión 1.8, no partidas reales.
 <p align="center">
   <img src="docs/screenshots/live.png" width="220" alt="Live demo">
   <img src="docs/screenshots/overlay.png" width="220" alt="Overlay settings">
@@ -31,4 +32,4 @@ Fork no oficial de [Slengine de Slesta](https://github.com/Slesta21/slengine-ios
 Propietario: **Articuno227** · Desarrollo asistido por IA: **Dottie y Astra (ChatGPT, by OpenAI)**.
 [Licencia](LICENSE): publicación autorizada por escrito por Slesta, sujeta a sus condiciones. Reporta errores de Frost en [nuestro repositorio](https://github.com/Articuno227/slengine-frost/issues), no en Slengine. Proyecto no oficial de fans, sin respaldo de Supercell.
 
-[Development](https://github.com/Articuno227/slengine-frost/blob/android-latest/DEVELOPMENT.md) · [Ranked data](https://github.com/Articuno227/slengine-frost/blob/android-latest/DATA.md) · [Recognition benchmarks](https://github.com/Articuno227/slengine-frost/blob/android-latest/android-app/benchmarks/recognition/README.md)
+[Development](https://github.com/Articuno227/slengine-frost/blob/c5ac40d4ef4d85ea49e8b5ff222172f05a366212/DEVELOPMENT.md) · [Ranked data](https://github.com/Articuno227/slengine-frost/blob/c5ac40d4ef4d85ea49e8b5ff222172f05a366212/DATA.md) · [Recognition benchmarks](https://github.com/Articuno227/slengine-frost/blob/c5ac40d4ef4d85ea49e8b5ff222172f05a366212/android-app/benchmarks/recognition/README.md)
