@@ -564,7 +564,7 @@ class MainScreenShotTest {
     private fun equipped(s: SlengineSettings) = own(s).let { it.copy(account = it.account!!.copy(brawlerPowers = pro.brawlerPowers + mapOf("VINCE" to 11), brawlerBuffies = mapOf("EDGAR" to 3, "COLT" to 1, "VINCE" to 1, "BROCK" to 0), brawlerMissing = mapOf("COLT" to "h", "VINCE" to "sG", "BROCK" to "g"))) }
     @Test @Config(qualifiers = "w400dp-h1000dp-xhdpi") fun meMustHave() = shot("ich-muss", equipped(SlengineSettings(needGadget = true, needStarPower = true, minBuffies = 1)), "Muss haben", tab = Tab.Me)
     @Test @Config(qualifiers = "w320dp-h900dp-xhdpi") fun meMustHaveSpanish() = language("es") { shot("ich-muss-es", equipped(SlengineSettings(needHypercharge = true).withLanguage("es")), "Debe tener", tab = Tab.Me) }
-    @Test fun liveBuild() = shot("live-build", equipped(SlengineSettings()), "Star Power fehlt dir")
+    @Test fun liveBuild() = language("de") { shot("live-build", equipped(SlengineSettings().withLanguage("de")), "Star Power fehlt dir") }
     @Test @Config(qualifiers = "w320dp-h1500dp-xhdpi") fun liveBuildRussian() = language("ru") { shot("live-build-ru", equipped(SlengineSettings().withLanguage("ru")), "Нет звёздной силы") }
     @Test fun liveBuildOff() {
         val s = equipped(SlengineSettings(showBuild = false))
@@ -624,7 +624,7 @@ class MainScreenShotTest {
     /** Goes through the page like a finger: every look, on every tab, then every switch. */
     private fun overlayPage(en: Boolean, name: String = if (en) "en" else "de") {
         // Test the opt-in warning from a disabled prior choice even when fresh installs default to marks.
-        var s by mutableStateOf(SlengineSettings(english = en, markGrid = false, markDim = false, glass = 0, seeThrough = false, tapThrough = false))
+        var s by mutableStateOf(SlengineSettings(english = en, markGrid = false, markDim = false, glass = 0, seeThrough = false, tapThrough = false, hideInMatch = false))
         var behavior by mutableStateOf(false)
         rule.setContent { SlengineTheme(en, s.language) {
             androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(SlesColors.Background)) {
