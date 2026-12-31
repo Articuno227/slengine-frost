@@ -7,7 +7,6 @@ import kotlin.math.sqrt
 /**
  * Follows the own name when two players of the team swap places. Reading text is slow and warms the phone, so the name
  * is read once; from then on only its shape is compared: when the shape stands in another row, the places were swapped.
- * Same code as NamePlace.swift.
  */
 class NamePlace {
     class Shape(val width: Float, val cells: FloatArray)
@@ -19,10 +18,20 @@ class NamePlace {
     fun reset() { own = null; slot = -1; next = -1 }
 
     val knows get() = own != null
+    val moving get() = next >= 0
+
+    /** A gap, flash or missing frame cannot be one half of a two-picture confirmation. */
+    fun interrupt() { next = -1 }
 
     /** The name was just read in row [slot] of this picture. */
     fun learn(rows: List<Shape?>, slot: Int) {
-        own = rows.getOrNull(slot); this.slot = slot; next = -1
+        reset()
+        if (rows.size != 3) return
+        val name = rows.getOrNull(slot) ?: return
+        // OCR can pick one of two indistinguishable labels. Never learn that ambiguity.
+        if (rows.indices.any { it != slot && likeness(name, rows[it]) > 1f - AHEAD }) return
+        own = name
+        this.slot = slot
     }
 
     /** The currently verified row, including an unchanged row. A plausible move or a
@@ -38,6 +47,8 @@ class NamePlace {
             return null
         }
         if (best == slot) { next = -1; return slot }
+        // A covered source may be hiding a duplicate. Wait for both sides of a move.
+        if (rows[slot] == null) { next = -1; return null }
         if (next != best) { next = best; return null }
         slot = best; next = -1
         return slot

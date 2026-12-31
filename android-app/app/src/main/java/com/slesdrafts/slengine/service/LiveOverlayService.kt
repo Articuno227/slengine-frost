@@ -49,6 +49,7 @@ import com.slesdrafts.slengine.vision.GridScroll
 import com.slesdrafts.slengine.vision.FrameAnalysisResult
 import com.slesdrafts.slengine.vision.DraftFrameAnalyzer
 import com.slesdrafts.slengine.vision.DraftStateTracker
+import com.slesdrafts.slengine.vision.LiveBlueSlot
 import com.slesdrafts.slengine.vision.LiveCaptureSize
 import com.slesdrafts.slengine.vision.GameFontRenderer
 import com.slesdrafts.slengine.vision.MapNameMatcher
@@ -99,8 +100,6 @@ class LiveOverlayService : Service() {
         private const val NOTIF_ID = 47821
         private const val ENDED_NOTIF_ID = 47824
         private const val HUD_MARGIN_DP = 12
-        /** A name that could not be read this often will not be read in this draft (chosen by hand instead). */
-        private const val PLAYER_TRIES = 10
 
         /** Our own app fills the screen: it shows everything itself, the window would only lie on its buttons. */
         val appInFront = MutableStateFlow(false)
@@ -170,21 +169,12 @@ class LiveOverlayService : Service() {
     private var diagnosticRun = 0L
     private var lastMapOcrMs = 0L
     private var lastTextMs = 0L
-    private var playerTries = 0
-    private var namePhase: DraftPhase? = null
-    private var lastPlayerOcrMs = 0L
     private var nonDraftStreak = 0
     /** Since when a draft without a map is on the screen without a break; 0 = not. */
     private var unnamedSinceMs = 0L
     /** What the last picture gave, for the state line in the log. */
     @Volatile private var lastReading = ""
-    private var detectedMyBlueSlot: Int? = null
-    /** Sees when the player swaps places within the team. */
-    private val namePlace = NamePlace()
-    private var nameForAccount: String? = null
-    private var lastNameLookMs = 0L
-    private var nameMisses = 0
-    private var detectedSlotForMap: String? = null
+    private val player = LiveBlueSlot()
     private var captureW = 0
     private var captureH = 0
 
@@ -675,7 +665,8 @@ class LiveOverlayService : Service() {
         if (early != null) markGrid(early, nowMs)
         val (lockedPicks, lockedBans) = tracker.confirmedExclusions
         checkOwnWindow()
-        analyzer.setOcclusion(if (seesThrough) emptyList() else recentWindows.with(hudNormRects, nowMs))
+        val windows = if (seesThrough) emptyList() else recentWindows.with(hudNormRects, nowMs)
+        analyzer.setOcclusion(windows)
         val analysisStartedAt = SystemClock.elapsedRealtime()
         val analysis = analyzer.analyze(frameBuffer, lockedPicks, lockedBans, allowBlueReassignment = tracker.isFinished)
         DraftDiagnostics.live.analysis(run, nowMs, analysisStartedAt, SystemClock.elapsedRealtime(),
@@ -686,6 +677,7 @@ class LiveOverlayService : Service() {
         lastReading = "${analysis.diagnosticSummary} draft=${analysis.isDraftScreen} flash=${analysis.isTransientFlash}"
 
         if (analysis.isTransientFlash) {
+            player.interrupt()
             lastAnalysis = null
             if (gridArea != null) {
                 gridArea = null
@@ -706,17 +698,19 @@ class LiveOverlayService : Service() {
         if (scanGrid && !afterPick) markGrid(analysis, nowMs) else lastAnalysis = analysis
 
         if (!analysis.isDraftScreen) {
+            player.interrupt()
             nonDraftStreak++
             unnamedSinceMs = 0L
             if (nonDraftStreak == 4) pace.draftGone()
             if (nonDraftStreak == 4) android.util.Log.i("SlengineLive", "draft: lost")
             if (nonDraftStreak == 4 || nonDraftStreak == 16) keepTestFrame(nowMs)
             tracker.update(analysis, null)?.let { last ->
-                // The draft closed right after the last pick.
+                // The draft closed right after the last pick. Capture the owner before posting.
+                val closed = last.copy(myBlueSlot = player.slot)
                 whileLive {
                     val before = SlengineSessionStore.state.value.snapshot
                     val entry = SystemClock.elapsedRealtime()
-                    SlengineSessionStore.onLiveSnapshot(last.copy(myBlueSlot = detectedMyBlueSlot), analysis.diagnosticSummary)
+                    SlengineSessionStore.onLiveSnapshot(closed, analysis.diagnosticSummary)
                     noteAccepted(run, before, nowMs, entry)
                 }
             }
@@ -770,7 +764,6 @@ class LiveOverlayService : Service() {
             }
         }
 
-        tracker.mySlot = SlengineSessionStore.state.value.snapshot?.myBlueSlot
         val fitted = tracker.suggestionsFit(analysis.isBanPhase)
         val wasFinished = tracker.isFinished
         val update = tracker.update(analysis, mapResult)
@@ -784,7 +777,6 @@ class LiveOverlayService : Service() {
         }
         val waiting = tracker.waitsForSecondLook
         pace.known(update?.let { listOf(it.mapKey, it.phase, it.bluePicks, it.redPicks, it.bans, it.hoveringBlue, it.hoveringRed, it.unresolvedLockedPick) } to waiting, nowMs)
-        val coming = if (update?.phase == DraftPhase.PICK) tracker.coming else null
         pace.pendingLock(update?.phase == DraftPhase.PICK && (waiting.any { it.startsWith("p") } || update.unresolvedLockedPick) || tracker.finalAssignmentPending)
         if (pace.confirming) whileLive {
             // The accepted frame may have been the last picture of a still screen.
@@ -799,6 +791,7 @@ class LiveOverlayService : Service() {
         "${update?.mapKey} at ${captureW}x$captureH".let { if (it != lastRead) { lastRead = it; android.util.Log.i("SlengineLive", "reads $it, screen ${recordedScreen.first}x${recordedScreen.second}") } }
         if (update != null) unnamedSinceMs = 0L
         val snap = update ?: run {
+            player.interrupt()
             if (afterPick || refit) markGrid(analysis, nowMs)
             // The player search looks like a draft in single pictures: the window jumped between "waiting" and "draft detected".
             if (unnamedSinceMs == 0L) unnamedSinceMs = nowMs
@@ -809,73 +802,26 @@ class LiveOverlayService : Service() {
             return
         }
 
-        // 2) Auto-detect own Blue pick slot (`DU`) via ML Kit OCR on the 3 Blue player-name strips
-        var finalSnap = snap
-        val previous = SlengineSessionStore.state.value.snapshot
-        // Defer player-name OCR only on a transition. A sustained hover must not starve slot detection.
-        val timeCritical = snap.phase == DraftPhase.PICK && (coming?.sure == true ||
+        // 2) Verify ownership before choosing either a hover or a forecast for this frame.
+        val state = SlengineSessionStore.state.value
+        val previous = state.snapshot
+        val timeCritical = snap.phase == DraftPhase.PICK && (waiting.any { it.startsWith("p") } ||
             previous == null || previous.changeSignature != snap.copy(myBlueSlot = previous.myBlueSlot).changeSignature ||
-            previous.hoveringRed != snap.hoveringRed || previous.hoveringBlue != snap.hoveringBlue)
-        val accountName = SlengineSessionStore.state.value.account?.name
-        if (!accountName.isNullOrBlank()) {
-            // A new draft on the same map has other places; when the picks begin the names get another chance.
-            val started = resumedAtPicks || snap.phase == DraftPhase.BAN && namePhase != DraftPhase.BAN
-            val enteringFinished = snap.phase == DraftPhase.FINISHED && namePhase != DraftPhase.FINISHED
-            if (namePhase == DraftPhase.BAN && snap.phase == DraftPhase.PICK) playerTries = 0
-            namePhase = snap.phase
-            if (detectedSlotForMap != snap.mapKey || started || nameForAccount != accountName) {
-                detectedSlotForMap = snap.mapKey
-                nameForAccount = accountName
-                detectedMyBlueSlot = null
-                namePlace.reset()
-                lastNameLookMs = 0L
-                nameMisses = 0
-                lastPlayerOcrMs = 0L
-                playerTries = 0
-            }
-            // Once an OCR name is learned, use cheap shape comparisons to follow physical
-            // rows, including the first preparation frame. Don't leave the old row on
-            // screen while a move still needs its second picture.
-            if ((namePlace.knows || detectedMyBlueSlot != null) &&
-                (enteringFinished || nowMs - lastNameLookMs >= 600L)) {
-                lastNameLookMs = nowMs
-                val verified = namePlace.confirmed(nameShapes(analysis))
-                if (verified != null) {
-                    detectedMyBlueSlot = verified
-                    nameMisses = 0
-                } else if (++nameMisses >= 2 || enteringFinished || snap.phase == DraftPhase.FINISHED) {
-                    if (detectedMyBlueSlot != null) lastPlayerOcrMs = nowMs
-                    detectedMyBlueSlot = null
-                    // During picks allow the normal second shape frame to confirm a switch,
-                    // avoiding intermediate owner-dependent requests. Preparation must hide
-                    // the stale personal build immediately. OCR retains its original budget.
-                }
-            }
-            if (detectedMyBlueSlot == null && !timeCritical && playerTries < PLAYER_TRIES &&
-                nowMs - lastPlayerOcrMs >= (if (playerTries < 3) 1_400L else 5_000L) &&
-                analysis.blueNameNormalizedRects.size == 3) {
-                lastPlayerOcrMs = nowMs
-                playerTries++
+            previous.hoveringRed != snap.hoveringRed || previous.hoveringBlue != tracker.liveBlueHover(snap))
+        val slot = player.read(snap, state.account?.name, nowMs, resumedAtPicks,
+            allowOcr = !timeCritical && analysis.blueNameNormalizedRects.size == 3 &&
+                (windows.isEmpty() || analysis.blueNameNormalizedRects.none { LiveBlueSlot.covered(it.nameStrip(), windows) }),
+            shapes = { nameShapes(analysis, windows) },
+            recognize = { name ->
                 val strips = analysis.blueNameNormalizedRects.mapNotNull { frameBuffer.cropBitmap(it) }
                 try {
-                    if (strips.size == 3) {
-                        ocrRecognizer.recognizePlayerSlot(strips, accountName)?.let { slot ->
-                            detectedMyBlueSlot = slot
-                            namePlace.learn(nameShapes(analysis), slot)
-                            nameMisses = 0
-                            lastNameLookMs = nowMs
-                        }
-                    }
+                    if (strips.size == 3) ocrRecognizer.recognizePlayerSlot(strips, name) else null
                 } finally {
                     strips.forEach { if (!it.isRecycled) it.recycle() }
                 }
-            }
-            finalSnap = snap.copy(myBlueSlot = detectedMyBlueSlot)
-        } else if (nameForAccount != null) {
-            nameForAccount = null
-            detectedMyBlueSlot = null
-            namePlace.reset()
-        }
+            })
+        val finalSnap = tracker.forPlayer(snap, slot)
+        val coming = if (snap.phase == DraftPhase.PICK && !player.moving) tracker.coming else null
 
         whileLive {
             val before = SlengineSessionStore.state.value.snapshot
@@ -895,10 +841,14 @@ class LiveOverlayService : Service() {
         DraftDiagnostics.live.observe(run, state, SystemClock.elapsedRealtime())
     }
 
-    private fun nameShapes(analysis: FrameAnalysisResult) = analysis.blueNameNormalizedRects.map { r ->
+    private fun RectF.nameStrip() = NormRect(left.toDouble(), top.toDouble(), width().toDouble(), height().toDouble())
+
+    private fun nameShapes(analysis: FrameAnalysisResult, windows: List<NormRect>) = analysis.blueNameNormalizedRects.map { r ->
+        val strip = r.nameStrip()
+        if (LiveBlueSlot.covered(strip, windows)) return@map null
         val px = frameBuffer.pixels
         val w = frameBuffer.width
-        NamePlace.shape(w, frameBuffer.height, NormRect(r.left.toDouble(), r.top.toDouble(), r.width().toDouble(), r.height().toDouble())) { x, y ->
+        NamePlace.shape(w, frameBuffer.height, strip) { x, y ->
             val c = px[y * w + x]
             minOf(c shr 16 and 255, c shr 8 and 255, c and 255)
         }
@@ -1737,12 +1687,7 @@ class LiveOverlayService : Service() {
         frameBitmap = null
         frameCopyScratch = IntArray(0)
         tracker.reset()
-        detectedMyBlueSlot = null
-        detectedSlotForMap = null
-        namePhase = null
-        nameForAccount = null
-        namePlace.reset()
-        nameMisses = 0
+        player.reset()
         pace.draftGone()
         matchHiding.show()
         analyzer.resetCache()

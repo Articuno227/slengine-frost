@@ -99,12 +99,14 @@ class DraftStateTracker {
         return if (isDoublePickTurn) start..start + 1 else start..start
     }
 
+    internal fun liveBlueHover(board: DraftSnapshot) =
+        selected(if (board.phase == DraftPhase.PICK && board.fitsOrder && board.currentTurnTeam == TeamColor.BLUE)
+            board.blueTurnRows() else 0..2)
+
     /** Bind the row verified on *this* picture after update, before reading [coming]. No second vote. */
     internal fun forPlayer(board: DraftSnapshot, slot: Int?): DraftSnapshot {
         mySlot = slot?.takeIf { it in 0..2 }
-        val places = if (board.phase == DraftPhase.PICK && board.fitsOrder && board.currentTurnTeam == TeamColor.BLUE)
-            board.blueTurnRows() else 0..2
-        val hover = selected(places)
+        val hover = liveBlueHover(board)
         return if (board.myBlueSlot == mySlot && board.hoveringBlue == hover) board
             else board.copy(myBlueSlot = mySlot, hoveringBlue = hover)
     }
