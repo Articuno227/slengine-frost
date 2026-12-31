@@ -13,17 +13,23 @@ import org.junit.Test
 class WindowReturnsTest {
     private val tracker = DraftStateTracker()
     private val hiding = MatchHiding()
+    private var minimized = false
     private var now = 0L
     private val map = MapRecognitionResult(DraftMapInfo("OUTINTHEOPEN", "Out in the Open", "HOTZONE"), .9, "")
     private val empty = SlotReading(true, false, 1.0, .0, null, 0f)
     private fun locked(key: String) = SlotReading(false, true, .1, .2, key, .9f)
     private val six = listOf("COLT", "MAX", "EDGAR", "VINCE", "BO", "NITA").map { locked(it) }
 
-    /** In the order of the live service: first the window, then the draft. */
+    /** In the order of the live service: first the draft, then the window. */
     private fun picture(a: FrameAnalysisResult, m: MapRecognitionResult?): DraftSnapshot? {
         now += 200
-        hiding.picture(a.isDraftScreen && tracker.currentMapInfo != null, tracker.isFinished, now, true, tracker.mapNamed)
-        return tracker.update(a, m)
+        val snapshot = tracker.update(a, m)
+        when (hiding.picture(a.isDraftScreen, tracker.isFinished, now, true, tracker.mapNamed, minimized)) {
+            MatchHiding.Action.MINIMIZE -> minimized = true
+            MatchHiding.Action.RESTORE -> minimized = false
+            MatchHiding.Action.NONE -> Unit
+        }
+        return snapshot
     }
     private fun picks(p: List<SlotReading>, m: MapRecognitionResult? = map) =
         picture(FrameAnalysisResult.EMPTY.copy(isDraftScreen = true, isPickPhase = true, isBanPhase = false, picks = p, bans = emptyList()), m)
@@ -32,14 +38,14 @@ class WindowReturnsTest {
         repeat(8) { picks(six) }
         assertTrue(tracker.isFinished)
         repeat(120) { picture(FrameAnalysisResult.EMPTY, null) }
-        assertTrue("hidden for the match", hiding.hidden)
+        assertTrue("minimized for the match", minimized)
     }
 
     @Test fun banPhaseMissed() {
         draftAndMatch()
         var s: DraftSnapshot? = null
         repeat(12) { s = picks(List(6) { empty }) }
-        assertFalse("window is back", hiding.hidden)
+        assertFalse("window is back", minimized)
         assertEquals(0, s!!.totalPicks)
     }
 
@@ -47,7 +53,7 @@ class WindowReturnsTest {
         draftAndMatch()
         var s: DraftSnapshot? = null
         repeat(12) { s = picks(listOf(locked("ROSA")) + List(5) { empty }) }
-        assertFalse("window is back", hiding.hidden)
+        assertFalse("window is back", minimized)
         assertEquals(listOf("ROSA"), s!!.bluePicks)
     }
 
@@ -86,8 +92,8 @@ class WindowReturnsTest {
         assertTrue("right after the last pick", tracker.isFinished)
         repeat(120) { picture(FrameAnalysisResult.EMPTY, null) }
         repeat(20) { picks(List(6) { empty }, null) }
-        assertTrue("no map name", hiding.hidden)
+        assertTrue("no map name", minimized)
         repeat(20) { picks(six) }
-        assertTrue("all picks still there", hiding.hidden)
+        assertTrue("all picks still there", minimized)
     }
 }

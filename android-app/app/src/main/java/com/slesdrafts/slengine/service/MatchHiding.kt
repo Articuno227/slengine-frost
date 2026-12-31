@@ -1,55 +1,106 @@
 package com.slesdrafts.slengine.service
 
 /**
- * Hides the floating window while the match plays: some seconds after the draft is over nothing of ours is on the screen,
- * until the next one. The screen between draft and match ("Final preparation") looks like a draft in some pictures and not
- * in others; so once all picks are known, only a new draft brings the window back.
+ * One automatic collapse per finished draft. All state lives on the main thread.
+ * The service drives the same edge-tab action as a manual minimize, not visibility.
+ * Only a verified completed board followed by sustained absence of the draft can fire;
+ * an incomplete draft, a transient missing frame or an open preparation board cannot.
  */
 class MatchHiding {
-    var hidden = false
+    enum class Action { NONE, MINIMIZE, RESTORE }
+
+    @Volatile var autoMinimized = false
         private set
-    private var seen = false
-    private var goneSince = -1L
+    private var consumed = false
+    private var armed = false
+    private var seenDraft = false
+    private var lastObservation: Long? = null
+    private var goneSince: Long? = null
     private var back = 0
     private var backSince = 0L
 
-    /** For every picture that was read; [draft]: a draft on a known map, [complete]: all picks known, [named]: the map
-     * name was read since the draft came back. A fight can look like a draft, but names no map. True when [hidden] changed. */
-    fun picture(draft: Boolean, complete: Boolean, nowMs: Long, on: Boolean, named: Boolean = true): Boolean {
-        val before = hidden
-        if (draft && !complete) {
-            seen = true
-            goneSince = -1L
-            // One odd picture in the middle of a fight must not bring it back.
-            if (++back == 1) backSince = nowMs
-            // No fight looks like a draft for this long: a name that cannot be read must not hide the whole draft.
-            if (back >= 2 && (named || nowMs - backSince >= UNNAMED_MS)) hidden = false
-            return hidden != before
+    /**
+     * [draft] is any screen the analyzer still sees as a draft (even with an unread map);
+     * [complete] and [named] come from the tracker after processing that picture.
+     * [minimized] is the actual HUD state, including manual actions.
+     */
+    fun picture(
+        draft: Boolean, complete: Boolean, nowMs: Long, on: Boolean,
+        named: Boolean = true, minimized: Boolean = autoMinimized,
+    ): Action {
+        if (autoMinimized && !minimized) autoMinimized = false
+        // A single non-draft frame followed by capture silence is not continuous evidence.
+        val previous = lastObservation
+        if (previous != null && (nowMs < previous || nowMs - previous > MAX_GAP_MS)) interrupt()
+        lastObservation = nowMs
+        if (draft) {
+            seenDraft = true
+            goneSince = null
+            if (!complete) {
+                if (++back == 1) backSince = nowMs
+                // A new draft must be recognized, not a stray draft-like battle frame.
+                if (back >= 2 && (named || nowMs - backSince >= UNNAMED_MS)) {
+                    consumed = false
+                    armed = false
+                    return restore(minimized)
+                }
+            } else {
+                back = 0
+                armed = true
+            }
+            return Action.NONE
         }
         back = 0
-        if (!on) hidden = false
-        else if (seen && !hidden) {
-            if (goneSince < 0L && !draft) goneSince = nowMs
-            if (goneSince >= 0L && nowMs - goneSince >= if (complete) PREPARE_MS else HIDE_MS) hidden = true
+        // The last verified pick can complete on the first non-draft picture.
+        if (complete && seenDraft) armed = true
+        if (!complete || !armed || consumed) {
+            goneSince = null
+            return Action.NONE
         }
-        return hidden != before
+        val since = goneSince ?: nowMs.also { goneSince = it }
+        if (nowMs - since < PREPARE_MS) return Action.NONE
+        // Even an already manually minimized HUD consumes this match. It remains
+        // manually controlled rather than being automatically expanded or collapsed again.
+        consumed = true
+        if (!on || minimized) return Action.NONE
+        autoMinimized = true
+        return Action.MINIMIZE
     }
 
-    /** Asked back by hand: stays until the next draft is over. */
-    fun show(): Boolean {
-        val before = hidden
-        hidden = false
-        seen = false
-        goneSince = -1L
-        return before
+    /** A manual button or notification action takes over the window for this match. */
+    fun manualChanged() { autoMinimized = false }
+
+    fun disabled(minimized: Boolean): Action = restore(minimized)
+
+    private fun restore(minimized: Boolean): Action {
+        val shouldRestore = autoMinimized && minimized
+        autoMinimized = false
+        return if (shouldRestore) Action.RESTORE else Action.NONE
+    }
+
+    /** Unknown frames, app foreground or a suspended capture cannot count towards the delay. */
+    fun interrupt() {
+        goneSince = null
+        lastObservation = null
+        back = 0
+        backSince = 0L
+    }
+
+    fun reset() {
+        seenDraft = false
+        lastObservation = null
+        autoMinimized = false
+        consumed = false
+        armed = false
+        goneSince = null
+        back = 0
+        backSince = 0L
     }
 
     companion object {
-        /** After a complete draft: "Final preparation" takes 17 s, the plan and the build are for exactly that. The fight
-         * begins about 27 s after the draft (measured in a recorded one), so nothing of ours lies over it. */
+        /** Keep the final preparation/loadout advice available (approximately 17 s). */
         const val PREPARE_MS = 18_000L
-        /** Long enough to look at a profile in the middle of a draft. */
-        const val HIDE_MS = 6_000L
         const val UNNAMED_MS = 12_000L
+        const val MAX_GAP_MS = 5_000L
     }
 }

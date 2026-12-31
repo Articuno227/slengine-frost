@@ -1,73 +1,150 @@
 package com.slesdrafts.slengine.service
 
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import com.slesdrafts.slengine.service.MatchHiding.Action
+import org.junit.Assert.*
 import org.junit.Test
 
 class MatchHidingTest {
     private val m = MatchHiding()
-    private fun run(draft: Boolean, complete: Boolean, from: Int, until: Int, on: Boolean = true) {
-        for (t in from * 1000L until until * 1000L step 200L) m.picture(draft, complete, t, on)
+    private var minimized = false
+    private var collapses = 0
+    private var restores = 0
+
+    /** Apply the same commands to the manual HUD state as the service does. */
+    private fun picture(draft: Boolean, complete: Boolean, t: Long, on: Boolean = true, named: Boolean = true): Action {
+        val action = m.picture(draft, complete, t, on, named, minimized)
+        when (action) {
+            Action.MINIMIZE -> { assertFalse(minimized); minimized = true; collapses++ }
+            Action.RESTORE -> { assertTrue(minimized); minimized = false; restores++ }
+            Action.NONE -> Unit
+        }
+        return action
+    }
+    private fun run(draft: Boolean, complete: Boolean, from: Int, until: Int, on: Boolean = true, named: Boolean = true) {
+        for (t in from * 1000L until until * 1000L step 200L) picture(draft, complete, t, on, named)
     }
 
     @Test fun hidesInTheMatchAndComesBackWithTheNextDraft() {
-        run(draft = false, complete = false, from = 0, until = 60)
-        assertFalse("before the first draft it waits visibly", m.hidden)
-        run(draft = true, complete = false, from = 60, until = 70)
-        run(draft = true, complete = true, from = 70, until = 90)
-        assertFalse("still on the draft screen", m.hidden)
-        run(draft = false, complete = true, from = 90, until = 107)
-        assertFalse("the final preparation takes 17 s", m.hidden)
-        run(draft = false, complete = true, from = 107, until = 110)
-        assertTrue(m.hidden)
-        assertTrue("the next draft", !m.picture(true, false, 110_000, true) && m.picture(true, false, 110_200, true))
-        assertFalse(m.hidden)
+        run(false, false, 0, 60)
+        assertFalse(minimized)
+        run(true, false, 60, 70)
+        run(true, true, 70, 90)
+        assertFalse("still on the draft screen", minimized)
+        run(false, true, 90, 108)
+        assertFalse("final preparation stays open", minimized)
+        run(false, true, 108, 110)
+        assertTrue(minimized)
+        assertEquals(1, collapses)
+        assertEquals(Action.NONE, picture(true, false, 110_000))
+        assertEquals(Action.RESTORE, picture(true, false, 110_200))
+        assertFalse(minimized)
+        assertEquals(1, restores)
+        run(true, true, 111, 112)
+        run(false, true, 112, 140)
+        assertEquals(2, collapses)
     }
 
-    /** As in a recorded draft: some pictures of "Final preparation" pass for a draft. */
     @Test fun finalPreparationDoesNotBringItBack() {
-        run(draft = true, complete = false, from = 0, until = 5)
-        var changes = 0
-        for (i in 0 until 150) if (m.picture(draft = i % 7 > 3, complete = true, nowMs = 5_000L + i * 200L, on = true)) changes++
-        assertTrue(m.hidden)
-        assertTrue("$changes", changes == 1)
+        run(true, false, 0, 5)
+        for (i in 0 until 150) picture(i % 7 > 3, true, 5_000L + i * 200L)
+        assertFalse("draft-like preparation frames reset the timer", minimized)
+        run(false, true, 35, 60)
+        assertTrue(minimized)
+        // Final preparation or false positive completed frames do not reopen it or re-arm it.
+        for (i in 0 until 100) picture(i % 7 > 3, true, 60_000L + i * 200L)
+        assertEquals(1, collapses)
+        assertEquals(0, restores)
     }
 
     @Test fun oneOddPictureInAFight() {
-        run(draft = true, complete = false, from = 0, until = 5)
-        run(draft = false, complete = false, from = 5, until = 15)
-        assertTrue(m.hidden)
-        for (i in 0 until 20) m.picture(draft = i % 2 == 0, complete = false, nowMs = 15_000L + i * 200L, on = true)
-        assertTrue(m.hidden)
+        run(true, false, 0, 5)
+        run(false, false, 5, 30)
+        assertFalse("incomplete draft never minimizes", minimized)
+        run(true, true, 30, 35)
+        run(false, true, 35, 55)
+        for (i in 0 until 20) picture(i % 2 == 0, false, 55_000L + i * 200L)
+        assertTrue(minimized)
+        assertEquals(1, collapses)
+        assertEquals(0, restores)
     }
 
     @Test fun byHandAndSwitchedOff() {
-        run(draft = true, complete = false, from = 0, until = 5)
-        run(draft = false, complete = true, from = 5, until = 25)
-        assertTrue(m.show())
-        run(draft = false, complete = true, from = 25, until = 90)
-        assertFalse("asked back: stays", m.hidden)
-        run(draft = true, complete = false, from = 90, until = 95)
-        run(draft = false, complete = true, from = 95, until = 115)
-        assertTrue(m.hidden)
-        assertTrue("switched off while hidden", m.picture(false, true, 115_000, false))
-        assertFalse(m.hidden)
+        run(true, true, 0, 5)
+        run(false, true, 5, 25)
+        assertTrue(minimized)
+        m.manualChanged()
+        minimized = false
+        run(false, true, 25, 90)
+        assertFalse("manual reopening stays open even through more match frames", minimized)
+        assertEquals(1, collapses)
+        run(true, false, 90, 95)
+        run(true, true, 95, 96)
+        run(false, true, 96, 120)
+        assertTrue(minimized)
+        assertEquals(Action.RESTORE, m.disabled(minimized))
+        minimized = false
+        run(false, true, 120, 140, on = false)
+        run(false, true, 140, 160)
+        assertFalse("same match never collapses again", minimized)
+        assertEquals(2, collapses)
     }
 
     @Test fun aFightThatLooksLikeADraftNamesNoMap() {
-        run(draft = true, complete = false, from = 0, until = 5)
-        run(draft = false, complete = false, from = 5, until = 15)
-        for (i in 0 until 50) m.picture(true, false, 15_000L + i * 200L, true, named = false)
-        assertTrue(m.hidden)
-        repeat(2) { m.picture(true, false, 26_000L + it * 200L, true, named = true) }
-        assertFalse(m.hidden)
+        run(true, true, 0, 5)
+        run(false, true, 5, 30)
+        for (i in 0 until 50) picture(true, false, 30_000L + i * 200L, named = false)
+        assertTrue(minimized)
+        repeat(2) { picture(true, false, 40_000L + it * 200L, named = true) }
+        assertFalse(minimized)
     }
 
     @Test fun anUnreadableMapNameDoesNotHideTheWholeNextDraft() {
-        run(draft = true, complete = false, from = 0, until = 5)
-        run(draft = false, complete = false, from = 5, until = 15)
-        assertTrue(m.hidden)
-        for (i in 0..16) m.picture(true, false, 15_000L + i * 1_000L, true, named = false)
-        assertFalse(m.hidden)
+        run(true, true, 0, 5)
+        run(false, true, 5, 30)
+        for (i in 0..16) picture(true, false, 30_000L + i * 1_000L, named = false)
+        assertFalse(minimized)
+        assertEquals(1, restores)
+    }
+
+    @Test fun manuallyMinimizedBeforeTheMatchStaysManual() {
+        run(true, true, 0, 5)
+        minimized = true
+        m.manualChanged()
+        run(false, true, 5, 30)
+        run(true, false, 30, 35)
+        assertTrue(minimized)
+        assertEquals(0, collapses)
+        assertEquals(0, restores)
+    }
+
+    @Test fun captureSilenceAppForegroundAndNewBansDoNotCountTowardsCollapse() {
+        run(true, true, 0, 5)
+        picture(false, true, 5_000)
+        // No intervening frames for 30 s: a fresh picture starts a fresh delay.
+        picture(false, true, 35_000)
+        assertFalse(minimized)
+        run(false, true, 36, 45)
+        m.interrupt() // own app in front or transient flash
+        run(false, true, 70, 80)
+        assertFalse(minimized)
+        run(true, false, 80, 85, named = false)
+        run(false, false, 85, 110)
+        assertFalse(minimized)
+        assertEquals(0, collapses)
+    }
+
+    @Test fun lastPickCanCompleteOnTheFirstNonDraftPicture() {
+        run(true, false, 0, 5)
+        run(false, true, 5, 26)
+        assertTrue(minimized)
+        assertEquals(1, collapses)
+    }
+
+    @Test fun disabledOptionDoesNotCollapseOrRetroactivelyCollapseWhenEnabledInMatch() {
+        run(true, true, 0, 5, on = false)
+        run(false, true, 5, 30, on = false)
+        run(false, true, 30, 60)
+        assertFalse(minimized)
+        assertEquals(0, collapses)
     }
 }

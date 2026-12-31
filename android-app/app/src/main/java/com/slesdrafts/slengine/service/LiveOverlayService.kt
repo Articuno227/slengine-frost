@@ -203,7 +203,7 @@ class LiveOverlayService : Service() {
         if (intent?.action == ACTION_SHOW) {
             // Without a running Live there is nothing to show (an old notification).
             if (mediaProjection == null) stopSelf() else {
-                matchHiding.show()
+                matchHiding.manualChanged()
                 showFloatingOverlayIfPermitted()
                 hudView?.setMinimized(false)
                 showWindows()
@@ -527,7 +527,7 @@ class LiveOverlayService : Service() {
         val s = screenSize()
         LiveReport.live = "screen ${s.x}x${s.y}, recording ${captureW}x$captureH, pictures ${watch.pictures}, with draft ${watch.drafts}, " +
             "last picture ${SystemClock.elapsedRealtime() - lastImageMs} ms ago, problem ${watch.problem(SystemClock.elapsedRealtime())}, map ${tracker.currentMapInfo?.key}, " +
-            "window ${if (matchHiding.hidden) "hidden for the match" else if (ownAppInFront) "behind our app" else "shown"}, draft finished ${tracker.isFinished}, " +
+            "window ${if (ownAppInFront) "behind our app" else if (hudView?.isMinimized == true) "minimized" else "shown"}, draft finished ${tracker.isFinished}, " +
             "error ${watch.lastError.ifEmpty { "-" }},$windowRefused reading: $lastReading"
     }
 
@@ -552,7 +552,7 @@ class LiveOverlayService : Service() {
             SlengineSessionStore.setCaptureProblem(shown)
             // While only the game is recorded (or that is being found out), redrawing our window brings nothing.
             if (inPicture != null && inPicture?.answer != true) return
-            val v = hudView?.takeIf { it.visibility == View.VISIBLE || matchHiding.hidden && !ownAppInFront } ?: return
+            val v = hudView?.takeIf { it.visibility == View.VISIBLE } ?: return
             when (stillScreen.next(SystemClock.elapsedRealtime() - lastImageMs)) {
                 StillScreen.Step.NOTHING -> {}
                 StillScreen.Step.REDRAW -> v.invalidate()
@@ -697,6 +697,7 @@ class LiveOverlayService : Service() {
         lastReading = "${analysis.diagnosticSummary} draft=${analysis.isDraftScreen} flash=${analysis.isTransientFlash}"
 
         if (analysis.isTransientFlash) {
+            whileLive { if (run == diagnosticRun) matchHiding.interrupt() }
             player.interrupt()
             lastAnalysis = null
             if (gridArea != null) {
@@ -704,11 +705,6 @@ class LiveOverlayService : Service() {
                 mainHandler.post { resetTracking(); hideMarks() }
             }
             return
-        }
-
-        if (matchHiding.picture(analysis.isDraftScreen && tracker.currentMapInfo != null, tracker.isFinished, nowMs, SlengineSessionStore.state.value.settings.hideInMatch, tracker.mapNamed)) {
-            android.util.Log.i("SlengineLive", if (matchHiding.hidden) "window: hidden for the match" else "window: back")
-            mainHandler.post { showWindows() }
         }
 
         // On a pick frame publish the new board before searching the grid. Searching
@@ -734,6 +730,7 @@ class LiveOverlayService : Service() {
                     noteAccepted(run, before, nowMs, entry)
                 }
             }
+            updateMatchMinimizer(analysis, nowMs, run)
             if (nonDraftStreak >= 4) publishAreas(null)
             if (nonDraftStreak == 4) lastRead = "" // the next draft is written to the log again, also on the same screen
             if (nonDraftStreak == 4 && SlengineSessionStore.state.value.readingMap) whileLive { SlengineSessionStore.updateLiveStatus("") }
@@ -747,7 +744,7 @@ class LiveOverlayService : Service() {
 
         // 1) Map recognition: name in the game font (website Build 867), then ML Kit OCR, then 480-dim vectors
         var mapResult: MapRecognitionResult? = null
-        val needsName = matchHiding.hidden && !tracker.mapNamed
+        val needsName = matchHiding.autoMinimized && !tracker.mapNamed
         val ocrInterval = when {
             tracker.currentMapInfo == null || tracker.hasPendingMapSwitch || tracker.isMapOutdated || needsName -> 550L
             analysis.isBanPhase -> 1400L
@@ -787,6 +784,7 @@ class LiveOverlayService : Service() {
         val fitted = tracker.suggestionsFit(analysis.isBanPhase)
         val wasFinished = tracker.isFinished
         val update = tracker.updateLive(analysis, mapResult)
+        updateMatchMinimizer(analysis, nowMs, run)
         val resumedAtPicks = wasFinished && update?.phase == DraftPhase.PICK && update.totalPicks < 5 && tracker.mapNamed
         // Of a still screen no further picture may come: mark as soon as the draft read here is passed on.
         val refit = !fitted && tracker.suggestionsFit(analysis.isBanPhase)
@@ -1388,7 +1386,10 @@ class LiveOverlayService : Service() {
                 stopEverything()
                 stopSelf()
             },
-            onMinimizedChanged = { minimized -> onHudMinimizedChanged(minimized) },
+            onMinimizedChanged = { minimized ->
+                if (!automaticMinimize) matchHiding.manualChanged()
+                onHudMinimizedChanged(minimized)
+            },
             onDragEnded = { totalDx ->
                 // Flicking the card into the right edge tucks it away (iPad PiP gesture).
                 val p = hudParams
@@ -1455,8 +1456,7 @@ class LiveOverlayService : Service() {
             launch {
                 appInFront.collect {
                     ownAppInFront = it
-                    // Whoever opens the app during a match looks for the window: back in the game it is there again.
-                    if (it) matchHiding.show()
+                    if (it) matchHiding.interrupt()
                     showWindows()
                 }
             }
@@ -1471,6 +1471,7 @@ class LiveOverlayService : Service() {
             }
             SlengineSessionStore.state.collect { s ->
                 hudView?.updateState(s)
+                if (!s.settings.hideInMatch) hudView?.let { applyMatchAction(matchHiding.disabled(it.isMinimized)) }
                 remark(s)
                 updateRecommendationNotification(s)
             }
@@ -1479,34 +1480,46 @@ class LiveOverlayService : Service() {
 
     @Volatile private var ownAppInFront = false
     private val matchHiding = MatchHiding()
-    private var departure: HudDeparture? = null
+    private var automaticMinimize = false
 
-    private fun dismissDeparture() {
-        val previous = departure ?: return
-        departure = null
-        windowManager?.let { previous.dismiss(it) }
+    /** Consume verified observations on the main thread, where the HUD is actually controlled. */
+    private fun updateMatchMinimizer(analysis: FrameAnalysisResult, nowMs: Long, run: Long) {
+        val complete = tracker.isFinished
+        val named = tracker.mapNamed
+        val draft = analysis.isDraftScreen
+        whileLive {
+            if (run != diagnosticRun) return@whileLive
+            val v = hudView ?: return@whileLive
+            if (ownAppInFront) {
+                matchHiding.interrupt()
+                return@whileLive
+            }
+            val on = SlengineSessionStore.state.value.settings.hideInMatch
+            applyMatchAction(matchHiding.picture(draft, complete, nowMs, on, named, v.isMinimized))
+        }
     }
 
-    /** Puts all windows on or off the screen: off in our own app and while the match plays. */
+    /** The same edge tab used by a manual press; never take the window off the screen. */
+    private fun applyMatchAction(action: MatchHiding.Action) {
+        if (action == MatchHiding.Action.NONE) return
+        val v = hudView ?: return
+        automaticMinimize = true
+        try {
+            v.setMinimized(action == MatchHiding.Action.MINIMIZE)
+        } finally {
+            automaticMinimize = false
+        }
+        android.util.Log.i("SlengineLive", "window: ${if (v.isMinimized) "minimized for the match" else "back"}")
+        lastNotifText = null
+        updateRecommendationNotification(SlengineSessionStore.state.value)
+    }
+
+    /** Puts all windows on or off the screen, only off while our own app is in front. */
     private fun showWindows() {
-        if (ownAppInFront || !matchHiding.hidden) dismissDeparture()
         val v = hudView ?: return
         val views = listOf(v) + v.others.orEmpty() + listOfNotNull(lock)
-        val show = !ownAppInFront && !matchHiding.hidden
+        val show = !ownAppInFront
         if (!show) clearMarks()
-        val wm = windowManager
-        val base = hudParams
-        if (!show && !ownAppInFront && v.visibility == View.VISIBLE && wm != null && base != null &&
-            HudDeparture.allowed(v.state.settings.reduceMotion, pace.hot)) {
-            // A refused animation window must never prevent the real HUD from hiding.
-            runCatching {
-                val exit = HudDeparture.capture(views, screenSize())
-                departure = exit
-                exit.play(wm, base, minOf(throughAlpha, partParams.firstOrNull()?.alpha ?: 1f)) {
-                    if (departure === exit) dismissDeparture()
-                }
-            }.onFailure { dismissDeparture() }
-        }
         if (show && v.visibility == View.GONE) v.motion.enter()
         views.forEach { it.visibility = if (show) View.VISIBLE else View.GONE }
         publishHudRect()
@@ -1533,7 +1546,6 @@ class LiveOverlayService : Service() {
 
     /** After a rotation: to the place saved for this format (or the right edge when collapsed). */
     private fun reanchorOverlayAfterRotation() {
-        dismissDeparture()
         val v = hudView ?: return
         val p = hudParams ?: return
         val (w, h) = v.desiredSizePx()
@@ -1673,7 +1685,6 @@ class LiveOverlayService : Service() {
         diagnosticCollectJob = null
         DraftDiagnostics.live.stop(diagnosticRun, SystemClock.elapsedRealtime())
         FrostTechnicalMetrics.onLiveStopped()
-        dismissDeparture()
         watchHeat(false)
         stateCollectJob?.cancel()
         stateCollectJob = null
@@ -1717,7 +1728,7 @@ class LiveOverlayService : Service() {
         tracker.reset()
         player.reset()
         pace.draftGone()
-        matchHiding.show()
+        matchHiding.reset()
         analyzer.resetCache()
         SlengineSessionStore.setLiveActive(false, "")
     }
@@ -1797,7 +1808,7 @@ class LiveOverlayService : Service() {
             .setContentText(text)
             .setOnlyAlertOnce(true)
             .setContentIntent(openPi)
-            .apply { if (matchHiding.hidden) addAction(0, tx("Overlay zeigen", "Show overlay"), showPi) }
+            .apply { if (hudView?.isMinimized == true) addAction(0, tx("Overlay zeigen", "Show overlay"), showPi) }
             .addAction(0, tx("Live stoppen", "Stop live"), stopPi)
             .setOngoing(true)
             .build()

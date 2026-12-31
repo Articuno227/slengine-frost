@@ -20,6 +20,7 @@ class VideoReplayTest {
         val tracker = DraftStateTracker()
         val names = MapNameMatcher(TestAssets::renderGameFont)
         val hiding = MatchHiding()
+        var minimized = false
         var last = ""
         var lastMapMs = -9_999L
         val out = StringBuilder()
@@ -30,14 +31,18 @@ class VideoReplayTest {
             val (picks, bans) = tracker.confirmedExclusions
             val a = analyzer.analyze(frame, picks, bans)
             if (a.isTransientFlash) return@forEachIndexed
-            hiding.picture(a.isDraftScreen && tracker.currentMapInfo != null, tracker.isFinished, ms, true)
             var map: MapRecognitionResult? = null
             if (a.isDraftScreen && (tracker.currentMapInfo == null || ms - lastMapMs > 1400L)) {
                 lastMapMs = ms
                 names.match(a.mapNameText, a.modeColorHint)?.let { map = MapRecognitionResult(it.map, if (it.sure) it.score else .60, it.map.name) }
             }
             val s = tracker.update(a, map)
-            val now = "draft=${a.isDraftScreen} hidden=${hiding.hidden} " + (s?.let {
+            when (hiding.picture(a.isDraftScreen, tracker.isFinished, ms, true, tracker.mapNamed, minimized)) {
+                MatchHiding.Action.MINIMIZE -> minimized = true
+                MatchHiding.Action.RESTORE -> minimized = false
+                MatchHiding.Action.NONE -> Unit
+            }
+            val now = "draft=${a.isDraftScreen} minimized=$minimized " + (s?.let {
                 "${it.mapKey} ${it.phase} fp=${it.firstPick} turn=${it.currentTurnTeam} bans=${it.blueBans}/${it.redBans} picks=${it.bluePicks}/${it.redPicks} hover=${it.hoveringBlue}/${it.hoveringRed}"
             } ?: "finished=${tracker.isFinished} phase=${DraftPhase.NONE}")
             if (now != last) out.append("%6.1f s  %s\n".format(ms / 1000.0, now))
