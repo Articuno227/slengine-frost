@@ -228,6 +228,24 @@ class FrostIdleHudTest {
         assertTrue(caption > 5)
     }
 
+    @Test fun tapThroughUsesOneLayerOfTransparency() {
+        val v = hud(idle.copy(settings = idle.settings.copy(glass = 40, tapThrough = true, tapFade = 40)))
+        assertTrue(v.locked)
+        assertEquals(0, v.effectiveGlass)
+        val locked = draw(v)
+        v.updateState(idle.copy(settings = idle.settings.copy(glass = 0, tapThrough = false)))
+        val opaque = draw(v)
+        val ink = 0xff07111d.toInt()
+        var areas = 0
+        for (y in 4 until opaque.height - 4) for (x in 4 until opaque.width * 2 / 3) {
+            if (opaque.getPixel(x, y) == ink) {
+                assertEquals(ink, locked.getPixel(x, y))
+                areas++
+            }
+        }
+        assertTrue(areas > 100)
+    }
+
     @Test fun normalizedResizeDoesNotChooseOppositeEdge() {
         val screen = 1000
         val small = 192
